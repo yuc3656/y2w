@@ -35,7 +35,6 @@ def create_task(
     original_filename: str,
     file_path: str,
     file_size: int,
-    asr_model: Optional[str] = None,
     task_type: TaskType = TaskType.UPLOAD,
     source_url: Optional[str] = None,
 ) -> TranscribeTask:
@@ -47,7 +46,6 @@ def create_task(
         original_filename: 原始文件名
         file_path: 文件存储路径
         file_size: 文件大小
-        asr_model: 指定 ASR 模型（可选）
         task_type: 任务类型（upload/url）
         source_url: URL 来源地址（仅 url 类型任务）
 
@@ -62,7 +60,7 @@ def create_task(
         file_path=file_path,
         file_size=file_size,
         status=TaskStatus.PENDING,
-        asr_model=asr_model or settings.asr.default_model,
+        asr_model="doubao_v2",
     )
     db.add(task)
     db.commit()
@@ -221,7 +219,7 @@ async def process_transcribe_task(task_id: str):
 
             # Step 2: ASR 语音识别
             logger.info(f"[{task_id}] Starting ASR transcription with model={task.asr_model}...")
-            asr_service = VolcengineASRService(model_key=task.asr_model)
+            asr_service = VolcengineASRService()
             asr_result = await asr_service.transcribe_local_file(task.audio_path)
 
             # Step 3: 生成智能标题（非关键步骤）

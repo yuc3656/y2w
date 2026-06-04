@@ -24,7 +24,6 @@ router = APIRouter(prefix="/api/tasks", tags=["转写任务"])
 async def upload_file(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    asr_model: Optional[str] = Query(None, description="ASR模型标识，不传则使用默认模型"),
     db: Session = Depends(get_db),
 ):
     """
@@ -53,13 +52,6 @@ async def upload_file(
             detail=f"文件大小 {file_size / 1024 / 1024:.1f}MB 超过限制 {settings.storage.max_file_size_mb}MB",
         )
 
-    # 校验 ASR 模型
-    if asr_model and asr_model not in settings.asr.models:
-        raise HTTPException(
-            status_code=400,
-            detail=f"不支持的 ASR 模型: {asr_model}，可选: {list(settings.asr.models.keys())}",
-        )
-
     # 保存上传文件
     settings.storage.ensure_dirs()
     task_id_prefix = f"{int(asyncio.get_event_loop().time() * 1000)}"
@@ -73,7 +65,6 @@ async def upload_file(
         original_filename=file.filename,
         file_path=str(file_path),
         file_size=file_size,
-        asr_model=asr_model,
         task_type=TaskType.UPLOAD,
     )
 
@@ -91,7 +82,6 @@ async def upload_file(
 async def submit_url(
     background_tasks: BackgroundTasks,
     url: str = Query(..., description="视频网页地址，如 Bilibili 视频链接"),
-    asr_model: Optional[str] = Query(None, description="ASR模型标识，不传则使用默认模型"),
     db: Session = Depends(get_db),
 ):
     """
@@ -114,13 +104,6 @@ async def submit_url(
             detail=f"暂不支持该视频网站，目前支持: Bilibili (bilibili.com, b23.tv)",
         )
 
-    # 校验 ASR 模型
-    if asr_model and asr_model not in settings.asr.models:
-        raise HTTPException(
-            status_code=400,
-            detail=f"不支持的 ASR 模型: {asr_model}，可选: {list(settings.asr.models.keys())}",
-        )
-
     # 创建占位任务记录（文件路径待视频提取后更新）
     placeholder_path = str(settings.storage.upload_dir / "pending" / f"url_{asyncio.get_event_loop().time()}")
     task = create_task(
@@ -128,7 +111,6 @@ async def submit_url(
         original_filename="pending_url_extract",
         file_path=placeholder_path,
         file_size=0,
-        asr_model=asr_model,
         task_type=TaskType.URL,
         source_url=url,
     )
@@ -273,16 +255,3 @@ async def delete_task(task_id: str, db: Session = Depends(get_db)):
 
     return {"message": f"任务 {task_id} 已删除"}
 
-
-@router.get("/config/models", summary="获取可用的 ASR 模型列表")
-async def get_asr_models():
-    """获取当前配置中可用的 ASR 模型列表"""
-    models = []
-    for key, config in settings.asr.models.items():
-        models.append({
-            "key": key,
-            "name": config.name,
-            "provider": config.provider,
-            "is_default": key == settings.asr.default_model,
-        })
-    return {"models": models, "default": settings.asr.default_model}

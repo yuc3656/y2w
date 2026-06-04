@@ -36,7 +36,7 @@ async def lifespan(app: FastAPI):
         logger.error(f"数据库初始化失败: {e}")
         logger.warning("请检查数据库连接配置")
 
-    logger.info(f"默认 ASR 模型: {settings.asr.default_model}")
+    logger.info(f"ASR 模型: 豆包录音文件识别模型2.0 (resource_id={settings.asr.resource_id})")
     logger.info(f"默认 LLM 服务: {settings.llm.default_provider}")
 
     yield
@@ -72,7 +72,7 @@ async def root():
         "name": "Y2W AI 工具站",
         "version": "0.1.0",
         "status": "running",
-        "default_asr_model": settings.asr.default_model,
+        "asr_model": "豆包录音文件识别模型2.0",
         "default_llm_provider": settings.llm.default_provider,
     }
 

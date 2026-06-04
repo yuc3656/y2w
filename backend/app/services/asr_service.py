@@ -1,7 +1,7 @@
 """火山引擎 ASR 语音识别服务
 
-支持豆包录音文件识别模型2.0 及大模型录音文件识别。
-使用火山引擎大模型录音文件识别 API v3（HTTP POST 提交 + 轮询查询）。
+使用豆包录音文件识别模型2.0。
+火山引擎大模型录音文件识别 API v3（HTTP POST 提交 + 轮询查询）。
 
 API 文档: https://www.volcengine.com/docs/6561/1354868
 """
@@ -29,13 +29,6 @@ QUERY_URL = "https://openspeech.bytedance.com/api/v3/auc/bigmodel/query"
 POLL_INTERVAL = 5  # 秒
 POLL_TIMEOUT = 3600  # 1小时
 
-# 资源 ID 映射
-RESOURCE_ID_MAP = {
-    "doubao_v2": "volc.seedasr.auc",
-    "large_model_standard": "volc.bigasr.auc",
-    "large_model_idle": "volc.bigasr.idle",
-}
-
 
 class ASRResult:
     """ASR 识别结果"""
@@ -54,17 +47,14 @@ class ASRResult:
 class VolcengineASRService:
     """火山引擎大模型录音文件识别服务 (API v3)"""
 
-    def __init__(self, model_key: Optional[str] = None):
-        model_config = settings.asr.get_model_config(model_key)
-        self.app_id = model_config.app_id
-        self.access_token = model_config.access_token
-        self.resource_id = getattr(model_config, "resource_id", None) or RESOURCE_ID_MAP.get(model_key or settings.asr.default_model, "volc.seedasr.auc")
-        self.model_name = model_config.name
-        self.model_key = model_key or settings.asr.default_model
+    def __init__(self):
+        self.app_id = settings.asr.app_id
+        self.access_token = settings.asr.access_token
+        self.resource_id = settings.asr.resource_id
 
         if not self.app_id or not self.access_token:
             logger.warning(
-                f"ASR model '{self.model_key}' app_id or access_token is empty. "
+                "ASR app_id or access_token is empty. "
                 "Please configure in config.yaml"
             )
 

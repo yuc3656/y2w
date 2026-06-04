@@ -13,12 +13,12 @@
           <div class="card-header">
             <div class="card-header-icon">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-                <!-- 档案卡片：圆角卡片+折角+信息行 -->
-                <path d="M5 3 H16 L19 6 V20 C19 20.55 18.55 21 18 21 H6 C5.45 21 5 20.55 5 20 V4 C5 3.45 5.45 3 6 3Z" stroke="#2ADB5C" stroke-width="1.6" stroke-linejoin="round" opacity="0.55" />
-                <path d="M16 3 V6 H19" stroke="#555" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
-                <line x1="8" y1="10" x2="16" y2="10" stroke="#2ADB5C" stroke-width="1.5" stroke-linecap="round" opacity="0.5" />
-                <line x1="8" y1="13" x2="13" y2="13" stroke="#555" stroke-width="1.5" stroke-linecap="round" opacity="0.3" />
-                <line x1="8" y1="16" x2="15" y2="16" stroke="#2ADB5C" stroke-width="1.5" stroke-linecap="round" opacity="0.4" />
+                <!-- 档案卡片：实心圆角卡片+折角+粗信息行 -->
+                <path d="M5 3 H15 L19 7 V20 C19 20.55 18.55 21 18 21 H6 C5.45 21 5 20.55 5 20 V4 C5 3.45 5.45 3 6 3Z" fill="#2ADB5C" opacity="0.15" stroke="#2ADB5C" stroke-width="1.8" stroke-linejoin="round" />
+                <path d="M15 3 V7 H19" fill="#555" opacity="0.1" stroke="#555" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                <line x1="8" y1="10.5" x2="16" y2="10.5" stroke="#2ADB5C" stroke-width="2" stroke-linecap="round" opacity="0.6" />
+                <line x1="8" y1="14" x2="13" y2="14" stroke="#555" stroke-width="2" stroke-linecap="round" opacity="0.35" />
+                <line x1="8" y1="17.5" x2="15" y2="17.5" stroke="#2ADB5C" stroke-width="2" stroke-linecap="round" opacity="0.45" />
               </svg>
             </div>
             <span>基本信息</span>
@@ -28,8 +28,10 @@
           <el-descriptions-item label="任务ID">
             <span class="mono-text">{{ task.task_id }}</span>
           </el-descriptions-item>
-          <el-descriptions-item label="智能标题" v-if="task.smart_title" :span="2">
-            <span class="smart-title-detail">{{ task.smart_title }}</span>
+          <el-descriptions-item label="智能标题" v-if="task.smart_title">
+            <el-tooltip :content="task.smart_title" placement="top" :show-after="300">
+              <span class="smart-title-detail">{{ task.smart_title }}</span>
+            </el-tooltip>
           </el-descriptions-item>
           <el-descriptions-item label="文件名">{{ task.original_filename }}</el-descriptions-item>
           <el-descriptions-item label="类型">
@@ -37,7 +39,7 @@
               {{ task.task_type === 'url' ? '网址提取' : '文件上传' }}
             </span>
           </el-descriptions-item>
-          <el-descriptions-item label="来源网址" v-if="task.source_url" :span="2">
+          <el-descriptions-item label="来源网址" v-if="task.source_url">
             <el-tooltip :content="task.source_url" placement="top" :show-after="300">
               <a :href="task.source_url" target="_blank" class="source-url">{{ task.source_url }}</a>
             </el-tooltip>
@@ -56,8 +58,10 @@
           <el-descriptions-item label="更新时间">
             <span class="mono-text">{{ formatTime(task.updated_at) }}</span>
           </el-descriptions-item>
-          <el-descriptions-item label="错误信息" v-if="task.error_message" :span="2">
-            <span class="error-text">{{ task.error_message }}</span>
+          <el-descriptions-item label="错误信息" v-if="task.error_message">
+            <el-tooltip :content="task.error_message" placement="top" :show-after="300">
+              <span class="error-text">{{ task.error_message }}</span>
+            </el-tooltip>
           </el-descriptions-item>
         </el-descriptions>
       </el-card>
@@ -88,20 +92,21 @@
           <div class="card-header">
             <div class="card-header-icon">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-                <!-- 声波转文字：左侧声波条渐变为右侧文字行 -->
-                <rect x="3" y="7" width="2.5" height="10" rx="1.25" fill="#2ADB5C" opacity="0.6" />
-                <rect x="6" y="5" width="2.5" height="14" rx="1.25" fill="#2ADB5C" opacity="0.75" />
-                <rect x="9" y="8" width="2.5" height="8" rx="1.25" fill="#2ADB5C" opacity="0.5" />
-                <line x1="13" y1="8" x2="21" y2="8" stroke="#2ADB5C" stroke-width="1.5" stroke-linecap="round" opacity="0.5" />
-                <line x1="13" y1="12" x2="19" y2="12" stroke="#555" stroke-width="1.5" stroke-linecap="round" opacity="0.3" />
-                <line x1="13" y1="16" x2="20" y2="16" stroke="#2ADB5C" stroke-width="1.5" stroke-linecap="round" opacity="0.4" />
+                <!-- 声波转文字：粗实心声波条+粗文字行 -->
+                <rect x="3" y="6" width="3.5" height="12" rx="1.75" fill="#2ADB5C" opacity="0.65" />
+                <rect x="7" y="4" width="3.5" height="16" rx="1.75" fill="#2ADB5C" opacity="0.8" />
+                <rect x="11" y="7" width="3.5" height="10" rx="1.75" fill="#2ADB5C" opacity="0.55" />
+                <line x1="16" y1="8" x2="21" y2="8" stroke="#2ADB5C" stroke-width="2" stroke-linecap="round" opacity="0.6" />
+                <line x1="16" y1="12" x2="20" y2="12" stroke="#555" stroke-width="2" stroke-linecap="round" opacity="0.35" />
+                <line x1="16" y1="16" x2="21" y2="16" stroke="#2ADB5C" stroke-width="2" stroke-linecap="round" opacity="0.5" />
               </svg>
             </div>
             <span>转写结果</span>
             <div class="header-actions">
               <div class="view-mode-tabs">
+                <div class="view-mode-slider" :style="{ left: `calc(3px + ${viewTabIndex} * (100% - 6px) / 3)` }"></div>
                 <button
-                  v-for="tab in viewTabs"
+                  v-for="(tab, idx) in viewTabs"
                   :key="tab.value"
                   class="view-mode-tab"
                   :class="{ active: viewMode === tab.value }"
@@ -142,23 +147,23 @@
           <div class="card-header">
             <div class="card-header-icon">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-                <!-- 向外释放：弧形托盘+向上逸散光点 -->
-                <path d="M4 16 C4 16 8 19 12 19 C16 19 20 16 20 16" stroke="#555" stroke-width="1.6" stroke-linecap="round" opacity="0.35" />
-                <path d="M4 19 C4 19 8 22 12 22 C16 22 20 19 20 19" stroke="#2ADB5C" stroke-width="1.6" stroke-linecap="round" opacity="0.45" />
-                <path d="M12 14 L12 5" stroke="#2ADB5C" stroke-width="1.6" stroke-linecap="round" opacity="0.6" />
-                <path d="M12 5 L9 8" stroke="#2ADB5C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.5" />
-                <path d="M12 5 L15 8" stroke="#555" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.3" />
+                <!-- 向外释放：粗弧形托盘+粗向上箭头 -->
+                <path d="M4 16 C4 16 8 19 12 19 C16 19 20 16 20 16" stroke="#555" stroke-width="2.2" stroke-linecap="round" opacity="0.35" />
+                <path d="M4 19.5 C4 19.5 8 22.5 12 22.5 C16 22.5 20 19.5 20 19.5" stroke="#2ADB5C" stroke-width="2.2" stroke-linecap="round" opacity="0.5" />
+                <path d="M12 14 L12 4" stroke="#2ADB5C" stroke-width="2.2" stroke-linecap="round" opacity="0.7" />
+                <path d="M12 4 L8.5 7.5" stroke="#2ADB5C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.55" />
+                <path d="M12 4 L15.5 7.5" stroke="#555" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.3" />
               </svg>
             </div>
             <span>导出下载</span>
           </div>
         </template>
         <div class="export-actions">
-          <el-button type="primary" @click="downloadResult('txt')" class="export-btn">
+          <el-button type="success" @click="downloadResult('txt')" class="export-btn">
             <el-icon><Document /></el-icon>
             下载 TXT
           </el-button>
-          <el-button type="success" @click="downloadResult('srt')" class="export-btn">
+          <el-button type="primary" @click="downloadResult('srt')" class="export-btn">
             <el-icon><Film /></el-icon>
             下载 SRT 字幕
           </el-button>
@@ -177,7 +182,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '../utils/api.js'
@@ -193,6 +198,7 @@ const viewTabs = [
   { value: 'optimized', label: '优化文本' },
   { value: 'utterances', label: '逐句时间轴' },
 ]
+const viewTabIndex = computed(() => viewTabs.findIndex(t => t.value === viewMode.value))
 let pollTimer = null
 
 async function loadTask() {
@@ -318,15 +324,33 @@ onUnmounted(stopPolling)
   margin-left: auto;
 }
 
-/* -- View Mode Tabs -- */
+/* -- View Mode Tabs -- 滑块式 */
 .view-mode-tabs {
+  position: relative;
   display: inline-flex;
-  gap: 6px;
+  gap: 0;
   background: var(--y2w-bg-hover);
   padding: 3px;
   border-radius: var(--y2w-r-sm);
 }
+.view-mode-slider {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 3);
+  height: calc(100% - 6px);
+  background: rgba(42,219,92,0.18);
+  border: 1px solid rgba(42,219,92,0.35);
+  border-radius: 6px;
+  transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 0;
+  pointer-events: none;
+}
 .view-mode-tab {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  text-align: center;
   padding: 3px 10px;
   font-size: 12px;
   font-weight: 500;
@@ -336,17 +360,15 @@ onUnmounted(stopPolling)
   border: none;
   border-radius: 6px;
   cursor: pointer;
-  transition: all var(--y2w-duration) var(--y2w-ease);
+  transition: color 0.25s var(--y2w-ease);
   line-height: 1.4;
+  white-space: nowrap;
 }
 .view-mode-tab:hover {
   color: var(--y2w-text);
-  background: var(--y2w-bg-elevated);
 }
 .view-mode-tab.active {
-  color: #fff;
-  background: var(--y2w-green);
-  box-shadow: 0 1px 4px rgba(42, 219, 92, 0.25);
+  color: var(--y2w-green-light);
 }
 
 /* -- Text Content -- */
@@ -437,6 +459,11 @@ onUnmounted(stopPolling)
 
 .error-text {
   color: var(--y2w-text-muted);
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .empty-text {
@@ -464,15 +491,15 @@ onUnmounted(stopPolling)
   color: var(--y2w-text-muted);
 }
 .type-url {
-  background: var(--y2w-green-muted);
-  color: var(--y2w-green);
+  background: rgba(42,219,92,0.1);
+  color: var(--y2w-green-deep);
 }
 
 /* -- Source URL -- */
 .source-url {
   font-size: 12px;
   display: inline-block;
-  max-width: 280px;
+  max-width: 260px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -484,11 +511,24 @@ onUnmounted(stopPolling)
   font-size: 14px;
   font-weight: 500;
   color: var(--y2w-text);
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* 限制 descriptions 表格布局，防止长内容撑开标签列 */
+/* 限制 descriptions 表格布局：固定列宽，严格两列 */
 :deep(.el-descriptions__body) {
   table-layout: fixed;
   width: 100%;
+}
+:deep(.el-descriptions__cell) {
+  padding: 10px 14px !important;
+}
+:deep(.el-descriptions__content) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

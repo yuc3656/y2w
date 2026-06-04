@@ -6,7 +6,7 @@
 
 - **文件上传**：拖拽或点击上传本地音视频文件，支持 mp4/avi/mkv/mov/mp3/wav/flac/m4a 格式
 - **网址提取**：粘贴 Bilibili 视频链接，系统自动提取音视频并转写
-- **ASR 语音识别**：接入火山引擎豆包录音文件识别模型，支持多种模型选择
+- **ASR 语音识别**：接入火山引擎豆包录音文件识别模型2.0，固定使用单模型配置
 - **LLM 文本优化**：接入 DeepSeek 大模型，自动修正标点、润色语句、智能分段
 - **智能标题**：转写完成后自动生成摘要标题，帮助快速识别任务内容
 - **多格式导出**：支持 TXT / SRT 字幕 / Markdown / JSON 四种格式
@@ -164,7 +164,7 @@ sudo yum install ffmpeg      # CentOS/RHEL
 | `file_size` | BIGINT | 文件大小（字节） |
 | `duration` | FLOAT | 音视频时长（秒） |
 | `status` | ENUM('pending','processing','completed','failed') | 任务状态 |
-| `asr_model` | VARCHAR(64) | 使用的 ASR 模型 |
+| `asr_model` | VARCHAR(64) | 使用的 ASR 模型（固定值 `doubao_v2`） |
 | `error_message` | TEXT | 错误信息 |
 | `created_at` | DATETIME | 创建时间 |
 | `updated_at` | DATETIME | 更新时间 |
@@ -176,6 +176,30 @@ ASR 转写完成后，系统自动调用 DeepSeek 大模型对转写文本进行
 - **生成时机**：ASR 转写成功之后、LLM 文本优化之前
 - **失败处理**：非关键步骤，生成失败时不阻塞主流程，字段留空
 - **前端展示**：任务列表优先显示智能标题，无标题时回退显示原始文件名；详情页基本信息区展示智能标题
+
+## ASR 模型配置
+
+项目固定使用**豆包录音文件识别模型2.0**（`volc.seedasr.auc`，0.8元/小时），不再支持多模型切换。
+
+### 配置结构
+
+`config.yaml` 中 ASR 相关配置已精简为扁平结构：
+
+```yaml
+asr:
+  app_id: "${Y2W_ASR_APP_ID}"
+  access_token: "${Y2W_ASR_ACCESS_TOKEN}"
+  resource_id: "volc.seedasr.auc"
+```
+
+### 改动说明
+
+- 移除了 `default_model` 和 `models` 映射表，ASR 配置扁平化为 `app_id` / `access_token` / `resource_id` 三个字段
+- 后端 `ASRConfig` 类直接持有三个配置项，不再有模型选择逻辑
+- `VolcengineASRService` 构造函数无需 `model_key` 参数，固定读取 `settings.asr`
+- 任务创建时 `asr_model` 字段固定写入 `"doubao_v2"`
+- 前端移除了 ASR 模型选择下拉框，用户无需也无法选择模型
+- 后端移除了 `/api/tasks/config/models` 模型列表 API
 
 ## 配置机制说明
 

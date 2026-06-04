@@ -54,24 +54,11 @@ class StorageConfig(BaseModel):
             d.mkdir(parents=True, exist_ok=True)
 
 
-class ASRModelConfig(BaseModel):
-    name: str = ""
-    provider: str = "volcengine"
+class ASRConfig(BaseModel):
+    """ASR 配置（固定使用豆包录音文件识别模型2.0）"""
     app_id: str = ""
     access_token: str = ""
-    # 资源 ID，豆包v2=volc.seedasr.auc，大模型标准版=volc.bigasr.auc，闲时版=volc.bigasr.idle
     resource_id: str = "volc.seedasr.auc"
-
-
-class ASRConfig(BaseModel):
-    default_model: str = "doubao_v2"
-    models: Dict[str, ASRModelConfig] = {}
-
-    def get_model_config(self, model_key: Optional[str] = None) -> ASRModelConfig:
-        key = model_key or self.default_model
-        if key not in self.models:
-            raise ValueError(f"ASR model '{key}' not found in config")
-        return self.models[key]
 
 
 class LLMProviderConfig(BaseModel):

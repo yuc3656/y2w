@@ -1,4 +1,4 @@
-<template>
+liang<template>
   <div class="home-view">
     <!-- 上传区域 -->
     <el-card class="upload-card anim-fade-up">
@@ -6,17 +6,18 @@
         <div class="card-header">
           <div class="card-header-icon">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-              <!-- 声波吸入漩涡图标 -->
-              <circle cx="12" cy="12" r="2" fill="#2ADB5C" opacity="0.9" />
-              <path d="M12,12 C10,8 6,4 3,3" stroke="#2ADB5C" stroke-width="1.5" stroke-linecap="round" opacity="0.8" />
-              <path d="M12,12 C8,10 4,6 3,12" stroke="#555" stroke-width="1.5" stroke-linecap="round" opacity="0.5" />
-              <path d="M12,12 C14,16 18,20 21,21" stroke="#2ADB5C" stroke-width="1.5" stroke-linecap="round" opacity="0.6" />
-              <path d="M12,12 C16,14 20,18 21,12" stroke="#555" stroke-width="1.5" stroke-linecap="round" opacity="0.35" />
+              <!-- 声波漩涡：实心中心+粗曲线辐射 -->
+              <circle cx="12" cy="12" r="3" fill="#2ADB5C" opacity="0.85" />
+              <path d="M12,12 C9,7 5,4 2,3" stroke="#2ADB5C" stroke-width="2.5" stroke-linecap="round" opacity="0.7" />
+              <path d="M12,12 C7,9 3,7 2,12" stroke="#555" stroke-width="2.5" stroke-linecap="round" opacity="0.4" />
+              <path d="M12,12 C15,17 19,20 22,21" stroke="#2ADB5C" stroke-width="2.5" stroke-linecap="round" opacity="0.55" />
+              <path d="M12,12 C17,15 21,17 22,12" stroke="#555" stroke-width="2.5" stroke-linecap="round" opacity="0.3" />
             </svg>
           </div>
           <span>音视频转文本</span>
           <!-- 模式切换 -->
           <div class="mode-switch">
+            <div class="mode-slider" :style="{ transform: inputMode === 'upload' ? 'translateX(0)' : 'translateX(100%)' }"></div>
             <button
               v-for="m in modeOptions"
               :key="m.value"
@@ -40,6 +41,7 @@
         :auto-upload="false"
         :limit="1"
         :on-change="handleFileChange"
+        :on-remove="handleFileRemove"
         :on-exceed="handleExceed"
         accept=".mp4,.avi,.mkv,.mov,.mp3,.wav,.flac,.m4a"
       >
@@ -89,27 +91,26 @@
       </div>
 
       <div class="upload-actions">
-        <el-select v-model="selectedModel" placeholder="选择 ASR 模型" class="model-select">
-          <el-option
-            v-for="model in asrModels"
-            :key="model.key"
-            :label="model.name + (model.is_default ? '（默认）' : '')"
-            :value="model.key"
-          />
-        </el-select>
-        <el-button
-          type="primary"
-          size="large"
-          :loading="uploading"
+        <button
+          class="start-btn"
+          :class="{ 'is-loading': uploading, 'is-disabled': inputMode === 'upload' ? !selectedFile : !videoUrl }"
           :disabled="inputMode === 'upload' ? !selectedFile : !videoUrl"
           @click="inputMode === 'upload' ? handleUpload() : handleUrlSubmit()"
-          class="submit-btn"
         >
-          <template #icon>
-            <el-icon><VideoPlay /></el-icon>
-          </template>
-          开始转写
-        </el-button>
+          <svg v-if="!uploading" class="start-btn-vortex" viewBox="0 0 32 32" width="18" height="18">
+            <path d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" fill="currentColor" opacity="0.9" transform="rotate(0,16,16)"/>
+            <path d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" fill="currentColor" opacity="0.5" transform="rotate(120,16,16)"/>
+            <path d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" fill="currentColor" opacity="0.3" transform="rotate(240,16,16)"/>
+            <circle cx="16" cy="16" r="2" fill="currentColor" opacity="0.95"/>
+          </svg>
+          <svg v-else class="start-btn-spin" viewBox="0 0 32 32" width="18" height="18">
+            <path d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" fill="currentColor" opacity="0.9" transform="rotate(0,16,16)"/>
+            <path d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" fill="currentColor" opacity="0.5" transform="rotate(120,16,16)"/>
+            <path d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" fill="currentColor" opacity="0.3" transform="rotate(240,16,16)"/>
+            <circle cx="16" cy="16" r="2" fill="currentColor" opacity="0.95"/>
+          </svg>
+          <span>{{ uploading ? '转写中...' : '开始转写' }}</span>
+        </button>
       </div>
     </el-card>
 
@@ -119,15 +120,15 @@
         <div class="card-header">
           <div class="card-header-icon">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-              <!-- 文本行列表图标 -->
-              <rect x="3" y="4" width="18" height="2" rx="1" fill="#555" opacity="0.45" />
-              <rect x="3" y="9" width="14" height="2" rx="1" fill="#2ADB5C" opacity="0.7" />
-              <rect x="3" y="14" width="18" height="2" rx="1" fill="#555" opacity="0.45" />
-              <rect x="3" y="19" width="10" height="2" rx="1" fill="#2ADB5C" opacity="0.55" />
+              <!-- 文本行列表：厚实实心圆角条 -->
+              <rect x="3" y="3" width="18" height="2.8" rx="1.4" fill="#555" opacity="0.5" />
+              <rect x="3" y="8" width="13" height="2.8" rx="1.4" fill="#2ADB5C" opacity="0.75" />
+              <rect x="3" y="13" width="18" height="2.8" rx="1.4" fill="#555" opacity="0.5" />
+              <rect x="3" y="18" width="9" height="2.8" rx="1.4" fill="#2ADB5C" opacity="0.6" />
             </svg>
           </div>
           <span>转写任务列表</span>
-          <el-button default @click="loadTasks" class="refresh-btn">
+          <el-button size="small" @click="loadTasks" class="refresh-btn">
             <el-icon><Refresh /></el-icon>
             刷新
           </el-button>
@@ -177,12 +178,11 @@
             <span v-else class="muted-text">-</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="155" fixed="right">
           <template #default="{ row }">
             <div class="action-btns">
               <el-button
                 v-if="row.status === 'completed'"
-                default
                 size="small"
                 @click="$router.push(`/task/${row.task_id}`)"
                 class="action-btn"
@@ -226,14 +226,12 @@ import api from '../utils/api.js'
 
 const uploadRef = ref(null)
 const selectedFile = ref(null)
-const selectedModel = ref('')
 const uploading = ref(false)
 const loading = ref(false)
 const tasks = ref([])
 const total = ref(0)
 const currentPage = ref(1)
 const pageSize = 20
-const asrModels = ref([])
 const inputMode = ref('upload')
 const videoUrl = ref('')
 
@@ -244,20 +242,13 @@ const modeOptions = [
 
 let pollTimer = null
 
-// 加载 ASR 模型列表
-async function loadModels() {
-  try {
-    const data = await api.get('/tasks/config/models')
-    asrModels.value = data.models || []
-    selectedModel.value = data.default || ''
-  } catch (e) {
-    console.error('加载模型列表失败', e)
-  }
-}
-
 // 文件选择
 function handleFileChange(file) {
   selectedFile.value = file.raw
+}
+
+function handleFileRemove() {
+  selectedFile.value = null
 }
 
 function handleExceed() {
@@ -271,9 +262,6 @@ async function handleUpload() {
   uploading.value = true
   const formData = new FormData()
   formData.append('file', selectedFile.value)
-  if (selectedModel.value) {
-    formData.append('asr_model', selectedModel.value)
-  }
 
   try {
     const data = await api.post('/tasks/upload', formData, {
@@ -316,7 +304,7 @@ async function handleUrlSubmit() {
   uploading.value = true
   try {
     const data = await api.post('/tasks/url', null, {
-      params: { url: videoUrl.value, asr_model: selectedModel.value || undefined },
+      params: { url: videoUrl.value },
       timeout: 30000,
     })
     ElMessage.success(data.message || '视频提取任务已创建')
@@ -434,7 +422,6 @@ function statusClass(status) {
 }
 
 onMounted(() => {
-  loadModels()
   loadTasks()
 })
 
@@ -469,16 +456,32 @@ onUnmounted(() => {
   color: var(--y2w-green);
 }
 
-/* -- Mode Switch -- */
+/* -- Mode Switch -- 滑块式 */
 .mode-switch {
+  position: relative;
   display: inline-flex;
-  gap: 4px;
+  gap: 0;
   background: var(--y2w-bg-hover);
   padding: 3px;
   border-radius: var(--y2w-r-sm);
   margin-left: 12px;
 }
+.mode-slider {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  height: calc(100% - 6px);
+  background: rgba(42,219,92,0.18);
+  border: 1px solid rgba(42,219,92,0.35);
+  border-radius: 6px;
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 0;
+  pointer-events: none;
+}
 .mode-btn {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -491,17 +494,14 @@ onUnmounted(() => {
   border: none;
   border-radius: 6px;
   cursor: pointer;
-  transition: all var(--y2w-duration) var(--y2w-ease);
+  transition: color 0.25s var(--y2w-ease);
   line-height: 1.4;
 }
 .mode-btn:hover {
   color: var(--y2w-text);
-  background: var(--y2w-bg-elevated);
 }
 .mode-btn.active {
-  color: #fff;
-  background: var(--y2w-green);
-  box-shadow: 0 1px 4px rgba(42, 219, 92, 0.25);
+  color: var(--y2w-green-light);
 }
 
 /* -- URL Input Area -- */
@@ -570,19 +570,62 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   margin-top: 10px;
-  padding-top: 10px;
+  padding-top: 14px;
   border-top: 1px solid var(--y2w-border);
-  gap: 12px;
 }
 
-.model-select {
-  width: 200px;
+.start-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 36px;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: var(--y2w-font);
+  letter-spacing: 0.06em;
+  color: #fff;
+  background: #188a3a;
+  border: 1px solid rgba(42,219,92,0.2);
+  border-radius: 20px;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 2px 6px rgba(42,219,92,0.08);
+  position: relative;
+  overflow: hidden;
+}
+.start-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.06) 0%, transparent 50%);
+  pointer-events: none;
+}
+.start-btn:hover:not(.is-disabled) {
+  background: var(--y2w-green-deep);
+  border-color: rgba(42,219,92,0.3);
+  box-shadow: 0 3px 10px rgba(42,219,92,0.15);
+}
+.start-btn:active:not(.is-disabled) {
+  transform: translateY(0);
+  box-shadow: 0 1px 6px rgba(42,219,92,0.25);
+}
+.start-btn.is-disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  filter: saturate(0.4);
+}
+.start-btn.is-loading {
+  cursor: wait;
 }
 
-.submit-btn {
-  min-width: 90px;
-  font-size: 13px !important;
-  font-weight: 500 !important;
+.start-btn-vortex {
+  flex-shrink: 0;
+  color: #fff;
+}
+.start-btn-spin {
+  flex-shrink: 0;
+  color: #fff;
+  animation: spinSmooth 2s linear infinite;
 }
 
 /* -- Task List Card -- */
@@ -656,8 +699,8 @@ onUnmounted(() => {
   color: var(--y2w-text-muted);
 }
 .type-url {
-  background: var(--y2w-green-muted);
-  color: var(--y2w-green);
+  background: rgba(153, 153, 153, 0.12);
+  color: var(--y2w-text-muted);
 }
 
 /* -- Action Buttons -- */

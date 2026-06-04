@@ -143,13 +143,13 @@ a:hover { color: var(--y2w-green-light); }
               color var(--y2w-duration) var(--y2w-ease) !important;
 }
 .el-button--primary {
-  background: var(--y2w-green) !important;
-  border-color: var(--y2w-green-deep) !important;
+  background: var(--y2w-green-deep) !important;
+  border-color: rgba(31,175,72,0.8) !important;
   color: #fff !important;
   box-shadow: none !important;
 }
 .el-button--primary:hover {
-  background: var(--y2w-green-light) !important;
+  background: var(--y2w-green) !important;
   border-color: var(--y2w-green) !important;
   box-shadow: none !important;
 }
