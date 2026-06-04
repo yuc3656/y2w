@@ -87,9 +87,7 @@
           </el-table-column>
           <el-table-column prop="status" label="状态" width="80">
             <template #default="{ row }">
-              <span :class="row.status === 'active' ? 'status-active' : 'status-disabled'">
-                {{ row.status === 'active' ? '正常' : '禁用' }}
-              </span>
+              <span class="status-text">{{ row.status === 'active' ? '正常' : '禁用' }}</span>
             </template>
           </el-table-column>
           <el-table-column prop="last_login_at" label="最后登录" width="160">
@@ -102,12 +100,14 @@
               <template v-if="row.user_type !== 'top'">
                 <el-button
                   size="small"
-                  :type="row.status === 'active' ? 'danger' : 'success'"
+                  class="tbl-action-btn"
+                  :class="row.status === 'active' ? 'tbl-action-btn-danger' : 'tbl-action-btn-default'"
                   @click="handleToggleStatus(row)"
                 >{{ row.status === 'active' ? '禁用' : '启用' }}</el-button>
                 <el-button
                   v-if="isTopUser"
                   size="small"
+                  class="tbl-action-btn tbl-action-btn-default"
                   @click="handleToggleAdmin(row)"
                 >{{ row.user_type === 'admin' ? '取消管理员' : '设为管理员' }}</el-button>
               </template>
@@ -376,11 +376,32 @@ onMounted(() => {
   cursor: not-allowed;
 }
 
-.status-active {
-  color: var(--y2w-green);
+.status-text {
+  color: var(--y2w-text);
 }
-.status-disabled {
-  color: #f56c6c;
+
+/* 类型标签 - 收缩到文字宽度 */
+.info-item .el-tag {
+  width: fit-content !important;
+}
+
+/* 表格操作按钮 - 与HomeView删除按钮一致 */
+.tbl-action-btn {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  background: rgba(255,255,255,0.06) !important;
+  border-color: rgba(255,255,255,0.1) !important;
+  color: var(--y2w-text-muted) !important;
+}
+.tbl-action-btn:hover {
+  background: rgba(255,255,255,0.1) !important;
+  border-color: rgba(255,255,255,0.15) !important;
+  color: var(--y2w-text) !important;
+}
+.tbl-action-btn-danger:hover {
+  background: rgba(245,108,108,0.1) !important;
+  border-color: rgba(245,108,108,0.25) !important;
+  color: #f56c6c !important;
 }
 
 .pagination-row {
