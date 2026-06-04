@@ -1,6 +1,14 @@
 # Y2W - 音视频转文字智能工具
 
-基于 FastAPI + Vue.js 的音视频转写工具，支持 ASR 语音识别和 LLM 大模型处理。
+基于 FastAPI + Vue.js 的音视频转写工具，支持文件上传和视频网址提取两种输入方式，通过 ASR 语音识别和 LLM 大模型处理，自动生成可阅读、可导出的文字结果。
+
+## 功能特性
+
+- **文件上传**：拖拽或点击上传本地音视频文件，支持 mp4/avi/mkv/mov/mp3/wav/flac/m4a 格式
+- **网址提取**：粘贴 Bilibili 视频链接，系统自动提取音视频并转写
+- **ASR 语音识别**：接入火山引擎豆包录音文件识别模型，支持多种模型选择
+- **LLM 文本优化**：接入 DeepSeek 大模型，自动修正标点、润色语句、智能分段
+- **多格式导出**：支持 TXT / SRT 字幕 / Markdown / JSON 四种格式
 
 ## 项目结构
 
@@ -13,8 +21,8 @@ agent-y2w-py/
 │   │   ├── main.py         # FastAPI 入口
 │   │   ├── models/         # 数据模型
 │   │   ├── routers/        # API 路由
-│   │   └── services/       # 业务逻辑
-│   ├── config.yaml         # 主配置文件（不含敏感信息，可提交）
+│   │   └── services/       # 业务逻辑（含视频提取服务）
+│   ├── config.yaml         # 主配置文件（敏感信息用环境变量占位符）
 │   ├── .env.example        # 环境变量模板
 │   └── requirements.txt    # Python 依赖
 ├── frontend/               # Vue.js 前端
@@ -24,6 +32,7 @@ agent-y2w-py/
 │   │   ├── router/         # 路由配置
 │   │   └── utils/          # 工具函数
 │   └── package.json
+├── owner_doc/              # 项目文档
 └── .gitignore
 ```
 
@@ -66,6 +75,7 @@ copy .env.example .env        # Windows
 | `Y2W_LLM_DEEPSEEK_API_BASE` | DeepSeek API 地址 | `https://api.deepseek.com/v1` |
 | `Y2W_LLM_DEEPSEEK_API_KEY` | DeepSeek API Key | `sk-xxx` |
 | `Y2W_FFMPEG_PATH` | FFmpeg 可执行文件路径 | `ffmpeg` 或完整路径 |
+| `Y2W_VIDEO_COOKIE_FILE` | 视频提取 cookies.txt 路径（可选） | 留空则自动提取 Chrome cookies |
 
 > **优先级**：系统环境变量 > `.env` 文件 > `config.yaml` 默认值
 >
@@ -143,6 +153,8 @@ sudo yum install ffmpeg      # CentOS/RHEL
 |------|------|------|
 | `id` | BIGINT (主键，自增) | 自增 ID |
 | `task_id` | VARCHAR(64) (唯一) | 任务唯一标识 |
+| `task_type` | ENUM('UPLOAD','URL') | 任务类型 |
+| `source_url` | VARCHAR(1024) | URL 来源地址 |
 | `original_filename` | VARCHAR(256) | 原始文件名 |
 | `file_path` | VARCHAR(512) | 原始文件存储路径 |
 | `audio_path` | VARCHAR(512) | 提取的音频文件路径 |
@@ -179,6 +191,7 @@ sudo yum install ffmpeg      # CentOS/RHEL
 | `pydantic` | 数据验证与配置模型 |
 | `volcengine-python-sdk` | 火山引擎 SDK（ASR 识别） |
 | `pyyaml` | YAML 配置文件解析 |
+| `yt-dlp` | 视频网站音视频提取 |
 
 ## API 文档
 
