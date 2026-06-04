@@ -57,3 +57,6 @@ ffmpeg:
 supported_formats:
   video: [".mp4", ".avi", ".mkv", ".mov"]
   audio: [".mp3", ".wav", ".flac", ".m4a"]
+
+video_extractor:
+  cookie_file: "${Y2W_VIDEO_COOKIE_FILE}"

@@ -5,7 +5,7 @@
       <div class="header-content">
         <div class="logo anim-fade-up" @click="$router.push('/')">
           <!-- 漩涡图标：实心叶片，倾斜效果（左深右外） -->
-          <svg class="logo-vortex" viewBox="0 0 32 32" width="38" height="38">
+          <svg class="logo-vortex" viewBox="0 0 32 32" width="26" height="26">
             <defs>
               <path id="petal" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" />
             </defs>
@@ -52,8 +52,8 @@
   border-bottom: 1px solid var(--y2w-border);
   display: flex;
   align-items: center;
-  padding: 0 32px;
-  height: 64px;
+  padding: 0 20px;
+  height: 46px;
   position: sticky;
   top: 0;
   z-index: 10;
@@ -63,14 +63,14 @@
   display: flex;
   align-items: center;
   width: 100%;
-  max-width: 1400px;
+  max-width: 1800px;
   margin: 0 auto;
 }
 
 .logo {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   cursor: pointer;
   transition: opacity var(--y2w-duration) var(--y2w-ease);
 }
@@ -79,22 +79,22 @@
 }
 
 .title {
-  font-size: 27px;
+  font-size: 20px;
   font-weight: 700;
   color: #fff;
   letter-spacing: 3px;
 }
 .title-y {
-  font-size: 34px;
+  font-size: 24px;
 }
 
 
 /* Main */
 .app-main {
   flex: 1;
-  max-width: 1400px;
+  max-width: 1800px;
   margin: 0 auto;
   width: 100%;
-  padding: 32px 32px 64px;
+  padding: 20px 20px 36px;
 }
 </style>

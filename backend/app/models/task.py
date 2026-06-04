@@ -13,6 +13,11 @@ class Base(DeclarativeBase):
     pass
 
 
+class TaskType(str, enum.Enum):
+    UPLOAD = "upload"
+    URL = "url"
+
+
 class TaskStatus(str, enum.Enum):
     PENDING = "pending"
     PROCESSING = "processing"
@@ -26,6 +31,10 @@ class TranscribeTask(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     task_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, comment="任务唯一标识")
+    task_type: Mapped[TaskType] = mapped_column(
+        Enum(TaskType), default=TaskType.UPLOAD, comment="任务类型: upload/url"
+    )
+    source_url: Mapped[str | None] = mapped_column(String(1024), comment="URL来源地址")
     original_filename: Mapped[str] = mapped_column(String(256), nullable=False, comment="原始文件名")
     file_path: Mapped[str] = mapped_column(String(512), nullable=False, comment="原始文件存储路径")
     audio_path: Mapped[str | None] = mapped_column(String(512), comment="提取的音频文件路径")
@@ -46,6 +55,8 @@ class TranscribeTask(Base):
 
     def to_dict(self) -> dict:
         return {
+            "task_type": self.task_type.value if self.task_type else None,
+            "source_url": self.source_url,
             "id": self.id,
             "task_id": self.task_id,
             "original_filename": self.original_filename,

@@ -95,6 +95,11 @@ class FFmpegConfig(BaseModel):
     path: str = "ffmpeg"
 
 
+class VideoExtractorConfig(BaseModel):
+    """视频提取服务配置"""
+    cookie_file: str = ""  # Netscape 格式 cookies.txt 文件路径（可选，用于绕过 Bilibili 412 反爬）
+
+
 class SupportedFormatsConfig(BaseModel):
     video: List[str] = [".mp4", ".avi", ".mkv", ".mov"]
     audio: List[str] = [".mp3", ".wav", ".flac", ".m4a"]
@@ -111,6 +116,7 @@ class AppConfig(BaseModel):
     asr: ASRConfig = ASRConfig()
     llm: LLMConfig = LLMConfig()
     ffmpeg: FFmpegConfig = FFmpegConfig()
+    video_extractor: VideoExtractorConfig = VideoExtractorConfig()
     supported_formats: SupportedFormatsConfig = SupportedFormatsConfig()
 
 

@@ -11,8 +11,9 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.models.task import TranscribeTask, TaskStatus
+from app.models.task import TranscribeTask, TaskStatus, TaskType
 from app.services.task_service import create_task, process_transcribe_task
+from app.services.video_extractor_service import is_supported_url
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +74,7 @@ async def upload_file(
         file_path=str(file_path),
         file_size=file_size,
         asr_model=asr_model,
+        task_type=TaskType.UPLOAD,
     )
 
     # 提交后台任务处理
@@ -82,6 +84,62 @@ async def upload_file(
         "task_id": task.task_id,
         "status": task.status.value,
         "message": "文件上传成功，转写任务已创建",
+    }
+
+
+@router.post("/url", summary="通过视频网址创建转写任务")
+async def submit_url(
+    background_tasks: BackgroundTasks,
+    url: str = Query(..., description="视频网页地址，如 Bilibili 视频链接"),
+    asr_model: Optional[str] = Query(None, description="ASR模型标识，不传则使用默认模型"),
+    db: Session = Depends(get_db),
+):
+    """
+    通过视频网页地址创建转写任务
+
+    - 支持 Bilibili 等视频网站
+    - 系统自动提取视频并转写
+    """
+    # 校验 URL 格式
+    if not url or not url.startswith(("http://", "https://")):
+        raise HTTPException(
+            status_code=400,
+            detail="请输入有效的视频网址，需以 http:// 或 https:// 开头",
+        )
+
+    # 校验支持的网站
+    if not is_supported_url(url):
+        raise HTTPException(
+            status_code=400,
+            detail=f"暂不支持该视频网站，目前支持: Bilibili (bilibili.com, b23.tv)",
+        )
+
+    # 校验 ASR 模型
+    if asr_model and asr_model not in settings.asr.models:
+        raise HTTPException(
+            status_code=400,
+            detail=f"不支持的 ASR 模型: {asr_model}，可选: {list(settings.asr.models.keys())}",
+        )
+
+    # 创建占位任务记录（文件路径待视频提取后更新）
+    placeholder_path = str(settings.storage.upload_dir / "pending" / f"url_{asyncio.get_event_loop().time()}")
+    task = create_task(
+        db=db,
+        original_filename="pending_url_extract",
+        file_path=placeholder_path,
+        file_size=0,
+        asr_model=asr_model,
+        task_type=TaskType.URL,
+        source_url=url,
+    )
+
+    # 提交后台任务处理
+    background_tasks.add_task(process_transcribe_task, task.task_id)
+
+    return {
+        "task_id": task.task_id,
+        "status": task.status.value,
+        "message": "视频提取任务已创建，正在提取中",
     }
 
 

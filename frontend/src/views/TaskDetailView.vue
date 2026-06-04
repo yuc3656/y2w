@@ -12,7 +12,7 @@
         <template #header>
           <div class="card-header">
             <div class="card-header-icon">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
                 <!-- 档案卡片：圆角卡片+折角+信息行 -->
                 <path d="M5 3 H16 L19 6 V20 C19 20.55 18.55 21 18 21 H6 C5.45 21 5 20.55 5 20 V4 C5 3.45 5.45 3 6 3Z" stroke="#2ADB5C" stroke-width="1.6" stroke-linejoin="round" opacity="0.55" />
                 <path d="M16 3 V6 H19" stroke="#555" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
@@ -29,6 +29,16 @@
             <span class="mono-text">{{ task.task_id }}</span>
           </el-descriptions-item>
           <el-descriptions-item label="文件名">{{ task.original_filename }}</el-descriptions-item>
+          <el-descriptions-item label="类型">
+            <span class="task-type-badge" :class="task.task_type === 'url' ? 'type-url' : 'type-upload'">
+              {{ task.task_type === 'url' ? '网址提取' : '文件上传' }}
+            </span>
+          </el-descriptions-item>
+          <el-descriptions-item label="来源网址" v-if="task.source_url" :span="2">
+            <el-tooltip :content="task.source_url" placement="top" :show-after="300">
+              <a :href="task.source_url" target="_blank" class="source-url">{{ task.source_url }}</a>
+            </el-tooltip>
+          </el-descriptions-item>
           <el-descriptions-item label="文件大小">
             <span class="mono-text">{{ formatFileSize(task.file_size) }}</span>
           </el-descriptions-item>
@@ -53,7 +63,7 @@
       <el-card v-if="task.status === 'processing' || task.status === 'pending'" class="progress-card anim-fade-up-d2" shadow="hover">
         <div class="processing-info">
           <div class="processing-icon-wrap">
-            <el-icon :size="36" class="spin-icon"><Loading /></el-icon>
+            <el-icon :size="28" class="spin-icon"><Loading /></el-icon>
           </div>
           <p class="processing-title">{{ task.status === 'pending' ? '任务排队中，请稍候...' : '正在处理中，请稍候...' }}</p>
           <p class="processing-sub">页面会自动刷新状态</p>
@@ -65,7 +75,7 @@
         <template #header>
           <div class="card-header">
             <div class="card-header-icon">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
                 <!-- 声波转文字：左侧声波条渐变为右侧文字行 -->
                 <rect x="3" y="7" width="2.5" height="10" rx="1.25" fill="#2ADB5C" opacity="0.6" />
                 <rect x="6" y="5" width="2.5" height="14" rx="1.25" fill="#2ADB5C" opacity="0.75" />
@@ -119,7 +129,7 @@
         <template #header>
           <div class="card-header">
             <div class="card-header-icon">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
                 <!-- 向外释放：弧形托盘+向上逸散光点 -->
                 <path d="M4 16 C4 16 8 19 12 19 C16 19 20 16 20 16" stroke="#555" stroke-width="1.6" stroke-linecap="round" opacity="0.35" />
                 <path d="M4 19 C4 19 8 22 12 22 C16 22 20 19 20 19" stroke="#2ADB5C" stroke-width="1.6" stroke-linecap="round" opacity="0.45" />
@@ -260,32 +270,32 @@ onUnmounted(stopPolling)
 }
 
 .page-title {
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--y2w-text-h);
   letter-spacing: 0.02em;
 }
 
 .task-content {
-  margin-top: 28px;
+  margin-top: 16px;
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 16px;
 }
 
 /* -- Card Header -- */
 .card-header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 17px;
+  gap: 8px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--y2w-text-h);
   letter-spacing: 0.02em;
 }
 .card-header-icon {
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -305,8 +315,8 @@ onUnmounted(stopPolling)
   border-radius: var(--y2w-r-sm);
 }
 .view-mode-tab {
-  padding: 5px 14px;
-  font-size: 14px;
+  padding: 3px 10px;
+  font-size: 12px;
   font-weight: 500;
   font-family: var(--y2w-font);
   color: var(--y2w-text-muted);
@@ -331,12 +341,12 @@ onUnmounted(stopPolling)
 .text-content pre {
   white-space: pre-wrap;
   word-wrap: break-word;
-  line-height: 1.85;
-  font-size: 16px;
+  line-height: 1.6;
+  font-size: 13px;
   font-family: var(--y2w-font-mono);
   background: var(--y2w-bg-elevated);
   color: var(--y2w-text-h);
-  padding: 20px;
+  padding: 12px;
   border-radius: var(--y2w-r-md);
   max-height: 600px;
   overflow-y: auto;
@@ -347,24 +357,24 @@ onUnmounted(stopPolling)
 .utterances-content {
   max-height: 600px;
   overflow-y: auto;
-  padding: 10px;
+  padding: 4px;
 }
 
 /* -- Processing -- */
 .processing-info {
   text-align: center;
-  padding: 40px 20px;
+  padding: 20px 12px;
 }
 
 .processing-icon-wrap {
-  width: 64px;
-  height: 64px;
+  width: 44px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--y2w-green-muted);
   border-radius: var(--y2w-r-lg);
-  margin: 0 auto 20px;
+  margin: 0 auto 12px;
 }
 
 .spin-icon {
@@ -373,13 +383,13 @@ onUnmounted(stopPolling)
 }
 
 .processing-title {
-  font-size: 18px;
+  font-size: 14px;
   color: var(--y2w-text-h);
   font-weight: 500;
 }
 
 .processing-sub {
-  font-size: 15px;
+  font-size: 12px;
   color: var(--y2w-text-muted);
   margin-top: 8px;
 }
@@ -392,9 +402,9 @@ onUnmounted(stopPolling)
 }
 
 .export-btn {
-  font-size: 15px !important;
+  font-size: 13px !important;
   font-weight: 500 !important;
-  min-width: 120px;
+  min-width: 90px;
 }
 
 .export-btn-default {
@@ -411,7 +421,7 @@ onUnmounted(stopPolling)
 /* -- Misc -- */
 .mono-text {
   font-family: var(--y2w-font-mono);
-  font-size: 15px;
+  font-size: 12px;
 }
 
 .error-text {
@@ -421,11 +431,46 @@ onUnmounted(stopPolling)
 .empty-text {
   text-align: center;
   color: var(--y2w-text-muted);
-  padding: 40px;
+  padding: 20px;
 }
 
 /* Progress card */
 .progress-card {
   border-color: var(--y2w-green-border) !important;
+}
+
+/* -- Task Type Badge -- */
+.task-type-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: 4px;
+  line-height: 1.4;
+}
+.type-upload {
+  background: rgba(153, 153, 153, 0.12);
+  color: var(--y2w-text-muted);
+}
+.type-url {
+  background: var(--y2w-green-muted);
+  color: var(--y2w-green);
+}
+
+/* -- Source URL -- */
+.source-url {
+  font-size: 12px;
+  display: inline-block;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+/* 限制 descriptions 表格布局，防止长内容撑开标签列 */
+:deep(.el-descriptions__body) {
+  table-layout: fixed;
+  width: 100%;
 }
 </style>

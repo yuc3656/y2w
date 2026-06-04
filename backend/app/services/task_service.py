@@ -14,10 +14,13 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import SessionLocal
-from app.models.task import TranscribeTask, TaskStatus
+from app.models.task import TranscribeTask, TaskStatus, TaskType
 from app.services.audio_service import extract_audio, is_video_file, get_media_duration
 from app.services.asr_service import VolcengineASRService
 from app.services.llm_service import LLMTextService
+from app.services.video_extractor_service import (
+    extract_video_from_url, is_supported_url, extract_video_id,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +36,8 @@ def create_task(
     file_path: str,
     file_size: int,
     asr_model: Optional[str] = None,
+    task_type: TaskType = TaskType.UPLOAD,
+    source_url: Optional[str] = None,
 ) -> TranscribeTask:
     """
     创建转写任务记录
@@ -43,12 +48,16 @@ def create_task(
         file_path: 文件存储路径
         file_size: 文件大小
         asr_model: 指定 ASR 模型（可选）
+        task_type: 任务类型（upload/url）
+        source_url: URL 来源地址（仅 url 类型任务）
 
     Returns:
         TranscribeTask 任务记录
     """
     task = TranscribeTask(
         task_id=generate_task_id(),
+        task_type=task_type,
+        source_url=source_url,
         original_filename=original_filename,
         file_path=file_path,
         file_size=file_size,
@@ -58,7 +67,7 @@ def create_task(
     db.add(task)
     db.commit()
     db.refresh(task)
-    logger.info(f"Task created: {task.task_id}, file={original_filename}")
+    logger.info(f"Task created: {task.task_id}, type={task_type.value}, file={original_filename}")
     return task
 
 
@@ -161,6 +170,24 @@ async def process_transcribe_task(task_id: str):
         db.commit()
 
         try:
+            # Step 0: 如果是 URL 任务，先提取视频
+            if task.task_type == TaskType.URL and task.source_url:
+                logger.info(f"[{task_id}] Extracting video from URL: {task.source_url}")
+                video_id = extract_video_id(task.source_url) or task_id
+                output_dir = str(settings.storage.upload_dir / task_id)
+                downloaded_path = await extract_video_from_url(
+                    url=task.source_url,
+                    output_dir=output_dir,
+                    video_id=video_id,
+                    prefer_audio=False,  # 下载完整视频，后续再提取音频
+                )
+                # 更新文件路径和大小
+                task.file_path = downloaded_path
+                task.original_filename = Path(downloaded_path).name
+                task.file_size = Path(downloaded_path).stat().st_size
+                db.commit()
+                logger.info(f"[{task_id}] Video extracted: {downloaded_path}")
+
             # Step 1: 如果是视频文件，提取音频
             file_path = task.file_path
             if is_video_file(file_path):

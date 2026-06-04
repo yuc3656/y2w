@@ -5,7 +5,7 @@
       <template #header>
         <div class="card-header">
           <div class="card-header-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
               <!-- 声波吸入漩涡图标 -->
               <circle cx="12" cy="12" r="2" fill="#2ADB5C" opacity="0.9" />
               <path d="M12,12 C10,8 6,4 3,3" stroke="#2ADB5C" stroke-width="1.5" stroke-linecap="round" opacity="0.8" />
@@ -14,11 +14,26 @@
               <path d="M12,12 C16,14 20,18 21,12" stroke="#555" stroke-width="1.5" stroke-linecap="round" opacity="0.35" />
             </svg>
           </div>
-          <span>上传音视频转文本</span>
+          <span>音视频转文本</span>
+          <!-- 模式切换 -->
+          <div class="mode-switch">
+            <button
+              v-for="m in modeOptions"
+              :key="m.value"
+              class="mode-btn"
+              :class="{ active: inputMode === m.value }"
+              @click="switchMode(m.value)"
+            >
+              <el-icon :size="13"><component :is="m.icon" /></el-icon>
+              {{ m.label }}
+            </button>
+          </div>
         </div>
       </template>
 
+      <!-- 上传文件模式 -->
       <el-upload
+        v-if="inputMode === 'upload'"
         ref="uploadRef"
         class="upload-area"
         drag
@@ -38,7 +53,7 @@
           />
           <!-- 漩涡核心 -->
           <div class="vortex-core">
-            <svg class="vortex-svg" viewBox="0 0 200 200" width="220" height="220">
+            <svg class="vortex-svg" viewBox="0 0 200 200" width="110" height="110">
               <defs>
                 <linearGradient id="vg1" x1="0%" y1="0%" x2="100%" y2="100%">
                   <stop offset="0%" stop-color="#2ADB5C" stop-opacity="0.85" />
@@ -58,6 +73,28 @@
         </div>
       </el-upload>
 
+      <!-- 网址提取模式 -->
+      <div v-if="inputMode === 'url'" class="url-input-area">
+        <div class="url-input-wrapper">
+          <el-input
+            v-model="videoUrl"
+            placeholder="粘贴视频网页地址，如 https://www.bilibili.com/video/BV..."
+            size="large"
+            clearable
+            class="url-input"
+            @keyup.enter="handleUrlSubmit"
+          >
+            <template #prefix>
+              <el-icon><Link /></el-icon>
+            </template>
+          </el-input>
+        </div>
+        <div class="url-hint">
+          <el-icon :size="12"><InfoFilled /></el-icon>
+          <span>支持 Bilibili 视频链接，系统将自动提取音视频并转写</span>
+        </div>
+      </div>
+
       <div class="upload-actions">
         <el-select v-model="selectedModel" placeholder="选择 ASR 模型" class="model-select">
           <el-option
@@ -71,8 +108,8 @@
           type="primary"
           size="large"
           :loading="uploading"
-          :disabled="!selectedFile"
-          @click="handleUpload"
+          :disabled="inputMode === 'upload' ? !selectedFile : !videoUrl"
+          @click="inputMode === 'upload' ? handleUpload() : handleUrlSubmit()"
           class="submit-btn"
         >
           <template #icon>
@@ -88,7 +125,7 @@
       <template #header>
         <div class="card-header">
           <div class="card-header-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
               <!-- 文本行列表图标 -->
               <rect x="3" y="4" width="18" height="2" rx="1" fill="#555" opacity="0.45" />
               <rect x="3" y="9" width="14" height="2" rx="1" fill="#2ADB5C" opacity="0.7" />
@@ -107,6 +144,13 @@
       <el-table :data="tasks" style="width: 100%" v-loading="loading" class="dark-table">
         <el-table-column prop="task_id" label="任务ID" width="200" />
         <el-table-column prop="original_filename" label="文件名" min-width="200" show-overflow-tooltip />
+        <el-table-column label="类型" width="90">
+          <template #default="{ row }">
+            <span class="task-type-badge" :class="row.task_type === 'url' ? 'type-url' : 'type-upload'">
+              {{ row.task_type === 'url' ? '网址' : '上传' }}
+            </span>
+          </template>
+        </el-table-column>
         <el-table-column label="文件大小" width="120">
           <template #default="{ row }">
             <span class="mono-text">{{ formatFileSize(row.file_size) }}</span>
@@ -192,6 +236,13 @@ const total = ref(0)
 const currentPage = ref(1)
 const pageSize = 20
 const asrModels = ref([])
+const inputMode = ref('upload')
+const videoUrl = ref('')
+
+const modeOptions = [
+  { value: 'upload', label: '上传文件', icon: 'UploadFilled' },
+  { value: 'url', label: '网址提取', icon: 'Link' },
+]
 
 let pollTimer = null
 
@@ -295,6 +346,44 @@ async function handleUpload() {
     startPolling()
   } catch (e) {
     ElMessage.error(e.message || '上传失败')
+  } finally {
+    uploading.value = false
+  }
+}
+
+// 切换模式
+function switchMode(mode) {
+  inputMode.value = mode
+  if (mode === 'upload') {
+    videoUrl.value = ''
+  } else {
+    selectedFile.value = null
+    uploadRef.value?.clearFiles()
+  }
+}
+
+// URL 提交
+async function handleUrlSubmit() {
+  if (!videoUrl.value) return
+
+  // 基本格式校验
+  if (!videoUrl.value.startsWith('http://') && !videoUrl.value.startsWith('https://')) {
+    ElMessage.warning('请输入有效的视频网址')
+    return
+  }
+
+  uploading.value = true
+  try {
+    const data = await api.post('/tasks/url', null, {
+      params: { url: videoUrl.value, asr_model: selectedModel.value || undefined },
+      timeout: 30000,
+    })
+    ElMessage.success(data.message || '视频提取任务已创建')
+    videoUrl.value = ''
+    loadTasks()
+    startPolling()
+  } catch (e) {
+    ElMessage.error(e.message || '创建任务失败')
   } finally {
     uploading.value = false
   }
@@ -422,33 +511,91 @@ onUnmounted(() => {
 .home-view {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 16px;
 }
 
 /* -- Card Header -- */
 .card-header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 17px;
+  gap: 8px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--y2w-text-h);
   letter-spacing: 0.02em;
 }
 .card-header-icon {
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--y2w-green);
 }
 
+/* -- Mode Switch -- */
+.mode-switch {
+  display: inline-flex;
+  gap: 4px;
+  background: var(--y2w-bg-hover);
+  padding: 3px;
+  border-radius: var(--y2w-r-sm);
+  margin-left: 12px;
+}
+.mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  font-family: var(--y2w-font);
+  color: var(--y2w-text-muted);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+  line-height: 1.4;
+}
+.mode-btn:hover {
+  color: var(--y2w-text);
+  background: var(--y2w-bg-elevated);
+}
+.mode-btn.active {
+  color: #fff;
+  background: var(--y2w-green);
+  box-shadow: 0 1px 4px rgba(42, 219, 92, 0.25);
+}
+
+/* -- URL Input Area -- */
+.url-input-area {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px 0 8px;
+}
+.url-input-wrapper {
+  display: flex;
+  align-items: center;
+}
+.url-input {
+  flex: 1;
+}
+.url-hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--y2w-text-muted);
+  padding-left: 2px;
+}
+
 /* -- Vortex Animation -- */
 .vortex-wrapper {
   position: relative;
   width: 100%;
-  height: 240px;
+  height: 120px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -504,19 +651,19 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-top: 24px;
-  padding-top: 20px;
+  margin-top: 10px;
+  padding-top: 10px;
   border-top: 1px solid var(--y2w-border);
-  gap: 16px;
+  gap: 12px;
 }
 
 .model-select {
-  width: 260px;
+  width: 200px;
 }
 
 .submit-btn {
-  min-width: 120px;
-  font-size: 16px !important;
+  min-width: 90px;
+  font-size: 13px !important;
   font-weight: 500 !important;
 }
 
@@ -527,20 +674,20 @@ onUnmounted(() => {
 
 .refresh-btn {
   margin-left: auto !important;
-  font-size: 15px !important;
+  font-size: 13px !important;
 }
 
 /* -- Table Cell Styles -- */
 .mono-text {
   font-family: var(--y2w-font-mono);
-  font-size: 15px;
+  font-size: 12px;
   color: var(--y2w-text);
 }
 
 .status-badge {
   display: inline-block;
-  padding: 4px 12px;
-  font-size: 14px;
+  padding: 2px 8px;
+  font-size: 12px;
   font-weight: 500;
   border-radius: var(--y2w-r-sm);
   background: var(--y2w-btn-bg);
@@ -563,12 +710,30 @@ onUnmounted(() => {
 
 .error-text {
   color: var(--y2w-text-muted);
-  font-size: 15px;
+  font-size: 12px;
 }
 
 .muted-text {
   color: var(--y2w-text-muted);
-  font-size: 15px;
+  font-size: 12px;
+}
+
+/* -- Task Type Badge -- */
+.task-type-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: 4px;
+  line-height: 1.4;
+}
+.type-upload {
+  background: rgba(153, 153, 153, 0.12);
+  color: var(--y2w-text-muted);
+}
+.type-url {
+  background: var(--y2w-green-muted);
+  color: var(--y2w-green);
 }
 
 /* -- Action Buttons -- */
@@ -578,7 +743,7 @@ onUnmounted(() => {
 }
 
 .action-btn {
-  font-size: 14px !important;
+  font-size: 12px !important;
   font-weight: 500 !important;
 }
 
@@ -597,7 +762,7 @@ onUnmounted(() => {
 .pagination {
   display: flex;
   justify-content: center;
-  margin-top: 24px;
-  padding-top: 20px;
+  margin-top: 10px;
+  padding-top: 10px;
 }
 </style>
