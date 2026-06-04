@@ -13,7 +13,11 @@
           </g>
           <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9" />
         </svg>
-        <span class="login-brand"><span class="brand-y">y</span><span class="brand-rest">2w</span></span>
+        <span class="login-brand">
+          <span class="brand-char brand-y">y</span>
+          <span class="brand-char brand-2">2</span>
+          <span class="brand-char brand-w">w</span>
+        </span>
       </div>
       <p class="login-subtitle">音视频转文字，简单高效</p>
 
@@ -217,13 +221,51 @@ async function handleRegister() {
   animation: spinSmooth 8s linear infinite;
 }
 .login-brand {
-  font-size: 28px;
-  font-weight: 700;
-  color: #fff;
-  letter-spacing: 3px;
+  display: inline-flex;
+  align-items: baseline;
+  font-weight: 800;
+  position: relative;
 }
-.brand-y { font-size: 32px; }
-.brand-rest { color: var(--y2w-green); }
+.brand-char {
+  line-height: 1;
+  letter-spacing: -1px;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+  position: relative;
+}
+.brand-y {
+  color: rgba(255,255,255,0.9);
+  font-size: 34px;
+  z-index: 3;
+  text-shadow: 0 0 24px rgba(42,219,92,0.35);
+}
+.brand-2 {
+  color: var(--y2w-green);
+  font-size: 26px;
+  z-index: 2;
+  margin-left: -5px;
+  margin-top: 2px;
+  opacity: 0.85;
+}
+.brand-w {
+  color: rgba(255,255,255,0.7);
+  font-size: 22px;
+  z-index: 1;
+  margin-left: -3px;
+  margin-top: 4px;
+  opacity: 0.65;
+}
+.login-logo-row:hover .brand-y {
+  color: #fff;
+  text-shadow: 0 0 28px rgba(42,219,92,0.55);
+}
+.login-logo-row:hover .brand-2 {
+  opacity: 1;
+  text-shadow: 0 0 14px rgba(42,219,92,0.35);
+}
+.login-logo-row:hover .brand-w {
+  opacity: 0.85;
+  color: var(--y2w-green-light);
+}
 
 .login-subtitle {
   text-align: center;

@@ -17,7 +17,11 @@
             </g>
             <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9" />
           </svg>
-          <span class="title"><span class="title-y">y</span><span class="title-rest">2w</span></span>
+          <span class="title">
+            <span class="title-char title-y" data-char="y">y</span>
+            <span class="title-char title-2" data-char="2">2</span>
+            <span class="title-char title-w" data-char="w">w</span>
+          </span>
         </div>
 
         <!-- 右侧用户菜单 -->
@@ -166,25 +170,63 @@ onMounted(() => {
 .logo {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   cursor: pointer;
   transition: opacity var(--y2w-duration) var(--y2w-ease);
 }
 .logo:hover {
   opacity: 0.8;
 }
+.logo-vortex {
+  animation: spinSmooth 8s linear infinite;
+}
 
 .title {
-  font-size: 20px;
-  font-weight: 700;
-  color: #fff;
-  letter-spacing: 3px;
+  display: inline-flex;
+  align-items: baseline;
+  font-weight: 800;
+  position: relative;
+}
+.title-char {
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: -1px;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+  position: relative;
 }
 .title-y {
-  font-size: 24px;
+  color: rgba(255,255,255,0.9);
+  font-size: 26px;
+  z-index: 3;
+  text-shadow: 0 0 20px rgba(42,219,92,0.3);
 }
-.title-rest {
+.title-2 {
   color: var(--y2w-green);
+  font-size: 20px;
+  z-index: 2;
+  margin-left: -4px;
+  margin-top: 2px;
+  opacity: 0.85;
+}
+.title-w {
+  color: rgba(255,255,255,0.7);
+  font-size: 18px;
+  z-index: 1;
+  margin-left: -3px;
+  margin-top: 4px;
+  opacity: 0.65;
+}
+.logo:hover .title-y {
+  color: #fff;
+  text-shadow: 0 0 24px rgba(42,219,92,0.5);
+}
+.logo:hover .title-2 {
+  opacity: 1;
+  text-shadow: 0 0 12px rgba(42,219,92,0.3);
+}
+.logo:hover .title-w {
+  opacity: 0.85;
+  color: var(--y2w-green-light);
 }
 
 /* 右侧用户菜单 */
@@ -264,6 +306,10 @@ onMounted(() => {
   color: var(--y2w-green);
 }
 
+@keyframes spinSmooth {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
 
 /* Main */
 .app-main {
