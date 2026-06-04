@@ -1,0 +1,88 @@
+"""Y2W AI 工具站 - FastAPI 主应用入口"""
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.config import settings
+from app.database import init_db
+from app.routers.task_router import router as task_router
+
+# 配置日志
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """应用生命周期管理"""
+    # 启动时
+    logger.info("Y2W AI 工具站启动中...")
+
+    # 确保存储目录存在
+    settings.storage.ensure_dirs()
+    logger.info(f"存储目录: {settings.storage.base_path}")
+
+    # 初始化数据库
+    try:
+        init_db()
+        logger.info("数据库初始化完成")
+    except Exception as e:
+        logger.error(f"数据库初始化失败: {e}")
+        logger.warning("请检查数据库连接配置")
+
+    logger.info(f"默认 ASR 模型: {settings.asr.default_model}")
+    logger.info(f"默认 LLM 服务: {settings.llm.default_provider}")
+
+    yield
+
+    # 关闭时
+    logger.info("Y2W AI 工具站已关闭")
+
+
+app = FastAPI(
+    title="Y2W AI 工具站",
+    description="音视频转文字 API，支持火山引擎 ASR + DeepSeek 文本优化",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+# CORS 配置（允许前端访问）
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # 内网使用，不限制来源
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# 注册路由
+app.include_router(task_router)
+
+
+@app.get("/", tags=["健康检查"])
+async def root():
+    """API 根路径 - 健康检查"""
+    return {
+        "name": "Y2W AI 工具站",
+        "version": "0.1.0",
+        "status": "running",
+        "default_asr_model": settings.asr.default_model,
+        "default_llm_provider": settings.llm.default_provider,
+    }
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        "app.main:app",
+        host=settings.server.host,
+        port=settings.server.port,
+        reload=True,
+    )

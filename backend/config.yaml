@@ -1,0 +1,59 @@
+server:
+  host: "0.0.0.0"
+  port: 8000
+
+database:
+  host: "${Y2W_DB_HOST}"
+  port: ${Y2W_DB_PORT}
+  username: "${Y2W_DB_USERNAME}"
+  password: "${Y2W_DB_PASSWORD}"
+  database: "${Y2W_DB_DATABASE}"
+  pool_size: 5
+  max_overflow: 10
+
+storage:
+  base_path: "${Y2W_STORAGE_BASE_PATH}"
+  max_file_size_mb: 500
+
+asr:
+  # 默认使用豆包录音文件识别模型2.0（性价比最高，0.8元/小时）
+  default_model: "doubao_v2"
+  models:
+    doubao_v2:
+      name: "豆包录音文件识别模型2.0"
+      provider: "volcengine"
+      # 火山引擎 APP ID 和 Token（需配置）
+      app_id: "${Y2W_ASR_APP_ID}"
+      access_token: "${Y2W_ASR_ACCESS_TOKEN}"
+      resource_id: "volc.seedasr.auc"
+    large_model_standard:
+      name: "大模型录音文件识别（标准版）"
+      provider: "volcengine"
+      app_id: "${Y2W_ASR_APP_ID}"
+      access_token: "${Y2W_ASR_ACCESS_TOKEN}"
+      resource_id: "volc.bigasr.auc"
+    large_model_idle:
+      name: "大模型录音文件识别（闲时版）"
+      provider: "volcengine"
+      app_id: "${Y2W_ASR_APP_ID}"
+      access_token: "${Y2W_ASR_ACCESS_TOKEN}"
+      resource_id: "volc.bigasr.idle"
+
+llm:
+  default_provider: "deepseek"
+  providers:
+    deepseek:
+      api_base: "${Y2W_LLM_DEEPSEEK_API_BASE}"
+      api_key: "${Y2W_LLM_DEEPSEEK_API_KEY}"
+      model: "deepseek-v4-pro"
+    volcengine:
+      api_base: "https://ark.cn-beijing.volces.com/api/v3"
+      api_key: ""
+      model: ""
+
+ffmpeg:
+  path: "${Y2W_FFMPEG_PATH}"
+
+supported_formats:
+  video: [".mp4", ".avi", ".mkv", ".mov"]
+  audio: [".mp3", ".wav", ".flac", ".m4a"]

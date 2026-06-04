@@ -1,0 +1,231 @@
+"""转写任务处理器 - 核心业务流程
+
+处理流程：
+1. 接收上传文件 → 2. 视频提取音频 → 3. ASR 转写 → 4. LLM 文本优化 → 5. 保存结果
+"""
+
+import json
+import logging
+import uuid
+from pathlib import Path
+from typing import Optional
+
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.database import SessionLocal
+from app.models.task import TranscribeTask, TaskStatus
+from app.services.audio_service import extract_audio, is_video_file, get_media_duration
+from app.services.asr_service import VolcengineASRService
+from app.services.llm_service import LLMTextService
+
+logger = logging.getLogger(__name__)
+
+
+def generate_task_id() -> str:
+    """生成任务唯一标识"""
+    return f"y2w_{uuid.uuid4().hex[:16]}"
+
+
+def create_task(
+    db: Session,
+    original_filename: str,
+    file_path: str,
+    file_size: int,
+    asr_model: Optional[str] = None,
+) -> TranscribeTask:
+    """
+    创建转写任务记录
+
+    Args:
+        db: 数据库会话
+        original_filename: 原始文件名
+        file_path: 文件存储路径
+        file_size: 文件大小
+        asr_model: 指定 ASR 模型（可选）
+
+    Returns:
+        TranscribeTask 任务记录
+    """
+    task = TranscribeTask(
+        task_id=generate_task_id(),
+        original_filename=original_filename,
+        file_path=file_path,
+        file_size=file_size,
+        status=TaskStatus.PENDING,
+        asr_model=asr_model or settings.asr.default_model,
+    )
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+    logger.info(f"Task created: {task.task_id}, file={original_filename}")
+    return task
+
+
+def save_result_files(task_id: str, text: str, utterances: list, optimized_text: str = None) -> str:
+    """
+    保存转写结果文件
+
+    Args:
+        task_id: 任务 ID
+        text: 原始转写文本
+        utterances: 带时间戳的逐句数据
+        optimized_text: LLM 优化后的文本
+
+    Returns:
+        结果目录路径
+    """
+    result_dir = settings.storage.result_dir / task_id
+    result_dir.mkdir(parents=True, exist_ok=True)
+
+    # 保存纯文本
+    txt_path = result_dir / "transcript.txt"
+    txt_path.write_text(text, encoding="utf-8")
+
+    # 保存带时间戳的 JSON
+    json_path = result_dir / "utterances.json"
+    json_path.write_text(
+        json.dumps(utterances, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    # 保存 SRT 字幕格式
+    srt_path = result_dir / "transcript.srt"
+    srt_content = _generate_srt(utterances)
+    srt_path.write_text(srt_content, encoding="utf-8")
+
+    # 保存 Markdown 格式
+    md_path = result_dir / "transcript.md"
+    md_content = f"# 转写结果\n\n## 原始转写\n\n{text}\n"
+    if optimized_text:
+        md_content += f"\n## 优化后文本\n\n{optimized_text}\n"
+    md_path.write_text(md_content, encoding="utf-8")
+
+    # 保存优化后的文本
+    if optimized_text:
+        opt_path = result_dir / "optimized.txt"
+        opt_path.write_text(optimized_text, encoding="utf-8")
+
+    logger.info(f"Result files saved to {result_dir}")
+    return str(result_dir)
+
+
+def _generate_srt(utterances: list) -> str:
+    """
+    生成 SRT 字幕格式内容
+
+    Args:
+        utterances: 带时间戳的逐句数据
+
+    Returns:
+        SRT 格式字符串
+    """
+    lines = []
+    for i, utt in enumerate(utterances, 1):
+        start_ms = utt.get("start_time", 0)
+        end_ms = utt.get("end_time", 0)
+        start_str = _ms_to_srt_time(start_ms)
+        end_str = _ms_to_srt_time(end_ms)
+        lines.append(f"{i}")
+        lines.append(f"{start_str} --> {end_str}")
+        lines.append(utt.get("text", ""))
+        lines.append("")
+    return "\n".join(lines)
+
+
+def _ms_to_srt_time(ms: int) -> str:
+    """毫秒转 SRT 时间格式 HH:MM:SS,mmm"""
+    hours = ms // 3600000
+    minutes = (ms % 3600000) // 60000
+    seconds = (ms % 60000) // 1000
+    milliseconds = ms % 1000
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d},{milliseconds:03d}"
+
+
+async def process_transcribe_task(task_id: str):
+    """
+    异步处理转写任务（核心流程）
+
+    Args:
+        task_id: 任务 ID
+    """
+    db = SessionLocal()
+    try:
+        task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+        if not task:
+            logger.error(f"Task not found: {task_id}")
+            return
+
+        # 更新状态为处理中
+        task.status = TaskStatus.PROCESSING
+        db.commit()
+
+        try:
+            # Step 1: 如果是视频文件，提取音频
+            file_path = task.file_path
+            if is_video_file(file_path):
+                audio_filename = Path(task.original_filename).stem + ".wav"
+                audio_path = str(settings.storage.audio_dir / task_id / audio_filename)
+                Path(audio_path).parent.mkdir(parents=True, exist_ok=True)
+
+                logger.info(f"[{task_id}] Extracting audio from video...")
+                await extract_audio(file_path, audio_path)
+                task.audio_path = audio_path
+                db.commit()
+            else:
+                # 音频文件直接使用，但需要转换为 wav 格式（如果需要）
+                ext = Path(file_path).suffix.lower()
+                if ext != ".wav":
+                    audio_filename = Path(task.original_filename).stem + ".wav"
+                    audio_path = str(settings.storage.audio_dir / task_id / audio_filename)
+                    Path(audio_path).parent.mkdir(parents=True, exist_ok=True)
+                    # 用 FFmpeg 转换格式
+                    await extract_audio(file_path, audio_path)
+                    task.audio_path = audio_path
+                    db.commit()
+                else:
+                    task.audio_path = file_path
+                    db.commit()
+
+            # 获取时长
+            duration = await get_media_duration(task.audio_path)
+            task.duration = duration
+            db.commit()
+
+            # Step 2: ASR 语音识别
+            logger.info(f"[{task_id}] Starting ASR transcription with model={task.asr_model}...")
+            asr_service = VolcengineASRService(model_key=task.asr_model)
+            asr_result = await asr_service.transcribe_local_file(task.audio_path)
+
+            # Step 3: LLM 文本优化（可选）
+            optimized_text = None
+            try:
+                logger.info(f"[{task_id}] Starting text optimization...")
+                llm_service = LLMTextService()
+                optimized_text = await llm_service.optimize_text(asr_result.text)
+            except Exception as e:
+                logger.warning(f"[{task_id}] Text optimization failed (non-critical): {e}")
+
+            # Step 4: 保存结果文件
+            result_dir = save_result_files(
+                task_id=task_id,
+                text=asr_result.text,
+                utterances=asr_result.utterances,
+                optimized_text=optimized_text,
+            )
+            task.result_path = result_dir
+            task.status = TaskStatus.COMPLETED
+            db.commit()
+
+            logger.info(f"[{task_id}] Task completed successfully")
+
+        except Exception as e:
+            logger.error(f"[{task_id}] Task failed: {e}", exc_info=True)
+            task.status = TaskStatus.FAILED
+            task.error_message = str(e)
+            db.commit()
+
+    except Exception as e:
+        logger.error(f"[{task_id}] Unexpected error in task processing: {e}", exc_info=True)
+    finally:
+        db.close()

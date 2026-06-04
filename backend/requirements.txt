@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pymysql
+cryptography
+python-multipart
+aiofiles
+httpx
+pydantic
+volcengine-python-sdk
+pyyaml
