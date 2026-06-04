@@ -35,6 +35,7 @@ class TranscribeTask(Base):
         Enum(TaskType), default=TaskType.UPLOAD, comment="任务类型: upload/url"
     )
     source_url: Mapped[str | None] = mapped_column(String(1024), comment="URL来源地址")
+    smart_title: Mapped[str | None] = mapped_column(String(256), comment="AI生成的智能标题")
     original_filename: Mapped[str] = mapped_column(String(256), nullable=False, comment="原始文件名")
     file_path: Mapped[str] = mapped_column(String(512), nullable=False, comment="原始文件存储路径")
     audio_path: Mapped[str | None] = mapped_column(String(512), comment="提取的音频文件路径")
@@ -57,6 +58,7 @@ class TranscribeTask(Base):
         return {
             "task_type": self.task_type.value if self.task_type else None,
             "source_url": self.source_url,
+            "smart_title": self.smart_title,
             "id": self.id,
             "task_id": self.task_id,
             "original_filename": self.original_filename,

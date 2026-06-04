@@ -142,8 +142,12 @@
       </template>
 
       <el-table :data="tasks" style="width: 100%" v-loading="loading" class="dark-table">
-        <el-table-column prop="task_id" label="任务ID" width="200" />
-        <el-table-column prop="original_filename" label="文件名" min-width="200" show-overflow-tooltip />
+        <el-table-column label="智能标题" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span v-if="row.smart_title" class="smart-title">{{ row.smart_title }}</span>
+            <span v-else class="muted-text">{{ row.original_filename }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="类型" width="90">
           <template #default="{ row }">
             <span class="task-type-badge" :class="row.task_type === 'url' ? 'type-url' : 'type-upload'">
@@ -168,15 +172,16 @@
             </span>
           </template>
         </el-table-column>
+        <el-table-column label="创建时间" width="180">
+          <template #default="{ row }">
+            <span class="mono-text">{{ formatTime(row.created_at) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="task_id" label="任务ID" width="200" />
         <el-table-column label="错误信息" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">
             <span v-if="row.error_message" class="error-text">{{ row.error_message }}</span>
             <span v-else class="muted-text">-</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="创建时间" width="180">
-          <template #default="{ row }">
-            <span class="mono-text">{{ formatTime(row.created_at) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="200" fixed="right">
@@ -719,6 +724,12 @@ onUnmounted(() => {
 }
 
 /* -- Task Type Badge -- */
+.smart-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--y2w-text);
+}
+
 .task-type-badge {
   display: inline-block;
   padding: 1px 6px;

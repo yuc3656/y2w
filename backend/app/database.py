@@ -85,6 +85,11 @@ def _ensure_columns_exist():
                 "ALTER TABLE `transcribe_task` ADD COLUMN `source_url` "
                 "VARCHAR(1024) DEFAULT NULL COMMENT 'URL来源地址' AFTER `task_type`",
             ),
+            (
+                "smart_title",
+                "ALTER TABLE `transcribe_task` ADD COLUMN `smart_title` "
+                "VARCHAR(256) DEFAULT NULL COMMENT 'AI生成的智能标题' AFTER `source_url`",
+            ),
         ]
 
         for col_name, alter_sql in migrations:

@@ -136,3 +136,33 @@ class LLMTextService:
 
         result = await self._chat_completion(system_prompt, text)
         return result
+
+    async def generate_title(self, text: str) -> str:
+        """
+        根据转写文本生成智能标题
+
+        Args:
+            text: 原始转写文本
+
+        Returns:
+            不超过30字的中文摘要标题
+        """
+        if not text.strip():
+            return ""
+
+        system_prompt = (
+            "你是一个标题生成助手。请根据以下语音转写文本，生成一段简洁的中文标题，"
+            "概括文本的核心主题。要求：\n"
+            "1. 标题不超过30个字\n"
+            "2. 突出文本的核心内容或主题\n"
+            "3. 不要使用引号或其他标点包裹\n"
+            "4. 直接输出标题，不要加任何说明或前缀"
+        )
+
+        result = await self._chat_completion(system_prompt, text)
+        title = result.strip().strip('"\'').strip()
+        # 截断保护，防止超长标题
+        if len(title) > 50:
+            title = title[:50]
+        logger.info(f"Smart title generated: '{title}', input_len={len(text)}")
+        return title

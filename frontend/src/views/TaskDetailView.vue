@@ -28,6 +28,9 @@
           <el-descriptions-item label="任务ID">
             <span class="mono-text">{{ task.task_id }}</span>
           </el-descriptions-item>
+          <el-descriptions-item label="智能标题" v-if="task.smart_title" :span="2">
+            <span class="smart-title-detail">{{ task.smart_title }}</span>
+          </el-descriptions-item>
           <el-descriptions-item label="文件名">{{ task.original_filename }}</el-descriptions-item>
           <el-descriptions-item label="类型">
             <span class="task-type-badge" :class="task.task_type === 'url' ? 'type-url' : 'type-upload'">
@@ -466,6 +469,13 @@ onUnmounted(stopPolling)
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: bottom;
+}
+
+/* -- Smart Title -- */
+.smart-title-detail {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--y2w-text);
 }
 
 /* 限制 descriptions 表格布局，防止长内容撑开标签列 */

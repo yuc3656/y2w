@@ -8,6 +8,7 @@
 - **网址提取**：粘贴 Bilibili 视频链接，系统自动提取音视频并转写
 - **ASR 语音识别**：接入火山引擎豆包录音文件识别模型，支持多种模型选择
 - **LLM 文本优化**：接入 DeepSeek 大模型，自动修正标点、润色语句、智能分段
+- **智能标题**：转写完成后自动生成摘要标题，帮助快速识别任务内容
 - **多格式导出**：支持 TXT / SRT 字幕 / Markdown / JSON 四种格式
 
 ## 项目结构
@@ -155,6 +156,7 @@ sudo yum install ffmpeg      # CentOS/RHEL
 | `task_id` | VARCHAR(64) (唯一) | 任务唯一标识 |
 | `task_type` | ENUM('UPLOAD','URL') | 任务类型 |
 | `source_url` | VARCHAR(1024) | URL 来源地址 |
+| `smart_title` | VARCHAR(256) | AI 生成的智能标题 |
 | `original_filename` | VARCHAR(256) | 原始文件名 |
 | `file_path` | VARCHAR(512) | 原始文件存储路径 |
 | `audio_path` | VARCHAR(512) | 提取的音频文件路径 |
@@ -166,6 +168,14 @@ sudo yum install ffmpeg      # CentOS/RHEL
 | `error_message` | TEXT | 错误信息 |
 | `created_at` | DATETIME | 创建时间 |
 | `updated_at` | DATETIME | 更新时间 |
+
+## 智能标题
+
+ASR 转写完成后，系统自动调用 DeepSeek 大模型对转写文本进行阅读总结，生成不超过 30 字的中文摘要标题，存储到 `smart_title` 字段。
+
+- **生成时机**：ASR 转写成功之后、LLM 文本优化之前
+- **失败处理**：非关键步骤，生成失败时不阻塞主流程，字段留空
+- **前端展示**：任务列表优先显示智能标题，无标题时回退显示原始文件名；详情页基本信息区展示智能标题
 
 ## 配置机制说明
 

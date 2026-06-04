@@ -224,7 +224,18 @@ async def process_transcribe_task(task_id: str):
             asr_service = VolcengineASRService(model_key=task.asr_model)
             asr_result = await asr_service.transcribe_local_file(task.audio_path)
 
-            # Step 3: LLM 文本优化（可选）
+            # Step 3: 生成智能标题（非关键步骤）
+            try:
+                logger.info(f"[{task_id}] Generating smart title...")
+                llm_service = LLMTextService()
+                smart_title = await llm_service.generate_title(asr_result.text)
+                if smart_title:
+                    task.smart_title = smart_title
+                    db.commit()
+            except Exception as e:
+                logger.warning(f"[{task_id}] Smart title generation failed (non-critical): {e}")
+
+            # Step 4: LLM 文本优化（可选）
             optimized_text = None
             try:
                 logger.info(f"[{task_id}] Starting text optimization...")
@@ -233,7 +244,7 @@ async def process_transcribe_task(task_id: str):
             except Exception as e:
                 logger.warning(f"[{task_id}] Text optimization failed (non-critical): {e}")
 
-            # Step 4: 保存结果文件
+            # Step 5: 保存结果文件
             result_dir = save_result_files(
                 task_id=task_id,
                 text=asr_result.text,
