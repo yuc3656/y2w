@@ -66,7 +66,16 @@
       <el-card v-if="task.status === 'processing' || task.status === 'pending'" class="progress-card anim-fade-up-d2" shadow="hover">
         <div class="processing-info">
           <div class="processing-icon-wrap">
-            <el-icon :size="28" class="spin-icon"><Loading /></el-icon>
+            <svg class="processing-vortex" viewBox="0 0 32 32" width="32" height="32">
+              <defs><path id="pp" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
+              <g transform="rotate(-20,16,16)">
+                <use href="#pp" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
+                <use href="#pp" fill="#555555" opacity="0.55" transform="rotate(300,16,16)"/>
+                <use href="#pp" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
+                <use href="#pp" fill="#444444" opacity="0.35" transform="rotate(120,16,16)"/>
+              </g>
+              <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
+            </svg>
           </div>
           <p class="processing-title">{{ task.status === 'pending' ? '任务排队中，请稍候...' : '正在处理中，请稍候...' }}</p>
           <p class="processing-sub">页面会自动刷新状态</p>
@@ -380,9 +389,8 @@ onUnmounted(stopPolling)
   margin: 0 auto 12px;
 }
 
-.spin-icon {
-  animation: spinSmooth 1.5s linear infinite;
-  color: var(--y2w-green);
+.processing-vortex {
+  animation: spinSmooth 2s linear infinite;
 }
 
 .processing-title {
