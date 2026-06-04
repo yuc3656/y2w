@@ -180,14 +180,29 @@ async function handleRegister() {
   align-items: center;
   justify-content: center;
   background: var(--y2w-bg);
+  position: relative;
+}
+.login-page::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 500px 400px at 30% 30%, rgba(42,219,92,0.08) 0%, transparent 70%),
+    radial-gradient(ellipse 400px 400px at 75% 75%, rgba(42,219,92,0.05) 0%, transparent 70%);
 }
 
 .login-card {
   width: 420px;
-  background: var(--y2w-bg-card);
-  border: 1px solid var(--y2w-border);
+  background: rgba(30,30,30,0.5);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255,255,255,0.1);
   border-radius: var(--y2w-r-lg);
   padding: 36px 32px 28px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.3), 0 0 0 1px rgba(42,219,92,0.08);
+  position: relative;
+  z-index: 1;
 }
 
 /* Logo 行 */
@@ -225,8 +240,10 @@ async function handleRegister() {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: var(--y2w-bg-hover);
-  border: 1px solid var(--y2w-border-light);
+  background: rgba(255,255,255,0.06);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,0.1);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-text-h);
   font-size: 15px;
@@ -235,8 +252,10 @@ async function handleRegister() {
   transition: all var(--y2w-duration) var(--y2w-ease);
 }
 .guest-btn:hover:not(:disabled) {
-  border-color: var(--y2w-green-border);
+  border-color: rgba(42,219,92,0.4);
   color: var(--y2w-green);
+  background: rgba(42,219,92,0.08);
+  box-shadow: 0 0 12px rgba(42,219,92,0.06);
 }
 .guest-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .guest-btn-vortex { animation: spinSmooth 8s linear infinite; }
@@ -259,7 +278,9 @@ async function handleRegister() {
 .auth-tabs {
   display: flex;
   margin-bottom: 16px;
-  background: var(--y2w-bg-hover);
+  background: rgba(255,255,255,0.04);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-radius: var(--y2w-r-sm);
   padding: 3px;
 }
@@ -276,9 +297,9 @@ async function handleRegister() {
   transition: all var(--y2w-duration) var(--y2w-ease);
 }
 .auth-tab.active {
-  background: var(--y2w-bg-card);
+  background: rgba(42,219,92,0.12);
   color: var(--y2w-green);
-  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  box-shadow: 0 0 8px rgba(42,219,92,0.06);
 }
 
 /* 表单 */
@@ -290,8 +311,10 @@ async function handleRegister() {
 .captcha-btn {
   white-space: nowrap;
   padding: 0 14px;
-  background: var(--y2w-bg-hover);
-  border: 1px solid var(--y2w-border);
+  background: rgba(255,255,255,0.05);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,0.08);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-green);
   font-size: 13px;
@@ -299,23 +322,26 @@ async function handleRegister() {
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
 }
-.captcha-btn:hover:not(:disabled) { border-color: var(--y2w-green-border); background: var(--y2w-green-muted); }
+.captcha-btn:hover:not(:disabled) { border-color: rgba(42,219,92,0.3); background: rgba(42,219,92,0.08); }
 .captcha-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* 提交按钮 */
 .submit-btn {
   width: 100%;
   height: 42px;
-  background: #188a3a;
-  border: 1px solid rgba(42,219,92,0.2);
+  background: rgba(42,219,92,0.2);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(42,219,92,0.35);
   border-radius: var(--y2w-r-sm);
-  color: #fff;
+  color: var(--y2w-green);
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
+  box-shadow: 0 0 12px rgba(42,219,92,0.06);
 }
-.submit-btn:hover:not(:disabled) { background: var(--y2w-green-deep); }
+.submit-btn:hover:not(:disabled) { background: rgba(42,219,92,0.32); border-color: rgba(42,219,92,0.5); color: #fff; box-shadow: 0 0 16px rgba(42,219,92,0.12); }
 .submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 @keyframes spinSmooth {

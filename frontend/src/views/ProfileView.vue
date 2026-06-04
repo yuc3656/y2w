@@ -301,10 +301,13 @@ onMounted(() => {
 }
 
 .info-card {
-  background: var(--y2w-bg-card);
-  border: 1px solid var(--y2w-border);
+  background: rgba(30,30,30,0.45);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,0.08);
   border-radius: var(--y2w-r-md);
   padding: 20px;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.15);
 }
 
 .card-title {
@@ -350,17 +353,23 @@ onMounted(() => {
 .action-btn {
   width: 100%;
   height: 38px;
-  background: #188a3a;
-  border: 1px solid rgba(42,219,92,0.2);
+  background: rgba(42,219,92,0.2);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(42,219,92,0.35);
   border-radius: var(--y2w-r-sm);
-  color: #fff;
+  color: var(--y2w-green);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
+  box-shadow: 0 0 12px rgba(42,219,92,0.06);
 }
 .action-btn:hover:not(:disabled) {
-  background: var(--y2w-green-deep);
+  background: rgba(42,219,92,0.32);
+  border-color: rgba(42,219,92,0.5);
+  color: #fff;
+  box-shadow: 0 0 16px rgba(42,219,92,0.12);
 }
 .action-btn:disabled {
   opacity: 0.5;

@@ -141,8 +141,10 @@ onMounted(() => {
 
 /* Header */
 .app-header {
-  background: #000000;
-  border-bottom: 1px solid var(--y2w-border);
+  background: rgba(0,0,0,0.6);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid rgba(255,255,255,0.06);
   display: flex;
   align-items: center;
   padding: 0 20px;

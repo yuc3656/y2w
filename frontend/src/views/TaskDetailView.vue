@@ -346,7 +346,9 @@ onUnmounted(stopPolling)
   position: relative;
   display: inline-flex;
   gap: 0;
-  background: var(--y2w-bg-hover);
+  background: rgba(255,255,255,0.04);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   padding: 3px;
   border-radius: var(--y2w-r-sm);
 }
@@ -398,13 +400,13 @@ onUnmounted(stopPolling)
   line-height: 1.6;
   font-size: 13px;
   font-family: var(--y2w-font-mono);
-  background: var(--y2w-bg-elevated);
+  background: rgba(255,255,255,0.03);
   color: var(--y2w-text-h);
   padding: 12px;
   border-radius: var(--y2w-r-md);
   max-height: 600px;
   overflow-y: auto;
-  border: 1px solid var(--y2w-border);
+  border: 1px solid rgba(255,255,255,0.06);
 }
 .copy-btn {
   position: absolute;
@@ -418,8 +420,10 @@ onUnmounted(stopPolling)
   font-size: 12px;
   font-family: var(--y2w-font);
   color: var(--y2w-text-muted);
-  background: var(--y2w-bg-card);
-  border: 1px solid var(--y2w-border);
+  background: rgba(30,30,30,0.6);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,0.08);
   border-radius: var(--y2w-r-sm);
   cursor: pointer;
   opacity: 0;
@@ -432,7 +436,8 @@ onUnmounted(stopPolling)
 }
 .copy-btn:hover {
   color: var(--y2w-green);
-  border-color: var(--y2w-green-border);
+  border-color: rgba(42,219,92,0.3);
+  background: rgba(42,219,92,0.08);
 }
 
 /* -- Utterances -- */
@@ -489,13 +494,13 @@ onUnmounted(stopPolling)
 }
 
 .export-btn-default {
-  background: var(--y2w-btn-bg) !important;
-  border-color: var(--y2w-border-light) !important;
+  background: rgba(255,255,255,0.06) !important;
+  border-color: rgba(255,255,255,0.1) !important;
   color: var(--y2w-text) !important;
 }
 .export-btn-default:hover {
-  background: var(--y2w-btn-bg-hover) !important;
-  border-color: var(--y2w-border-light) !important;
+  background: rgba(255,255,255,0.1) !important;
+  border-color: rgba(255,255,255,0.16) !important;
   color: var(--y2w-text-h) !important;
 }
 

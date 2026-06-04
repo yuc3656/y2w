@@ -74,7 +74,21 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
+  position: relative;
 }
+/* 全局毛玻璃背景光晕 */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 600px 400px at 15% 20%, rgba(42,219,92,0.06) 0%, transparent 70%),
+    radial-gradient(ellipse 500px 500px at 85% 70%, rgba(42,219,92,0.04) 0%, transparent 70%),
+    radial-gradient(ellipse 400px 300px at 50% 90%, rgba(42,219,92,0.03) 0%, transparent 70%);
+}
+#app { position: relative; z-index: 1; }
 
 /* 自定义滚动条 */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -114,22 +128,25 @@ a:hover { color: var(--y2w-green-light); }
    Element Plus Dark Overrides
    ============================== */
 
-/* -- Card -- Qoder-style: subtle border, no hover lift */
+/* -- Card -- glassmorphism -- */
 .el-card {
-  background: var(--y2w-bg-card) !important;
-  border: 1px solid var(--y2w-border) !important;
+  background: rgba(30,30,30,0.45) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border: 1px solid rgba(255,255,255,0.08) !important;
   border-radius: var(--y2w-r-md) !important;
   color: var(--y2w-text) !important;
-  box-shadow: none !important;
-  transition: border-color var(--y2w-duration) var(--y2w-ease) !important;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.2) !important;
+  transition: border-color var(--y2w-duration) var(--y2w-ease), box-shadow var(--y2w-duration) var(--y2w-ease) !important;
 }
 .el-card:hover {
-  border-color: var(--y2w-border-light) !important;
+  border-color: rgba(255,255,255,0.12) !important;
+  box-shadow: 0 4px 32px rgba(0,0,0,0.3), 0 0 0 1px rgba(42,219,92,0.06) !important;
 }
 .el-card__body { padding: 16px !important; }
 .el-card__header {
   background: rgba(255,255,255,0.03) !important;
-  border-bottom: 1px solid var(--y2w-border) !important;
+  border-bottom: 1px solid rgba(255,255,255,0.06) !important;
   color: var(--y2w-text-h) !important;
   padding: 10px 16px !important;
 }
@@ -268,13 +285,14 @@ a:hover { color: var(--y2w-green-light); }
 .el-upload__text { color: var(--y2w-text-muted) !important; }
 .el-upload__text em { color: var(--y2w-green) !important; font-style: normal !important; }
 
-/* -- Pagination -- */
-.el-pagination { --el-pagination-bg-color: var(--y2w-bg-card) !important; --el-pagination-text-color: var(--y2w-text) !important; --el-pagination-button-bg-color: var(--y2w-bg-hover) !important; --el-pagination-hover-color: var(--y2w-green) !important; }
-.el-pager li { background: var(--y2w-bg-hover) !important; color: var(--y2w-text) !important; border-radius: var(--y2w-r-sm) !important; margin: 0 2px !important; transition: all var(--y2w-duration) var(--y2w-ease) !important; }
-.el-pager li:hover { color: var(--y2w-green) !important; }
-.el-pager li.is-active { background: var(--y2w-green) !important; color: #fff !important; }
-.el-pagination button { background: var(--y2w-bg-hover) !important; color: var(--y2w-text) !important; border-radius: var(--y2w-r-sm) !important; transition: all var(--y2w-duration) var(--y2w-ease) !important; }
-.el-pagination button:hover { color: var(--y2w-green) !important; }
+/* -- Pagination -- glassmorphism -- */
+.el-pagination { --el-pagination-bg-color: transparent !important; --el-pagination-text-color: var(--y2w-text) !important; --el-pagination-button-bg-color: rgba(255,255,255,0.06) !important; --el-pagination-hover-color: var(--y2w-green) !important; }
+.el-pager li { background: rgba(255,255,255,0.06) !important; backdrop-filter: blur(12px) !important; -webkit-backdrop-filter: blur(12px) !important; border: 1px solid rgba(255,255,255,0.06) !important; color: var(--y2w-text) !important; border-radius: var(--y2w-r-sm) !important; margin: 0 2px !important; transition: all var(--y2w-duration) var(--y2w-ease) !important; }
+.el-pager li:hover { color: var(--y2w-green) !important; border-color: rgba(42,219,92,0.25) !important; background: rgba(42,219,92,0.08) !important; }
+.el-pager li.is-active { background: rgba(42,219,92,0.25) !important; border-color: rgba(42,219,92,0.4) !important; color: var(--y2w-green-light) !important; box-shadow: 0 0 8px rgba(42,219,92,0.08) !important; }
+.el-pagination button { background: rgba(255,255,255,0.06) !important; backdrop-filter: blur(12px) !important; -webkit-backdrop-filter: blur(12px) !important; border: 1px solid rgba(255,255,255,0.06) !important; color: var(--y2w-text) !important; border-radius: var(--y2w-r-sm) !important; transition: all var(--y2w-duration) var(--y2w-ease) !important; }
+.el-pagination button:hover { color: var(--y2w-green) !important; border-color: rgba(42,219,92,0.25) !important; background: rgba(42,219,92,0.08) !important; }
+.el-pagination button.is-disabled { opacity: 0.35 !important; background: rgba(255,255,255,0.03) !important; border-color: rgba(255,255,255,0.03) !important; }
 
 /* -- Radio Group -- */
 .el-radio-group { display: inline-flex !important; }
@@ -290,9 +308,18 @@ a:hover { color: var(--y2w-green-light); }
 .el-descriptions__content { background: var(--y2w-bg-card) !important; color: var(--y2w-text-h) !important; padding: 6px 10px !important; }
 
 /* -- Page Header -- */
-.el-page-header__left .el-page-header__back { color: var(--y2w-green) !important; transition: color var(--y2w-duration) var(--y2w-ease) !important; }
+.el-page-header__left .el-page-header__back { color: var(--y2w-green) !important; font-weight: 600 !important; transition: color var(--y2w-duration) var(--y2w-ease) !important; }
 .el-page-header__left .el-page-header__back:hover { color: var(--y2w-green-light) !important; }
 .el-page-header__content { color: var(--y2w-text-h) !important; }
+
+/* -- Upload File List (选中文件) -- */
+.el-upload-list { background: transparent !important; }
+.el-upload-list__item { background: rgba(255,255,255,0.04) !important; border: 1px solid rgba(255,255,255,0.06) !important; border-radius: var(--y2w-r-sm) !important; color: var(--y2w-text) !important; transition: all var(--y2w-duration) var(--y2w-ease) !important; }
+.el-upload-list__item:hover { background: rgba(255,255,255,0.07) !important; border-color: rgba(255,255,255,0.1) !important; }
+.el-upload-list__item .el-icon { color: var(--y2w-text-muted) !important; }
+.el-upload-list__item .el-upload-list__item-name { color: var(--y2w-text) !important; }
+.el-upload-list__item .el-upload-list__item-status-label { color: var(--y2w-green) !important; }
+.el-upload-list__item.is-success { color: var(--y2w-text) !important; }
 
 /* -- Popconfirm & Popper -- */
 .el-popconfirm { --el-popconfirm-title-font-size: 14px !important; }
