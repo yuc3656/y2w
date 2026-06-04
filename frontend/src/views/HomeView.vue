@@ -43,33 +43,26 @@
         :on-exceed="handleExceed"
         accept=".mp4,.avi,.mkv,.mov,.mp3,.wav,.flac,.m4a"
       >
-        <div class="vortex-wrapper">
-          <!-- 从四周边缘往中心被吸入的光点 -->
-          <div
-            v-for="(p, i) in particles"
-            :key="i"
-            class="ambient-particle"
-            :style="{ left: p.left, top: p.top, animationDelay: p.delay + 's' }"
-          />
-          <!-- 漩涡核心 -->
-          <div class="vortex-core">
-            <svg class="vortex-svg" viewBox="0 0 200 200" width="110" height="110">
-              <defs>
-                <linearGradient id="vg1" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#2ADB5C" stop-opacity="0.85" />
-                  <stop offset="100%" stop-color="#2ADB5C" stop-opacity="0.1" />
-                </linearGradient>
-              </defs>
-              <!-- 螺旋臂 -->
-              <path class="vortex-arm vortex-arm-1" d="M100,100 C30,10 170,0 100,100" fill="none" stroke="url(#vg1)" stroke-width="1.5" />
-              <path class="vortex-arm vortex-arm-2" d="M100,100 C10,30 0,170 100,100" fill="none" stroke="url(#vg1)" stroke-width="1.5" />
-              <path class="vortex-arm vortex-arm-3" d="M100,100 C170,190 200,30 100,100" fill="none" stroke="url(#vg1)" stroke-width="1.5" />
-              <path class="vortex-arm vortex-arm-4" d="M100,100 C190,170 30,200 100,100" fill="none" stroke="url(#vg1)" stroke-width="1.5" />
-              <!-- 中心光晕 -->
-              <circle cx="100" cy="100" r="6" fill="#2ADB5C" opacity="0.8" />
-              <circle cx="100" cy="100" r="12" fill="#2ADB5C" opacity="0.15" />
-            </svg>
-          </div>
+        <div class="upload-icon-area">
+          <svg class="upload-vortex" viewBox="0 0 32 32" width="100" height="100">
+            <defs>
+              <path id="up" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/>
+              <!-- 底层模糊光晕，增强立体深度 -->
+              <filter id="vglow">
+                <feGaussianBlur stdDeviation="1.2" result="blur"/>
+                <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+            <g transform="rotate(-20,16,16)" filter="url(#vglow)">
+              <use href="#up" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
+              <use href="#up" fill="#555555" opacity="0.55" transform="rotate(300,16,16)"/>
+              <use href="#up" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
+              <use href="#up" fill="#444444" opacity="0.35" transform="rotate(120,16,16)"/>
+            </g>
+            <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
+          </svg>
+          <p class="upload-hint">拖拽文件到此处，或 <em>点击上传</em></p>
+          <p class="upload-sub">支持 mp4/avi/mkv/mov/mp3/wav/flac/m4a 格式</p>
         </div>
       </el-upload>
 
@@ -227,7 +220,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '../utils/api.js'
 
@@ -250,63 +243,6 @@ const modeOptions = [
 ]
 
 let pollTimer = null
-
-// 漩涡光点粒子配置：从四周边缘出发，往中心被吸入
-const particles = [
-  // 左侧边缘
-  { left: '2%',  top: '18%', delay: 0.0 },
-  { left: '3%',  top: '48%', delay: 0.4 },
-  { left: '1%',  top: '78%', delay: 0.8 },
-  // 右侧边缘
-  { left: '97%', top: '12%', delay: 1.2 },
-  { left: '96%', top: '52%', delay: 1.6 },
-  { left: '98%', top: '82%', delay: 2.0 },
-  // 上方边缘
-  { left: '28%', top: '2%',  delay: 2.4 },
-  { left: '62%', top: '1%',  delay: 2.8 },
-  // 下方边缘
-  { left: '22%', top: '97%', delay: 3.2 },
-  { left: '68%', top: '96%', delay: 3.6 },
-  // 四角
-  { left: '1%',  top: '1%',  delay: 4.0 },
-  { left: '97%', top: '1%',  delay: 4.4 },
-  { left: '1%',  top: '97%', delay: 4.8 },
-  { left: '97%', top: '97%', delay: 5.2 },
-]
-
-// 动态注入每个粒子的 @keyframes（从各自位置往中心移动）
-function injectParticleAnimations() {
-  const wrapper = document.querySelector('.vortex-wrapper')
-  if (!wrapper) return
-  const cx = wrapper.clientWidth / 2
-  const cy = wrapper.clientHeight / 2
-  const cssLines = particles.map((p, i) => {
-    const px = parseFloat(p.left) / 100 * wrapper.clientWidth
-    const py = parseFloat(p.top) / 100 * wrapper.clientHeight
-    const dx = cx - px
-    const dy = cy - py
-    return `
-      @keyframes absorbP${i} {
-        0% { opacity:0; transform:translate(0,0) scale(1.3); box-shadow:0 0 4px rgba(42,219,92,0.5); }
-        10% { opacity:0.9; box-shadow:0 0 8px rgba(42,219,92,0.7); }
-        65% { opacity:0.2; }
-        100% { opacity:0; transform:translate(${dx}px,${dy}px) scale(0.08); box-shadow:none; }
-      }
-    `
-  })
-  const style = document.createElement('style')
-  style.id = 'vortex-particle-styles'
-  style.textContent = cssLines.join('\n')
-  document.head.appendChild(style)
-}
-
-// 给每个粒子绑定各自的动画名
-function bindParticleAnimations() {
-  const els = document.querySelectorAll('.ambient-particle')
-  els.forEach((el, i) => {
-    el.style.animationName = `absorbP${i}`
-  })
-}
 
 // 加载 ASR 模型列表
 async function loadModels() {
@@ -500,11 +436,6 @@ function statusClass(status) {
 onMounted(() => {
   loadModels()
   loadTasks()
-  // 注入粒子动画（需要等 DOM 渲染完成后）
-  nextTick(() => {
-    injectParticleAnimations()
-    bindParticleAnimations()
-  })
 })
 
 onUnmounted(() => {
@@ -596,60 +527,42 @@ onUnmounted(() => {
   padding-left: 2px;
 }
 
-/* -- Vortex Animation -- */
-.vortex-wrapper {
+/* -- Upload Icon Area -- */
+.upload-icon-area {
   position: relative;
-  width: 100%;
-  height: 120px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  padding: 16px 0 8px;
 }
-
-/* 散落光点：从边缘向中心吸入（动画由 JS 动态注入） */
-.ambient-particle {
+.upload-vortex {
   position: absolute;
-  width: 3px;
-  height: 3px;
-  background: #2ADB5C;
-  border-radius: 50%;
-  animation-duration: 4s;
-  animation-timing-function: ease-in;
-  animation-iteration-count: infinite;
-  pointer-events: none;
+  z-index: 0;
+  animation: spinSmooth 4s linear infinite;
+  filter: drop-shadow(0 0 18px rgba(42,219,92,0.25));
+  opacity: 0.35;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
 }
-
-.vortex-core {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.upload-hint {
+  position: relative;
   z-index: 1;
+  font-size: 13px;
+  color: var(--y2w-text-muted);
 }
-
-.vortex-svg {
-  animation: vortexSpin 8s linear infinite;
+.upload-hint em {
+  color: var(--y2w-green);
+  font-style: normal;
 }
-
-.vortex-arm {
-  animation: armPulse 4s ease-in-out infinite;
-  transform-origin: 100px 100px;
+.upload-sub {
+  position: relative;
+  z-index: 1;
+  font-size: 11px;
+  color: var(--y2w-text-muted);
+  opacity: 0.6;
 }
-.vortex-arm-1 { animation-delay: 0s; }
-.vortex-arm-2 { animation-delay: 1s; }
-.vortex-arm-3 { animation-delay: 2s; }
-.vortex-arm-4 { animation-delay: 3s; }
-
-@keyframes vortexSpin {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
-}
-
-@keyframes armPulse {
-  0%, 100% { opacity: 0.2; transform: scale(0.8); }
-  50%      { opacity: 0.85; transform: scale(1.15); }
-}
-
-
 
 /* -- Upload Actions -- */
 .upload-actions {
