@@ -45,6 +45,10 @@ liang<template>
         :on-exceed="handleExceed"
         accept=".mp4,.avi,.mkv,.mov,.mp3,.wav,.flac,.m4a"
       >
+        <!-- 左上角提示 -->
+        <a class="upload-tip" href="https://snapany.com/zh" target="_blank" @click.stop title="转视频工具推荐">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        </a>
         <div class="upload-icon-area">
           <svg class="upload-vortex" viewBox="0 0 32 32" width="100" height="100">
             <defs>
@@ -525,6 +529,31 @@ onUnmounted(() => {
   font-size: 12px;
   color: var(--y2w-text-muted);
   padding-left: 2px;
+}
+
+/* -- Upload Tip -- */
+.upload-area { position: relative; }
+.upload-tip {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: var(--y2w-text-muted);
+  opacity: 0;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+  border-radius: var(--y2w-r-sm);
+}
+.upload-area:hover .upload-tip {
+  opacity: 1;
+}
+.upload-tip:hover {
+  color: var(--y2w-green);
+  background: var(--y2w-green-muted);
 }
 
 /* -- Upload Icon Area -- */

@@ -37,6 +37,7 @@ def create_task(
     file_size: int,
     task_type: TaskType = TaskType.UPLOAD,
     source_url: Optional[str] = None,
+    user_no: Optional[int] = None,
 ) -> TranscribeTask:
     """
     创建转写任务记录
@@ -53,6 +54,7 @@ def create_task(
         TranscribeTask 任务记录
     """
     task = TranscribeTask(
+        user_no=user_no,
         task_id=generate_task_id(),
         task_type=task_type,
         source_url=source_url,
@@ -147,6 +149,25 @@ def _ms_to_srt_time(ms: int) -> str:
     seconds = (ms % 60000) // 1000
     milliseconds = ms % 1000
     return f"{hours:02d}:{minutes:02d}:{seconds:02d},{milliseconds:03d}"
+
+
+def run_transcribe_task(task_id: str):
+    """同步入口，供 BackgroundTasks 调用，内部启动真正的异步任务"""
+    import asyncio
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+
+    async def _wrapper():
+        await process_transcribe_task(task_id)
+
+    if loop and loop.is_running():
+        # 已在事件循环中，创建独立任务
+        asyncio.ensure_future(_wrapper())
+    else:
+        # 没有事件循环（不应出现），直接跑
+        asyncio.run(_wrapper())
 
 
 async def process_transcribe_task(task_id: str):

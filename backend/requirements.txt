@@ -10,3 +10,4 @@ pydantic
 volcengine-python-sdk
 pyyaml
 yt-dlp
+bcrypt

@@ -1,6 +1,13 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { authState, fetchCurrentUser } from '../utils/auth'
 
 const routes = [
+  {
+    path: '/login',
+    name: 'Login',
+    component: () => import('../views/LoginView.vue'),
+    meta: { public: true },
+  },
   {
     path: '/',
     name: 'Home',
@@ -11,11 +18,38 @@ const routes = [
     name: 'TaskDetail',
     component: () => import('../views/TaskDetailView.vue'),
   },
+  {
+    path: '/profile',
+    name: 'Profile',
+    component: () => import('../views/ProfileView.vue'),
+  },
 ]
 
 const router = createRouter({
   history: createWebHistory(),
   routes,
+})
+
+// 路由守卫：未登录时跳转到登录页
+router.beforeEach(async (to, from, next) => {
+  // 首次加载时尝试获取用户信息
+  if (!authState.loaded) {
+    await fetchCurrentUser()
+  }
+
+  // 已登录或访问公开页面，放行
+  if (authState.user || to.meta.public) {
+    // 已登录时访问 /login，重定向到首页
+    if (authState.user && to.name === 'Login') {
+      next({ name: 'Home' })
+      return
+    }
+    next()
+    return
+  }
+
+  // 未登录，跳转登录页
+  next({ name: 'Login' })
 })
 
 export default router

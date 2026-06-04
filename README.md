@@ -1,5 +1,7 @@
 # Y2W - 音视频转文字智能工具
 
+> **在线试用**：[https://vivisectional-dreamfully-vince.ngrok-free.dev/](https://vivisectional-dreamfully-vince.ngrok-free.dev/)
+
 基于 FastAPI + Vue.js 的音视频转写工具，支持文件上传和视频网址提取两种输入方式，通过 ASR 语音识别和 LLM 大模型处理，自动生成可阅读、可导出的文字结果。
 
 ## 功能特性
@@ -10,6 +12,9 @@
 - **LLM 文本优化**：接入 DeepSeek 大模型，自动修正标点、润色语句、智能分段
 - **智能标题**：转写完成后自动生成摘要标题，帮助快速识别任务内容
 - **多格式导出**：支持 TXT / SRT 字幕 / Markdown / JSON 四种格式
+- **账号体系**：游客自动登录、账号注册/登录、Cookie Token 认证、用户权限隔离
+- **用户管理**：管理员/TOP 用户管理面板，支持禁用/启用、管理员授权
+- **一键复制**：转写结果支持一键复制，微信号点击即复制
 
 ## 项目结构
 
@@ -18,20 +23,38 @@ agent-y2w-py/
 ├── backend/                # Python 后端
 │   ├── app/
 │   │   ├── config.py       # 配置管理（支持环境变量替换）
-│   │   ├── database.py     # 数据库连接
+│   │   ├── database.py     # 数据库连接、自动迁移、TOP账号初始化
 │   │   ├── main.py         # FastAPI 入口
-│   │   ├── models/         # 数据模型
-│   │   ├── routers/        # API 路由
-│   │   └── services/       # 业务逻辑（含视频提取服务）
-│   ├── config.yaml         # 主配置文件（敏感信息用环境变量占位符）
+│   │   ├── models/
+│   │   │   ├── task.py      # 转写任务模型
+│   │   │   └── user.py      # 用户模型（SysUser, SysUserSession）
+│   │   ├── routers/
+│   │   │   ├── task_router.py    # 转写任务 API
+│   │   │   ├── auth_router.py   # 认证 API（登录/注册/验证码/退出）
+│   │   │   └── user_router.py    # 用户管理 API（转正/改密码/管理）
+│   │   └── services/
+│   │       ├── task_service.py   # 核心业务流程编排
+│   │       ├── auth_service.py   # 认证业务逻辑
+│   │       ├── auth_utils.py     # bcrypt 密码哈希
+│   │       ├── captcha_service.py # 算术验证码
+│   │       ├── audio_service.py  # FFmpeg 音频提取
+│   │       ├── asr_service.py    # 火山引擎 ASR
+│   │       └── llm_service.py    # DeepSeek 文本优化
+│   ├── config.yaml         # 主配置文件
 │   ├── .env.example        # 环境变量模板
 │   └── requirements.txt    # Python 依赖
 ├── frontend/               # Vue.js 前端
 │   ├── src/
-│   │   ├── views/          # 页面组件
+│   │   ├── views/
+│   │   │   ├── HomeView.vue       # 首页：上传 + 任务列表
+│   │   │   ├── TaskDetailView.vue # 详情页：结果展示 + 导出
+│   │   │   ├── LoginView.vue      # 登录/注册页
+│   │   │   └── ProfileView.vue    # 个人主页 + 用户管理
 │   │   ├── components/     # 通用组件
-│   │   ├── router/         # 路由配置
-│   │   └── utils/          # 工具函数
+│   │   ├── router/         # 路由配置（含登录守卫）
+│   │   └── utils/
+│   │       ├── api.js       # Axios 封装（代理 /api，401 事件分发）
+│   │       └── auth.js      # 全局认证状态管理
 │   └── package.json
 ├── owner_doc/              # 项目文档
 └── .gitignore
@@ -165,9 +188,36 @@ sudo yum install ffmpeg      # CentOS/RHEL
 | `duration` | FLOAT | 音视频时长（秒） |
 | `status` | ENUM('pending','processing','completed','failed') | 任务状态 |
 | `asr_model` | VARCHAR(64) | 使用的 ASR 模型（固定值 `doubao_v2`） |
+| `user_no` | INT | 所属用户编号（关联 sys_user） |
 | `error_message` | TEXT | 错误信息 |
 | `created_at` | DATETIME | 创建时间 |
 | `updated_at` | DATETIME | 更新时间 |
+
+**`sys_user` — 用户表**
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `id` | BIGINT (主键，自增) | 自增 ID |
+| `user_no` | INT (唯一) | 用户编号，从 10001 递增 |
+| `username` | VARCHAR(64) (唯一) | 登录账号 |
+| `display_name` | VARCHAR(64) | 显示姓名 |
+| `password_hash` | VARCHAR(256) | bcrypt 密码哈希 |
+| `user_type` | ENUM('guest','user','admin','top') | 用户类型 |
+| `status` | ENUM('active','disabled') | 账号状态 |
+| `last_login_at` | DATETIME | 最后登录时间 |
+| `created_at` | DATETIME | 创建时间 |
+| `updated_at` | DATETIME | 更新时间 |
+
+**`sys_user_session` — 用户会话表**
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `id` | BIGINT (主键，自增) | 自增 ID |
+| `user_no` | INT | 关联用户编号 |
+| `token` | VARCHAR(128) (唯一) | 会话 Token |
+| `ip` | VARCHAR(64) | 登录 IP |
+| `last_active_at` | DATETIME | 最后活跃时间 |
+| `created_at` | DATETIME | 创建时间 |
 
 ## 智能标题
 
@@ -227,8 +277,53 @@ asr:
 | `pyyaml` | YAML 配置文件解析 |
 | `yt-dlp` | 视频网站音视频提取 |
 
+## 账号体系
+
+### 用户类型
+
+| 类型 | 说明 |
+|------|------|
+| `guest` | 游客，首次访问自动创建，仅可操作自己的任务 |
+| `user` | 正式用户，通过注册或游客转正获得，支持账号密码登录 |
+| `admin` | 管理员，可管理所有用户和任务 |
+| `top` | 超级管理员，仅可通过 localhost 登录，拥有全部权限 |
+
+### 认证机制
+
+- **Cookie Token 认证**：登录成功后设置 `y2w_token` Cookie（HttpOnly, SameSite=Lax, 30天滑动过期）
+- **游客自动登录**：首次访问自动创建游客账号并设置 Cookie
+- **算术验证码**：登录/注册时需验证5分钟有效的算术验证码
+- **权限隔离**：普通用户仅可操作自己的任务，管理员/TOP可操作所有任务
+- **单点登录**：TOP用户仅允许一个活跃会话，普通用户最多8个
+
+### 游客转正
+
+游客在个人主页可转为正式用户，需设置：登录账号（3-20位字母数字下划线）、显示姓名、密码（6-20位）。转正后即可通过账号密码登录。
+
 ## API 文档
 
 启动后端后访问：
 - Swagger UI: `http://localhost:8000/docs`
 - ReDoc: `http://localhost:8000/redoc`
+
+### 认证相关 API
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | /api/auth/captcha | 获取算术验证码 |
+| POST | /api/auth/guest | 游客访问（创建临时用户） |
+| POST | /api/auth/login | 账号密码登录 |
+| POST | /api/auth/register | 注册正式用户 |
+| POST | /api/auth/logout | 退出登录 |
+| GET | /api/auth/me | 获取当前用户信息 |
+
+### 用户管理 API
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| PUT | /api/user/upgrade | 游客转正式用户 |
+| PUT | /api/user/display-name | 修改显示名 |
+| PUT | /api/user/password | 修改密码 |
+| GET | /api/user/list | 获取用户列表（管理员/TOP） |
+| PUT | /api/user/type | 设置用户类型（仅TOP） |
+| PUT | /api/user/status | 禁用/启用用户（管理员/TOP） |

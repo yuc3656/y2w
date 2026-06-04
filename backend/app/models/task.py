@@ -4,7 +4,7 @@ import enum
 from datetime import datetime
 
 from sqlalchemy import (
-    BigInteger, DateTime, Enum, Float, String, Text, func
+    BigInteger, DateTime, Enum, Float, Integer, String, Text, func
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -30,6 +30,7 @@ class TranscribeTask(Base):
     __tablename__ = "transcribe_task"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_no: Mapped[int | None] = mapped_column(Integer, comment="客户编号，关联sys_user")
     task_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, comment="任务唯一标识")
     task_type: Mapped[TaskType] = mapped_column(
         Enum(TaskType), default=TaskType.UPLOAD, comment="任务类型: upload/url"
@@ -56,6 +57,7 @@ class TranscribeTask(Base):
 
     def to_dict(self) -> dict:
         return {
+            "user_no": self.user_no,
             "task_type": self.task_type.value if self.task_type else None,
             "source_url": self.source_url,
             "smart_title": self.smart_title,

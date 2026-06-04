@@ -12,7 +12,9 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.models.task import TranscribeTask, TaskStatus, TaskType
-from app.services.task_service import create_task, process_transcribe_task
+from app.models.user import SysUser, UserType
+from app.routers.auth_router import get_current_user_dep
+from app.services.task_service import create_task, run_transcribe_task
 from app.services.video_extractor_service import is_supported_url
 
 logger = logging.getLogger(__name__)
@@ -24,6 +26,7 @@ router = APIRouter(prefix="/api/tasks", tags=["转写任务"])
 async def upload_file(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
+    user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
     """
@@ -66,10 +69,11 @@ async def upload_file(
         file_path=str(file_path),
         file_size=file_size,
         task_type=TaskType.UPLOAD,
+        user_no=user.user_no,
     )
 
     # 提交后台任务处理
-    background_tasks.add_task(process_transcribe_task, task.task_id)
+    background_tasks.add_task(run_transcribe_task, task.task_id)
 
     return {
         "task_id": task.task_id,
@@ -82,6 +86,7 @@ async def upload_file(
 async def submit_url(
     background_tasks: BackgroundTasks,
     url: str = Query(..., description="视频网页地址，如 Bilibili 视频链接"),
+    user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
     """
@@ -113,10 +118,11 @@ async def submit_url(
         file_size=0,
         task_type=TaskType.URL,
         source_url=url,
+        user_no=user.user_no,
     )
 
     # 提交后台任务处理
-    background_tasks.add_task(process_transcribe_task, task.task_id)
+    background_tasks.add_task(run_transcribe_task, task.task_id)
 
     return {
         "task_id": task.task_id,
@@ -130,10 +136,15 @@ async def list_tasks(
     status: Optional[str] = Query(None, description="按状态筛选: pending/processing/completed/failed"),
     page: int = Query(1, ge=1, description="页码"),
     page_size: int = Query(20, ge=1, le=100, description="每页数量"),
+    user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
     """获取转写任务列表，支持分页和状态筛选"""
     query = db.query(TranscribeTask)
+
+    # 普通用户只能查看自己的任务
+    if user.user_type not in (UserType.ADMIN, UserType.TOP):
+        query = query.filter(TranscribeTask.user_no == user.user_no)
 
     if status:
         try:
@@ -154,11 +165,19 @@ async def list_tasks(
 
 
 @router.get("/{task_id}", summary="获取转写任务详情")
-async def get_task(task_id: str, db: Session = Depends(get_db)):
+async def get_task(
+    task_id: str,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
     """获取指定任务的详细信息"""
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
+
+    # 权限检查：普通用户只能查看自己的任务
+    if user.user_type not in (UserType.ADMIN, UserType.TOP) and task.user_no != user.user_no:
+        raise HTTPException(status_code=403, detail="无权访问该任务")
 
     result = task.to_dict()
 
@@ -189,6 +208,7 @@ async def get_task(task_id: str, db: Session = Depends(get_db)):
 async def download_result(
     task_id: str,
     format: str,
+    user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
     """
@@ -199,6 +219,10 @@ async def download_result(
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
+
+    # 权限检查
+    if user.user_type not in (UserType.ADMIN, UserType.TOP) and task.user_no != user.user_no:
+        raise HTTPException(status_code=403, detail="无权访问该任务")
 
     if task.status != TaskStatus.COMPLETED:
         raise HTTPException(status_code=400, detail="任务未完成，无法下载")
@@ -233,11 +257,19 @@ async def download_result(
 
 
 @router.delete("/{task_id}", summary="删除转写任务")
-async def delete_task(task_id: str, db: Session = Depends(get_db)):
+async def delete_task(
+    task_id: str,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
     """删除转写任务及其文件"""
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
+
+    # 权限检查：普通用户只能删除自己的任务，管理员可删除所有任务
+    if user.user_type not in (UserType.ADMIN, UserType.TOP) and task.user_no != user.user_no:
+        raise HTTPException(status_code=403, detail="无权删除该任务")
 
     # 删除关联文件
     for path_str in [task.file_path, task.audio_path, task.result_path]:

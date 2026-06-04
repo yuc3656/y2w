@@ -1,6 +1,7 @@
 """数据库连接和会话管理"""
 
 import logging
+import os
 
 import pymysql
 from sqlalchemy import create_engine, text
@@ -8,6 +9,7 @@ from sqlalchemy.orm import sessionmaker, Session
 
 from app.config import settings
 from app.models import Base
+from app.models.user import SysUser, SysUserSession, UserType, UserStatus
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +92,11 @@ def _ensure_columns_exist():
                 "ALTER TABLE `transcribe_task` ADD COLUMN `smart_title` "
                 "VARCHAR(256) DEFAULT NULL COMMENT 'AI生成的智能标题' AFTER `source_url`",
             ),
+            (
+                "user_no",
+                "ALTER TABLE `transcribe_task` ADD COLUMN `user_no` "
+                "INT DEFAULT NULL COMMENT '客户编号，关联sys_user' AFTER `id`",
+            ),
         ]
 
         for col_name, alter_sql in migrations:
@@ -124,11 +131,75 @@ def _ensure_columns_exist():
         # 迁移失败不阻止启动，让后续查询报更明确的错误
 
 
+def _init_top_account():
+    """初始化 TOP 账号，如不存在则创建"""
+    from app.services.auth_utils import hash_password
+
+    db = SessionLocal()
+    try:
+        top_user = db.query(SysUser).filter(SysUser.user_type == UserType.TOP).first()
+        if top_user:
+            logger.info(f"TOP 账号已存在: user_no={top_user.user_no}")
+            return
+
+        # 获取下一个 user_no
+        max_no = db.query(SysUser.user_no).order_by(SysUser.user_no.desc()).first()
+        user_no = (max_no[0] + 1) if max_no and max_no[0] else 10001
+
+        top_user = SysUser(
+            user_no=user_no,
+            username=os.environ["Y2W_TOP_USERNAME"],
+            display_name="TOP",
+            password_hash=hash_password(os.environ["Y2W_TOP_PASSWORD"]),
+            user_type=UserType.TOP,
+            status=UserStatus.ACTIVE,
+        )
+        db.add(top_user)
+        db.commit()
+        logger.info(f"TOP 账号已创建: user_no={user_no}")
+    except Exception as e:
+        logger.error(f"初始化 TOP 账号失败: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+
+def _migrate_legacy_tasks():
+    """历史数据迁移：将无 user_no 的任务归属 TOP 用户"""
+    db = SessionLocal()
+    try:
+        top_user = db.query(SysUser).filter(SysUser.user_type == UserType.TOP).first()
+        if not top_user:
+            return
+
+        # 检查 transcribe_task 表是否存在
+        result = db.execute(text(
+            "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS "
+            "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'transcribe_task' AND COLUMN_NAME = 'user_no'"
+        ))
+        if result.scalar() == 0:
+            return
+
+        # 更新所有 user_no 为 NULL 的任务
+        db.execute(text(
+            "UPDATE `transcribe_task` SET `user_no` = :user_no WHERE `user_no` IS NULL"
+        ), {"user_no": top_user.user_no})
+        db.commit()
+        logger.info("历史任务数据已迁移至 TOP 用户")
+    except Exception as e:
+        logger.error(f"历史数据迁移失败: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+
 def init_db():
     """初始化数据库，自动创建库和表，并迁移新增列"""
     _ensure_database_exists()
     Base.metadata.create_all(bind=engine)
     _ensure_columns_exist()
+    _init_top_account()
+    _migrate_legacy_tasks()
 
 
 def get_db() -> Session:

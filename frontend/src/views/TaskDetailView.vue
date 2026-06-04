@@ -120,9 +120,17 @@
         <!-- 原始转写 -->
         <transition name="slide-fade" mode="out-in">
           <div v-if="viewMode === 'raw'" key="raw" class="text-content">
+            <button class="copy-btn" @click="copyText(task.transcript, '转写内容')" title="复制">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              复制
+            </button>
             <pre>{{ task.transcript || '暂无转写内容' }}</pre>
           </div>
           <div v-else-if="viewMode === 'optimized'" key="optimized" class="text-content">
+            <button class="copy-btn" @click="copyText(task.optimized_text, '优化文本')" title="复制">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              复制
+            </button>
             <pre>{{ task.optimized_text || '暂无优化文本' }}</pre>
           </div>
           <div v-else key="utterances" class="utterances-content">
@@ -232,6 +240,15 @@ function stopPolling() {
 
 function downloadResult(format) {
   window.open(`/api/tasks/${taskId}/download/${format}`, '_blank')
+}
+
+function copyText(text, label) {
+  if (!text) { ElMessage.warning('暂无内容可复制'); return }
+  navigator.clipboard.writeText(text).then(() => {
+    ElMessage.success(`${label}已复制`)
+  }).catch(() => {
+    ElMessage.warning('复制失败')
+  })
 }
 
 // 格式化工具
@@ -372,6 +389,9 @@ onUnmounted(stopPolling)
 }
 
 /* -- Text Content -- */
+.text-content {
+  position: relative;
+}
 .text-content pre {
   white-space: pre-wrap;
   word-wrap: break-word;
@@ -385,6 +405,34 @@ onUnmounted(stopPolling)
   max-height: 600px;
   overflow-y: auto;
   border: 1px solid var(--y2w-border);
+}
+.copy-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-family: var(--y2w-font);
+  color: var(--y2w-text-muted);
+  background: var(--y2w-bg-card);
+  border: 1px solid var(--y2w-border);
+  border-radius: var(--y2w-r-sm);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+}
+.text-content:hover .copy-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+.copy-btn:hover {
+  color: var(--y2w-green);
+  border-color: var(--y2w-green-border);
 }
 
 /* -- Utterances -- */

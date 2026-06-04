@@ -9,6 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.database import init_db
 from app.routers.task_router import router as task_router
+from app.routers.auth_router import router as auth_router
+from app.routers.user_router import router as user_router
 
 # 配置日志
 logging.basicConfig(
@@ -63,6 +65,8 @@ app.add_middleware(
 
 # 注册路由
 app.include_router(task_router)
+app.include_router(auth_router)
+app.include_router(user_router)
 
 
 @app.get("/", tags=["健康检查"])
