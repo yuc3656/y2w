@@ -14,13 +14,15 @@ from app.services.auth_service import (
     get_current_user, logout_user,
 )
 from app.services.captcha_service import generate_captcha, verify_captcha
+from app.config import _get_server_port
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/auth", tags=["认证"])
 
-# Cookie 名称
-TOKEN_COOKIE = "y2w_token"
+# Cookie 名称（带端口后缀，避免开发/生产环境共享同一 Cookie）
+_server_port = _get_server_port()
+TOKEN_COOKIE = f"y2w_token_{_server_port}"
 TOKEN_MAX_AGE = 30 * 24 * 3600  # 30 天
 
 
