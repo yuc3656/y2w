@@ -42,3 +42,7 @@ supported_formats:
 
 video_extractor:
   cookie_file: "${Y2W_VIDEO_COOKIE_FILE}"
+
+logging:
+  log_dir: "${Y2W_LOG_DIR}"
+  level: "${Y2W_LOG_LEVEL}"

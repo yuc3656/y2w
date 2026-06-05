@@ -96,6 +96,14 @@ class SupportedFormatsConfig(BaseModel):
         return self.video + self.audio
 
 
+class LoggingConfig(BaseModel):
+    """日志配置"""
+    log_dir: str = "D:\d-work\data\logs\y2w"
+    level: str = "INFO"
+    max_size_mb: int = 10  # 单个日志文件最大大小（MB）
+    backup_count: int = 5  # 保留的日志文件数量
+
+
 class AppConfig(BaseModel):
     server: ServerConfig = ServerConfig()
     database: DatabaseConfig = DatabaseConfig()
@@ -105,6 +113,7 @@ class AppConfig(BaseModel):
     ffmpeg: FFmpegConfig = FFmpegConfig()
     video_extractor: VideoExtractorConfig = VideoExtractorConfig()
     supported_formats: SupportedFormatsConfig = SupportedFormatsConfig()
+    logging: LoggingConfig = LoggingConfig()
 
 
 def _load_env_file(env_path: Optional[str] = None) -> None:

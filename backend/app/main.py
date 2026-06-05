@@ -1,7 +1,9 @@
 """Y2W AI 工具站 - FastAPI 主应用入口"""
 
 import logging
+from logging.handlers import RotatingFileHandler
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,10 +14,29 @@ from app.routers.task_router import router as task_router
 from app.routers.auth_router import router as auth_router
 from app.routers.user_router import router as user_router
 
-# 配置日志
+# 配置日志（控制台 + 文件持久化）
+log_level = getattr(logging, settings.logging.level.upper(), logging.INFO)
+log_format = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+
+# 确保日志目录存在
+log_dir = Path(settings.logging.log_dir)
+log_dir.mkdir(parents=True, exist_ok=True)
+log_file = log_dir / "app.log"
+
+handlers = [
+    logging.StreamHandler(),  # 控制台输出
+    RotatingFileHandler(  # 文件持久化（自动滚动）
+        str(log_file),
+        maxBytes=settings.logging.max_size_mb * 1024 * 1024,
+        backupCount=settings.logging.backup_count,
+        encoding="utf-8",
+    ),
+]
+
 logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    level=log_level,
+    format=log_format,
+    handlers=handlers,
 )
 logger = logging.getLogger(__name__)
 
