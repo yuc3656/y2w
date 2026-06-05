@@ -103,6 +103,14 @@ class LoggingConfig(BaseModel):
     max_size_mb: int = 10  # 单个日志文件最大大小（MB）
     backup_count: int = 5  # 保留的日志文件数量
 
+    @property
+    def log_path(self) -> Path:
+        """根据服务端口生成日志文件路径，避免多实例写同一文件"""
+        # 注意：此属性在 settings 全局实例初始化后调用，此时 AppConfig 已加载完毕
+        port = _get_server_port()
+        filename = f"app_{port}.log"
+        return Path(self.log_dir) / filename
+
 
 class AppConfig(BaseModel):
     server: ServerConfig = ServerConfig()
@@ -114,6 +122,11 @@ class AppConfig(BaseModel):
     video_extractor: VideoExtractorConfig = VideoExtractorConfig()
     supported_formats: SupportedFormatsConfig = SupportedFormatsConfig()
     logging: LoggingConfig = LoggingConfig()
+
+
+def _get_server_port() -> int:
+    """获取服务端口（优先从环境变量读取，支持多实例部署）"""
+    return int(os.environ.get("Y2W_SERVER_PORT", settings.server.port))
 
 
 def _load_env_file(env_path: Optional[str] = None) -> None:

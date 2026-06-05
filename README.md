@@ -22,9 +22,9 @@
 agent-y2w-py/
 ├── backend/                # Python 后端
 │   ├── app/
-│   │   ├── config.py       # 配置管理（支持环境变量替换）
+│   │   ├── config.py       # 配置管理（支持环境变量替换 + 日志端口隔离）
 │   │   ├── database.py     # 数据库连接、自动迁移、TOP账号初始化
-│   │   ├── main.py         # FastAPI 入口
+│   │   ├── main.py         # FastAPI 入口（含生产模式静态文件挂载 + SPA fallback）
 │   │   ├── models/
 │   │   │   ├── task.py      # 转写任务模型
 │   │   │   └── user.py      # 用户模型（SysUser, SysUserSession）
@@ -40,7 +40,7 @@ agent-y2w-py/
 │   │       ├── audio_service.py  # FFmpeg 音频提取
 │   │       ├── asr_service.py    # 火山引擎 ASR
 │   │       └── llm_service.py    # DeepSeek 文本优化
-│   ├── config.yaml         # 主配置文件
+│   ├── config.yaml         # 主配置文件（server.port 通过 Y2W_SERVER_PORT 环境变量配置）
 │   ├── .env.example        # 环境变量模板
 │   └── requirements.txt    # Python 依赖
 ├── frontend/               # Vue.js 前端
@@ -56,6 +56,9 @@ agent-y2w-py/
 │   │       ├── api.js       # Axios 封装（代理 /api，401 事件分发）
 │   │       └── auth.js      # 全局认证状态管理
 │   └── package.json
+├── deploy.ps1              # 一键部署脚本（生产：前后端同端口 3000）
+├── dev-backend.ps1         # 开发后端启动脚本（端口 8001，前台运行）
+├── dev-frontend.ps1        # 开发前端启动脚本（端口 3001，前台运行）
 ├── owner_doc/              # 项目文档
 └── .gitignore
 ```
@@ -100,6 +103,9 @@ copy .env.example .env        # Windows
 | `Y2W_LLM_DEEPSEEK_API_KEY` | DeepSeek API Key | `sk-xxx` |
 | `Y2W_FFMPEG_PATH` | FFmpeg 可执行文件路径 | `ffmpeg` 或完整路径 |
 | `Y2W_VIDEO_COOKIE_FILE` | 视频提取 cookies.txt 路径（可选） | 留空则自动提取 Chrome cookies |
+| `Y2W_SERVER_PORT` | 后端服务端口 | `3000`（生产） / `8001`（开发） |
+| `Y2W_LOG_DIR` | 日志文件存放目录 | `D:/d-work/data/logs/y2w` |
+| `Y2W_LOG_LEVEL` | 日志级别 | `INFO`（可选: DEBUG/WARNING/ERROR/CRITICAL） |
 
 > **优先级**：系统环境变量 > `.env` 文件 > `config.yaml` 默认值
 >
@@ -121,7 +127,7 @@ python -m venv .venv
 pip install -r requirements.txt
 
 # 启动服务
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
 ```
 
 #### 前端
@@ -135,6 +141,72 @@ npm install
 # 启动开发服务器
 npm run dev
 ```
+
+## 双端口部署
+
+项目支持**开发/生产双端口隔离**，内网穿透始终指向生产端口，开发环境独立运行互不影响。
+
+### 端口分配
+
+| 环境 | 访问地址 | 说明 | 日志文件 |
+|------|---------|------|----------|
+| 生产 | `http://localhost:3000` | 前后端同端口（FastAPI 统一服务静态文件 + API） | `app_3000.log` |
+| 开发 | 后端 `http://localhost:8001`，前端 `http://localhost:3001` | 前端 vite HMR，后端 --reload | `app_8001.log` |
+
+### 生产环境：前后端同端口原理
+
+生产环境**无需单独的前端服务**，FastAPI 后端同时服务前端静态文件和 API，单一端口即可完成所有功能：
+
+1. `/api/*` 路径 → 匹配业务路由（认证/任务/用户管理）
+2. `/assets/*` 路径 → 返回 Vite 构建资源（JS/CSS/图片）
+3. 其他路径 → SPA fallback，返回 `index.html`（Vue Router 在前端处理路由）
+
+> 前端构建产物存放在 `frontend/dist/`，后端启动时自动检测该目录并挂载，开发时由 vite dev server 提供服务。
+
+### 一键部署（生产环境）
+
+```powershell
+# 在项目根目录执行
+.\deploy.ps1
+```
+
+脚本执行流程：停止旧服务 → 构建前端 → 启动后端（含前端静态） → 健康检查 → 失败自动回滚
+
+### 开发环境启动
+
+开发环境需要分别启动后端和前端（各占一个终端窗口）：
+
+```powershell
+# 终端 1：启动后端（端口 8001，--reload）
+.\dev-backend.ps1
+
+# 终端 2：启动前端（端口 3001，vite HMR）
+.\dev-frontend.ps1
+```
+
+开发环境特性：后端带 `--reload`（代码改动自动生效）、前端 vite HMR（Vue 组件瞬间更新）、API 代理指向开发端口 `8001`、日志写入独立文件 `app_8001.log`
+
+> **核心思路**：内网穿透始终指向 `3000`（前后端同端口），开发在 `8001/3001` 上进行。确认没问题后运行 `./deploy.ps1` 一键上线。
+
+## 日志系统
+
+项目日志同时输出到**控制台**和**文件**，文件日志按服务端口隔离。
+
+### 日志配置
+
+通过 `.env` 环境变量控制：
+
+| 变量 | 说明 | 默认值 |
+|------|------|--------|
+| `Y2W_LOG_DIR` | 日志文件目录 | `D:/d-work/data/logs/y2w` |
+| `Y2W_LOG_LEVEL` | 日志级别 | `INFO` |
+
+### 日志特性
+
+- **文件持久化**：日志写入 `app_{port}.log`（如 `app_8000.log`、`app_8001.log`），按端口隔离，多实例互不干扰
+- **自动滚动**：单文件超过 10MB 自动滚动（`app_8000.log` → `app_8000.log.1` ...），保留 5 个备份
+- **UTF-8 编码**：日志文件使用 UTF-8 编码
+- **控制台同步输出**：日志同时打印到终端，便于实时调试
 
 ### 4. 安装 FFmpeg
 
@@ -303,8 +375,8 @@ asr:
 ## API 文档
 
 启动后端后访问：
-- Swagger UI: `http://localhost:8000/docs`
-- ReDoc: `http://localhost:8000/redoc`
+- 生产: Swagger UI `http://localhost:3000/docs`、ReDoc `http://localhost:3000/redoc`
+- 开发: Swagger UI `http://localhost:8001/docs`、ReDoc `http://localhost:8001/redoc`
 
 ### 认证相关 API
 

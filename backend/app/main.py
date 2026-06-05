@@ -7,6 +7,8 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 
 from app.config import settings
 from app.database import init_db
@@ -18,10 +20,10 @@ from app.routers.user_router import router as user_router
 log_level = getattr(logging, settings.logging.level.upper(), logging.INFO)
 log_format = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 
-# 确保日志目录存在
+# 确保日志目录存在，日志文件按端口隔离
 log_dir = Path(settings.logging.log_dir)
 log_dir.mkdir(parents=True, exist_ok=True)
-log_file = log_dir / "app.log"
+log_file = settings.logging.log_path
 
 handlers = [
     logging.StreamHandler(),  # 控制台输出
@@ -39,6 +41,7 @@ logging.basicConfig(
     handlers=handlers,
 )
 logger = logging.getLogger(__name__)
+logger.info(f"日志文件: {log_file}")
 
 
 @asynccontextmanager
@@ -90,9 +93,9 @@ app.include_router(auth_router)
 app.include_router(user_router)
 
 
-@app.get("/", tags=["健康检查"])
-async def root():
-    """API 根路径 - 健康检查"""
+@app.get("/api/health", tags=["健康检查"])
+async def health_check():
+    """API 健康检查"""
     return {
         "name": "Y2W AI 工具站",
         "version": "0.1.0",
@@ -100,6 +103,25 @@ async def root():
         "asr_model": "豆包录音文件识别模型2.0",
         "default_llm_provider": settings.llm.default_provider,
     }
+
+
+# —— 生产模式：挂载前端静态文件 ——
+# 开发模式由 vite dev server 提供，不需要此挂载
+_frontend_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+if _frontend_dist.is_dir() and any(_frontend_dist.iterdir()):
+    app.mount("/assets", StaticFiles(directory=str(_frontend_dist / "assets")), name="assets")
+
+    @app.get("/{path:path}")
+    async def serve_frontend(path: str):
+        """SPA fallback：所有非 /api 路径返回 index.html"""
+        file = _frontend_dist / path
+        if file.is_file() and not path.startswith("api"):
+            return FileResponse(str(file))
+        return FileResponse(str(_frontend_dist / "index.html"))
+
+    logger.info(f"生产模式：前端静态文件挂载于 {_frontend_dist}")
+else:
+    logger.info("开发模式：前端由 vite dev server 提供")
 
 
 if __name__ == "__main__":
