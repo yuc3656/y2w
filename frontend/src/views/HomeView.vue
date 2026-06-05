@@ -113,7 +113,7 @@ liang<template>
             <path d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" fill="currentColor" opacity="0.3" transform="rotate(240,16,16)"/>
             <circle cx="16" cy="16" r="2" fill="currentColor" opacity="0.95"/>
           </svg>
-          <span>{{ uploading ? '转写中...' : '开始转写' }}</span>
+          <span>{{ uploading ? (inputMode === 'upload' ? '上传中...' : '处理中...') : '开始转写' }}</span>
         </button>
       </div>
     </el-card>
@@ -140,49 +140,65 @@ liang<template>
       </template>
 
       <el-table :data="tasks" style="width: 100%" v-loading="loading" class="dark-table">
-        <el-table-column label="智能标题" min-width="200" show-overflow-tooltip>
+        <el-table-column label="智能标题" min-width="200" show-overflow-tooltip align="left" header-align="center">
           <template #default="{ row }">
             <span v-if="row.smart_title" class="smart-title">{{ row.smart_title }}</span>
             <span v-else class="muted-text">{{ row.original_filename }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="类型" width="90">
+        <el-table-column label="类型" width="90" align="center">
           <template #default="{ row }">
             <span class="task-type-badge" :class="row.task_type === 'url' ? 'type-url' : 'type-upload'">
               {{ row.task_type === 'url' ? '网址' : '上传' }}
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="文件大小" width="120">
+        <el-table-column label="文件大小" width="120" align="center">
           <template #default="{ row }">
             <span class="mono-text">{{ formatFileSize(row.file_size) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="时长" width="100">
+        <el-table-column label="时长" width="100" align="center">
           <template #default="{ row }">
             <span class="mono-text">{{ row.duration ? formatDuration(row.duration) : '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="120">
+        <el-table-column label="状态" width="140" align="center">
           <template #default="{ row }">
-            <span class="status-badge" :class="statusClass(row.status)">
+            <!-- 上传中：旋转边框+进度弧长 -->
+            <div v-if="row.status === 'uploading'" class="status-spin-wrapper">
+              <div class="status-spin-border status-spin-upload" :style="{ '--progress': getUploadProgress(row.task_id) + '%' }"></div>
+              <span class="status-badge status-uploading">上传中</span>
+            </div>
+            <!-- 转写中：旋转边框+毛玻璃 -->
+            <div v-else-if="row.status === 'processing'" class="status-spin-wrapper">
+              <div class="status-spin-border"></div>
+              <span class="status-badge status-processing">转写中</span>
+            </div>
+            <!-- 等待中：旋转边框（更慢更淡）+毛玻璃 -->
+            <div v-else-if="row.status === 'pending'" class="status-spin-wrapper status-spin-slow">
+              <div class="status-spin-border status-spin-border-muted"></div>
+              <span class="status-badge status-pending">等待中</span>
+            </div>
+            <!-- 其他状态 -->
+            <span v-else class="status-badge" :class="statusClass(row.status)">
               {{ statusLabel(row.status) }}
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="创建时间" width="180">
+        <el-table-column label="创建时间" width="180" align="center">
           <template #default="{ row }">
             <span class="mono-text">{{ formatTime(row.created_at) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="task_id" label="任务ID" width="200" />
-        <el-table-column label="错误信息" min-width="200" show-overflow-tooltip>
+        <el-table-column prop="task_id" label="任务ID" width="200" align="center" />
+        <el-table-column label="错误信息" min-width="200" show-overflow-tooltip align="center">
           <template #default="{ row }">
             <span v-if="row.error_message" class="error-text">{{ row.error_message }}</span>
             <span v-else class="muted-text">-</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="155" fixed="right">
+        <el-table-column label="操作" width="155" fixed="right" header-align="center">
           <template #default="{ row }">
             <div class="action-btns">
               <el-button
@@ -193,6 +209,15 @@ liang<template>
               >
                 <el-icon><View /></el-icon>
                 查看
+              </el-button>
+              <el-button
+                v-if="row.status === 'uploading' || row.status === 'pending'"
+                size="small"
+                @click="handleCancelTask(row.task_id, row.status)"
+                class="action-btn action-btn-cancel"
+              >
+                <el-icon><Close /></el-icon>
+                取消
               </el-button>
               <el-popconfirm
                 title="确定要删除此任务吗？"
@@ -224,7 +249,7 @@ liang<template>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '../utils/api.js'
 
@@ -238,6 +263,9 @@ const currentPage = ref(1)
 const pageSize = 20
 const inputMode = ref('upload')
 const videoUrl = ref('')
+
+// 上传进度追踪：{ taskId: { progress: 0-100, xhr: XMLHttpRequest } }
+const uploadingTasks = reactive({})
 
 const modeOptions = [
   { value: 'upload', label: '上传文件', icon: 'UploadFilled' },
@@ -259,28 +287,117 @@ function handleExceed() {
   ElMessage.warning('一次只能上传一个文件，请先移除已选文件')
 }
 
-// 上传文件
+// 获取上传进度
+function getUploadProgress(taskId) {
+  return uploadingTasks[taskId]?.progress || 0
+}
+
+// 判断任务是否正在本地上传（有活跃的XHR）
+function isUploadingLocally(taskId) {
+  return uploadingTasks[taskId]?.xhr != null
+}
+
+// 两步异步上传：init + XHR 文件上传
 async function handleUpload() {
   if (!selectedFile.value) return
 
+  const file = selectedFile.value
   uploading.value = true
-  const formData = new FormData()
-  formData.append('file', selectedFile.value)
 
   try {
-    const data = await api.post('/tasks/upload', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-      timeout: 60000,
+    // Step 1: 初始化上传任务
+    const initData = await api.post('/tasks/upload/init', null, {
+      params: { filename: file.name, file_size: file.size },
+      timeout: 10000,
     })
-    ElMessage.success(data.message || '上传成功，任务已创建')
+    const taskId = initData.task_id
+
+    // 立即刷新任务列表，让新任务出现在列表中
     selectedFile.value = null
     uploadRef.value?.clearFiles()
-    loadTasks()
-    startPolling()
-  } catch (e) {
-    ElMessage.error(e.message || '上传失败')
-  } finally {
     uploading.value = false
+    await loadTasks()
+    startPolling()
+
+    // Step 2: XHR 异步上传文件（带进度追踪）
+    uploadingTasks[taskId] = { progress: 0, xhr: null }
+
+    const formData = new FormData()
+    formData.append('file', file)
+
+    const xhr = new XMLHttpRequest()
+    uploadingTasks[taskId].xhr = xhr
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        // 封顶90%：XHR进度是浏览器发送量，不是服务器接收量
+        // 保留10%给服务器接收确认，避免进度跑到100%却还在等响应
+        const rawPct = (e.loaded / e.total) * 90
+        uploadingTasks[taskId].progress = Math.round(rawPct)
+      }
+    }
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        // 上传成功
+        uploadingTasks[taskId].progress = 100
+        delete uploadingTasks[taskId]
+        ElMessage.success('文件上传完成，开始转写')
+        loadTasks()
+        startPolling()
+      } else {
+        // 上传失败（后端已标记任务为FAILED）
+        const detail = JSON.parse(xhr.responseText)?.detail || '上传失败'
+        uploadingTasks[taskId].progress = 0
+        delete uploadingTasks[taskId]
+        ElMessage.error(detail)
+        loadTasks()
+      }
+    }
+
+    xhr.onerror = () => {
+      // 网络错误，需手动标记任务为FAILED
+      uploadingTasks[taskId].progress = 0
+      const xhrRef = uploadingTasks[taskId]?.xhr
+      delete uploadingTasks[taskId]
+      ElMessage.error('网络错误，上传中断')
+      // 尝试通知后端标记失败
+      api.post(`/tasks/${taskId}/cancel`).catch(() => {})
+      loadTasks()
+    }
+
+    xhr.onloadend = () => {
+      // 清理 XHR 引用
+      if (uploadingTasks[taskId]) {
+        uploadingTasks[taskId].xhr = null
+      }
+    }
+
+    xhr.open('POST', '/api/tasks/upload/' + taskId + '/file')
+    xhr.withCredentials = true
+    xhr.send(formData)
+
+  } catch (e) {
+    // init 步骤失败
+    uploading.value = false
+    ElMessage.error(e.message || '初始化上传任务失败')
+  }
+}
+
+// 取消进行中的任务（上传中/等待中）
+async function handleCancelTask(taskId, status) {
+  try {
+    // 如果正在本地上传，先中止 XHR
+    if (uploadingTasks[taskId]?.xhr) {
+      uploadingTasks[taskId].xhr.abort()
+    }
+    await api.post(`/tasks/${taskId}/cancel`)
+    const labelMap = { uploading: '上传', pending: '任务' }
+    ElMessage.success(`${labelMap[status] || '任务'}已取消`)
+    delete uploadingTasks[taskId]
+    loadTasks()
+  } catch (e) {
+    ElMessage.error(e.message || '取消失败')
   }
 }
 
@@ -299,7 +416,6 @@ function switchMode(mode) {
 async function handleUrlSubmit() {
   if (!videoUrl.value) return
 
-  // 基本格式校验
   if (!videoUrl.value.startsWith('http://') && !videoUrl.value.startsWith('https://')) {
     ElMessage.warning('请输入有效的视频网址')
     return
@@ -343,6 +459,7 @@ async function handleDelete(taskId) {
   try {
     await api.delete(`/tasks/${taskId}`)
     ElMessage.success('任务已删除')
+    delete uploadingTasks[taskId]
     loadTasks()
   } catch (e) {
     ElMessage.error('删除失败')
@@ -353,10 +470,10 @@ async function handleDelete(taskId) {
 function startPolling() {
   if (pollTimer) return
   pollTimer = setInterval(() => {
-    const hasProcessing = tasks.value.some(
-      (t) => t.status === 'pending' || t.status === 'processing'
+    const hasActive = tasks.value.some(
+      (t) => t.status === 'uploading' || t.status === 'pending' || t.status === 'processing'
     )
-    if (hasProcessing) {
+    if (hasActive) {
       loadTasks()
     } else {
       stopPolling()
@@ -397,6 +514,7 @@ function formatTime(isoStr) {
 
 function statusType(status) {
   const map = {
+    uploading: 'warning',
     pending: 'info',
     processing: 'warning',
     completed: 'success',
@@ -407,8 +525,9 @@ function statusType(status) {
 
 function statusLabel(status) {
   const map = {
+    uploading: '上传中',
     pending: '等待中',
-    processing: '处理中',
+    processing: '转写中',
     completed: '已完成',
     failed: '失败',
   }
@@ -417,6 +536,7 @@ function statusLabel(status) {
 
 function statusClass(status) {
   const map = {
+    uploading: 'status-uploading',
     pending: 'status-pending',
     processing: 'status-processing',
     completed: 'status-completed',
@@ -667,6 +787,14 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
+/* 防止 el-table fixed 列水平滚动时抖动 */
+.dark-table :deep(.el-table__fixed-right) {
+  transition: none !important;
+}
+.dark-table :deep(.el-table__fixed-right-patch) {
+  transition: none !important;
+}
+
 .refresh-btn {
   margin-left: auto !important;
   font-size: 13px !important;
@@ -679,23 +807,104 @@ onUnmounted(() => {
   color: var(--y2w-text);
 }
 
+.status-spin-upload::before {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0%,
+    #2ADB5C calc(var(--progress, 0%) - 15%),
+    #2ADB5C var(--progress, 0%),
+    rgba(255,255,255,0.08) var(--progress, 0%),
+    rgba(255,255,255,0.08) 100%
+  );
+  animation: spinConic 1.2s linear infinite;
+}
+
+/* -- 旋转边框状态标签 -- 毛玻璃质感（与普通badge同尺寸） */
+.status-spin-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--y2w-r-sm);
+}
+
+.status-spin-border {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--y2w-r-sm);
+  overflow: hidden;
+}
+
+.status-spin-border::before {
+  content: '';
+  position: absolute;
+  inset: -50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0%,
+    transparent 70%,
+    #2ADB5C 85%,
+    #2ADB5C 95%,
+    transparent 100%
+  );
+  animation: spinConic 1.2s linear infinite;
+}
+
+.status-spin-border::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: calc(var(--y2w-r-sm) - 1px);
+  background: rgba(20, 22, 28, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.status-spin-slow .status-spin-border::before {
+  animation: spinConic 3s linear infinite;
+}
+
+.status-spin-border-muted::before {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0%,
+    transparent 75%,
+    rgba(42,219,92,0.4) 90%,
+    rgba(42,219,92,0.4) 95%,
+    transparent 100%
+  );
+}
+
+@keyframes spinConic {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.status-uploading {
+  color: var(--y2w-green);
+}
+
 .status-badge {
   display: inline-block;
-  padding: 2px 8px;
-  font-size: 12px;
-  font-weight: 500;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 600;
   border-radius: var(--y2w-r-sm);
-  background: rgba(255,255,255,0.06);
-  border: 1px solid rgba(255,255,255,0.08);
   color: var(--y2w-text-muted);
-  line-height: 1;
+  line-height: 1.2;
 }
-.status-pending {
-  color: var(--y2w-text-muted);
+.status-badge.status-uploading,
+.status-badge.status-processing {
+  color: var(--y2w-green);
+  position: relative;
+  z-index: 1;
 }
-.status-processing {
-  color: var(--y2w-text-muted);
+.status-badge.status-pending {
+  color: rgba(42,219,92,0.5);
+  position: relative;
+  z-index: 1;
 }
+
 .status-completed {
   color: var(--y2w-text);
 }
@@ -746,6 +955,17 @@ onUnmounted(() => {
 .action-btn {
   font-size: 12px !important;
   font-weight: 500 !important;
+}
+
+.action-btn-cancel {
+  background: rgba(255,255,255,0.06) !important;
+  border-color: rgba(255,255,255,0.1) !important;
+  color: var(--y2w-text-muted) !important;
+}
+.action-btn-cancel:hover {
+  background: rgba(245,108,108,0.1) !important;
+  border-color: rgba(245,108,108,0.25) !important;
+  color: #f56c6c !important;
 }
 
 .action-btn-delete {

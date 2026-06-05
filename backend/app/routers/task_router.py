@@ -14,7 +14,7 @@ from app.database import get_db
 from app.models.task import TranscribeTask, TaskStatus, TaskType
 from app.models.user import SysUser, UserType
 from app.routers.auth_router import get_current_user_dep
-from app.services.task_service import create_task, run_transcribe_task
+from app.services.task_service import create_task, run_transcribe_task, init_upload_task, finalize_upload, fail_upload_task
 from app.services.video_extractor_service import is_supported_url
 
 logger = logging.getLogger(__name__)
@@ -22,30 +22,26 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/tasks", tags=["转写任务"])
 
 
-@router.post("/upload", summary="上传音视频文件并创建转写任务")
-async def upload_file(
-    background_tasks: BackgroundTasks,
-    file: UploadFile = File(...),
+@router.post("/upload/init", summary="初始化上传任务（第一步）")
+async def upload_init(
+    filename: str = Query(..., description="原始文件名"),
+    file_size: int = Query(..., description="文件大小(字节)"),
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
     """
-    上传音视频文件，创建转写任务
+    初始化上传任务：创建 UPLOADING 状态的任务记录
 
-    - 支持 mp4/avi/mkv/mov/mp3/wav/flac/m4a 格式
-    - 文件大小不超过配置的限制（默认 500MB）
+    前端先调用此接口获取 task_id，再通过 /upload/{task_id}/file 上传文件内容。
+    任务立即出现在列表中，状态为"上传中"。
     """
     # 校验文件格式
-    ext = Path(file.filename).suffix.lower()
+    ext = Path(filename).suffix.lower()
     if ext not in settings.supported_formats.all_extensions:
         raise HTTPException(
             status_code=400,
             detail=f"不支持的文件格式: {ext}，支持: {settings.supported_formats.all_extensions}",
         )
-
-    # 读取文件内容
-    content = await file.read()
-    file_size = len(content)
 
     # 校验文件大小
     max_size = settings.storage.max_file_size_mb * 1024 * 1024
@@ -55,30 +51,123 @@ async def upload_file(
             detail=f"文件大小 {file_size / 1024 / 1024:.1f}MB 超过限制 {settings.storage.max_file_size_mb}MB",
         )
 
-    # 保存上传文件
-    settings.storage.ensure_dirs()
-    task_id_prefix = f"{int(asyncio.get_event_loop().time() * 1000)}"
-    safe_filename = f"{task_id_prefix}_{file.filename}"
-    file_path = settings.storage.upload_dir / safe_filename
-    file_path.write_bytes(content)
-
-    # 创建任务记录
-    task = create_task(
+    # 创建 UPLOADING 状态的占位任务
+    task = init_upload_task(
         db=db,
-        original_filename=file.filename,
-        file_path=str(file_path),
+        original_filename=filename,
         file_size=file_size,
         task_type=TaskType.UPLOAD,
         user_no=user.user_no,
     )
 
-    # 提交后台任务处理
-    background_tasks.add_task(run_transcribe_task, task.task_id)
-
     return {
         "task_id": task.task_id,
         "status": task.status.value,
-        "message": "文件上传成功，转写任务已创建",
+        "message": "上传任务已初始化，请开始上传文件",
+    }
+
+
+@router.post("/upload/{task_id}/file", summary="上传文件内容（第二步）")
+async def upload_file_content(
+    background_tasks: BackgroundTasks,
+    task_id: str,
+    file: UploadFile = File(...),
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """
+    上传文件内容：接收文件并保存，完成后自动开始转写
+
+    前端通过 XMLHttpRequest 上传以获取进度回调。
+    上传成功后任务状态从 UPLOADING → PENDING → PROCESSING。
+    上传失败后任务状态变为 FAILED，并记录失败原因。
+    """
+    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+    if not task:
+        raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
+    if task.status != TaskStatus.UPLOADING:
+        raise HTTPException(status_code=400, detail=f"任务状态不正确，当前状态: {task.status.value}，期望: uploading")
+    if task.user_no != user.user_no and user.user_type not in (UserType.ADMIN, UserType.TOP):
+        raise HTTPException(status_code=403, detail="无权操作该任务")
+
+    settings.storage.ensure_dirs()
+    safe_filename = f"{task_id}_{task.original_filename}"
+    file_path = settings.storage.upload_dir / safe_filename
+
+    try:
+        # 流式写入文件，避免大文件占用过多内存
+        with open(file_path, "wb") as f:
+            while True:
+                chunk = await file.read(65536)  # 64KB chunks
+                if not chunk:
+                    break
+                f.write(chunk)
+
+        actual_size = file_path.stat().st_size
+
+        # 校验实际文件大小
+        max_size = settings.storage.max_file_size_mb * 1024 * 1024
+        if actual_size > max_size:
+            file_path.unlink(missing_ok=True)
+            fail_upload_task(db, task_id, f"文件大小 {actual_size / 1024 / 1024:.1f}MB 超过限制")
+            raise HTTPException(status_code=400, detail=f"文件大小超过限制")
+
+        # 上传完成，更新任务为 PENDING
+        finalize_upload(db, task_id, str(file_path), actual_size)
+
+        # 提交后台转写任务
+        background_tasks.add_task(run_transcribe_task, task_id)
+
+        return {
+            "task_id": task_id,
+            "status": "pending",
+            "message": "文件上传成功，转写任务已创建",
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Upload failed for task {task_id}: {e}", exc_info=True)
+        if file_path.exists():
+            file_path.unlink(missing_ok=True)
+        fail_upload_task(db, task_id, f"上传失败: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"上传失败: {str(e)}")
+
+
+@router.post("/{task_id}/cancel", summary="取消进行中的任务")
+async def cancel_task(
+    task_id: str,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """
+    取消进行中的任务：将 UPLOADING/PENDING/PROCESSING 状态的任务标记为 FAILED
+
+    - 上传中 (uploading): 取消上传
+    - 等待中 (pending): 取消排队
+    - 转写中 (processing): 取消转写（后台任务会检测到并停止）
+    """
+    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+    if not task:
+        raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
+    cancellable_statuses = {TaskStatus.UPLOADING, TaskStatus.PENDING, TaskStatus.PROCESSING}
+    if task.status not in cancellable_statuses:
+        raise HTTPException(status_code=400, detail=f"只能取消进行中的任务，当前状态: {task.status.value}")
+    if task.user_no != user.user_no and user.user_type not in (UserType.ADMIN, UserType.TOP):
+        raise HTTPException(status_code=403, detail="无权操作该任务")
+
+    # 根据当前状态生成不同的取消原因
+    cancel_reasons = {
+        TaskStatus.UPLOADING: "用户取消上传",
+        TaskStatus.PENDING: "用户取消任务",
+        TaskStatus.PROCESSING: "用户取消转写",
+    }
+    fail_upload_task(db, task_id, cancel_reasons.get(task.status, "用户取消任务"))
+
+    return {
+        "task_id": task_id,
+        "status": "failed",
+        "message": f"任务已取消（{cancel_reasons.get(task.status, '取消')}）",
     }
 
 
@@ -133,7 +222,7 @@ async def submit_url(
 
 @router.get("/list", summary="获取转写任务列表")
 async def list_tasks(
-    status: Optional[str] = Query(None, description="按状态筛选: pending/processing/completed/failed"),
+    status: Optional[str] = Query(None, description="按状态筛选: uploading/pending/processing/completed/failed"),
     page: int = Query(1, ge=1, description="页码"),
     page_size: int = Query(20, ge=1, le=100, description="每页数量"),
     user: SysUser = Depends(get_current_user_dep),

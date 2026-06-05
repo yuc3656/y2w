@@ -1,6 +1,7 @@
 # Y2W - 音视频转文字智能工具
 
-> **在线试用**：[https://vivisectional-dreamfully-vince.ngrok-free.dev/](https://vivisectional-dreamfully-vince.ngrok-free.dev/)
+
+> **在线试用**：[http://ai-y2x.com](http://8.154.36.10/)
 
 基于 FastAPI + Vue.js 的音视频转写工具，支持文件上传和视频网址提取两种输入方式，通过 ASR 语音识别和 LLM 大模型处理，自动生成可阅读、可导出的文字结果。
 
@@ -153,6 +154,22 @@ npm run dev
 | 生产 | `http://localhost:3000` | 前后端同端口（FastAPI 统一服务静态文件 + API） | `app_3000.log` |
 | 开发 | 后端 `http://localhost:8001`，前端 `http://localhost:3001` | 前端 vite HMR，后端 --reload | `app_8001.log` |
 
+### 端口控制机制
+
+双端口模式的核心是**一个环境变量控制三个维度**，`Y2W_SERVER_PORT` 同时决定：
+
+1. **后端监听端口** — uvicorn 启动时读取此环境变量（`dev-backend.ps1` 设置为 `8001`，`deploy.ps1` 设置为 `3000`）
+2. **日志文件名** — `LoggingConfig.log_path` 属性调用 `_get_server_port()` 读取同一环境变量，生成 `app_{port}.log`
+3. **前端代理目标** — vite 开发服务器通过 `VITE_API_PORT` 环境变量指定后端代理目标端口（`dev-frontend.ps1` 设置为 `8001`）
+
+```
+Y2W_SERVER_PORT=8001  →  后端监听 8001 + 日志 app_8001.log
+VITE_API_PORT=8001    →  前端 /api 代理 → http://localhost:8001
+VITE_DEV_PORT=3001    →  前端开发服务监听 3001
+```
+
+> 生产环境无需 `VITE_API_PORT` / `VITE_DEV_PORT`，因为前后端同端口运行。
+
 ### 生产环境：前后端同端口原理
 
 生产环境**无需单独的前端服务**，FastAPI 后端同时服务前端静态文件和 API，单一端口即可完成所有功能：
@@ -160,6 +177,10 @@ npm run dev
 1. `/api/*` 路径 → 匹配业务路由（认证/任务/用户管理）
 2. `/assets/*` 路径 → 返回 Vite 构建资源（JS/CSS/图片）
 3. 其他路径 → SPA fallback，返回 `index.html`（Vue Router 在前端处理路由）
+
+**自动检测机制**：`main.py` 启动时检查 `frontend/dist/` 目录是否存在且非空：
+- 存在 → 挂载 `StaticFiles` + 注册 SPA fallback 路由，进入生产模式
+- 不存在 → 跳过挂载，进入开发模式（前端由 vite dev server 提供）
 
 > 前端构建产物存放在 `frontend/dist/`，后端启动时自动检测该目录并挂载，开发时由 vite dev server 提供服务。
 
@@ -203,10 +224,68 @@ npm run dev
 
 ### 日志特性
 
-- **文件持久化**：日志写入 `app_{port}.log`（如 `app_8000.log`、`app_8001.log`），按端口隔离，多实例互不干扰
-- **自动滚动**：单文件超过 10MB 自动滚动（`app_8000.log` → `app_8000.log.1` ...），保留 5 个备份
+- **文件持久化**：日志写入 `app_{port}.log`（如 `app_3000.log`、`app_8001.log`），按端口隔离，多实例互不干扰
+- **自动滚动**：单文件超过 10MB 自动滚动（`app_3000.log` → `app_3000.log.1` ...），保留 5 个备份
 - **UTF-8 编码**：日志文件使用 UTF-8 编码
 - **控制台同步输出**：日志同时打印到终端，便于实时调试
+
+### 日志持久化内核
+
+日志系统的核心实现在 `config.py` 和 `main.py` 中，关键机制如下：
+
+**1. 端口隔离命名**：
+
+`LoggingConfig.log_path` 是一个动态属性，调用 `_get_server_port()` 读取 `Y2W_SERVER_PORT` 环境变量，拼接为 `app_{port}.log`。这确保了生产端口（3000）和开发端口（8001）的日志文件互不冲突，可以同时运行两个实例而不丢失日志。
+
+```python
+# config.py
+class LoggingConfig(BaseModel):
+    log_dir: str = "D:\d-work\data\logs\y2w"
+    max_size_mb: int = 10
+    backup_count: int = 5
+
+    @property
+    def log_path(self) -> Path:
+        port = _get_server_port()          # 读取 Y2W_SERVER_PORT 环境变量
+        return Path(self.log_dir) / f"app_{port}.log"
+
+def _get_server_port() -> int:
+    return int(os.environ.get("Y2W_SERVER_PORT", settings.server.port))
+```
+
+**2. 双通道输出**：
+
+`main.py` 在应用启动前配置 `logging.basicConfig()`，注册两个 Handler：
+
+- `StreamHandler` — 控制台输出，实时可见
+- `RotatingFileHandler` — 文件持久化，自动滚动
+
+```python
+# main.py
+handlers = [
+    logging.StreamHandler(),                        # 控制台输出
+    RotatingFileHandler(                            # 文件持久化
+        str(log_file),                              # app_{port}.log
+        maxBytes=settings.logging.max_size_mb * 1024 * 1024,  # 10MB 滚动
+        backupCount=settings.logging.backup_count,             # 5 个备份
+        encoding="utf-8",
+    ),
+]
+logging.basicConfig(level=log_level, format=log_format, handlers=handlers)
+```
+
+**3. 目录自动创建**：
+
+`main.py` 启动时自动创建日志目录（`mkdir(parents=True, exist_ok=True)`），无需手动建目录。
+
+**4. 滚动策略**：
+
+使用 Python 标准库 `logging.handlers.RotatingFileHandler`：
+- 当前日志文件达到 `maxBytes`（10MB）后自动重命名为 `.1`
+- 旧备份依次递增（`.1` → `.2` → ...），最多保留 `backupCount`（5）个
+- 超出数量的最旧备份自动删除
+
+> 日志文件命名示例：生产环境 `app_3000.log`，开发环境 `app_8001.log`；滚动后产生 `app_3000.log.1` ~ `app_3000.log.5`。
 
 ### 4. 安装 FFmpeg
 
@@ -258,7 +337,7 @@ sudo yum install ffmpeg      # CentOS/RHEL
 | `result_path` | VARCHAR(512) | 转写结果文件路径 |
 | `file_size` | BIGINT | 文件大小（字节） |
 | `duration` | FLOAT | 音视频时长（秒） |
-| `status` | ENUM('pending','processing','completed','failed') | 任务状态 |
+| `status` | ENUM('uploading','pending','processing','completed','failed') | 任务状态 |
 | `asr_model` | VARCHAR(64) | 使用的 ASR 模型（固定值 `doubao_v2`） |
 | `user_no` | INT | 所属用户编号（关联 sys_user） |
 | `error_message` | TEXT | 错误信息 |
@@ -399,3 +478,55 @@ asr:
 | GET | /api/user/list | 获取用户列表（管理员/TOP） |
 | PUT | /api/user/type | 设置用户类型（仅TOP） |
 | PUT | /api/user/status | 禁用/启用用户（管理员/TOP） |
+
+### 转写任务 API
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | /api/tasks/upload/init | 初始化上传任务（第一步：创建 UPLOADING 状态任务） |
+| POST | /api/tasks/upload/{task_id}/file | 上传文件内容（第二步：XHR 流式上传） |
+| POST | /api/tasks/url | 创建 URL 视频提取任务 |
+| GET | /api/tasks/list | 获取任务列表 |
+| GET | /api/tasks/{task_id} | 获取任务详情 |
+| DELETE | /api/tasks/{task_id} | 删除任务 |
+| POST | /api/tasks/{task_id}/cancel | 取消上传中/等待中的任务 |
+
+## 更新日志
+
+### 2025-06-05 — 异步上传与任务列表 UI 升级
+
+**后端改动：**
+
+- 新增 `UPLOADING` 任务状态，上传流程拆分为两步（init → file upload），任务创建后立即出现在列表中
+- 上传文件内容接口改为 64KB chunk 流式写入磁盘，避免大文件内存占用
+- 取消接口 `/tasks/{task_id}/cancel` 支持 uploading/pending/processing 三种状态取消，不同状态记录不同取消原因
+- `process_transcribe_task` 在关键步骤前加入取消检测（db.refresh 检查 FAILED 状态），异常处理保护取消状态不被覆盖
+- 数据库 `status` ENUM 自动迁移，后端启动时检测并添加 `UPLOADING` 值
+
+**前端改动：**
+
+- 上传流程改为两步异步：init API 快速返回 task_id，文件通过 XHR 异步上传（不阻塞页面）
+- XHR 进度追踪封顶 90%（浏览器发送量 ≠ 服务器接收量），`xhr.onload` 后跳到 100%
+- 上传中状态显示旋转边框 + 进度弧长（conic-gradient），弧长随进度增长并旋转
+- 转写中/等待中状态显示旋转边框毛玻璃标签（conic-gradient + backdrop-filter），转写中 1.2s 旋转、等待中 3s 缓慢旋转
+- 所有状态标签采用紧凑尺寸（2px 6px 内边距、11px 字体、1px 光晕边框），与"已完成"同体积
+- 上传中/等待中任务显示"取消"按钮，取消时同步中止 XHR 请求
+- 操作列（fixed="right"）冻结列头实色背景修复，防止水平滚动时列头文字重叠穿透
+- 表格对齐优化：所有列默认居中，智能标题列数据行左对齐 + 表头居中（`header-align="center"`），各列通过 `align` 属性独立控制
+
+**修复记录：**
+
+- 修复上传提示文案错误（"转写中" → "上传中"）
+- 修复操作列水平滚动时列头文字重叠穿透（全局 CSS 给冻结列头加实色背景 `#272727`）
+- 修复 CSS `!important` 优先级覆盖 Element Plus `align` 属性的问题（改用组件属性控制对齐）
+- 修复操作列水平滚动时抖动（禁用 fixed-right overlay 的 transition 动画）
+
+## 任务状态流转
+
+```
+UPLOADING → PENDING → PROCESSING → COMPLETED（正常流程）
+UPLOADING → FAILED（上传失败）
+UPLOADING → FAILED（用户取消上传）
+PENDING   → FAILED（用户取消排队）
+PROCESSING → FAILED（转写异常）
+```

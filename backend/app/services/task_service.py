@@ -38,6 +38,7 @@ def create_task(
     task_type: TaskType = TaskType.UPLOAD,
     source_url: Optional[str] = None,
     user_no: Optional[int] = None,
+    status: TaskStatus = TaskStatus.PENDING,
 ) -> TranscribeTask:
     """
     创建转写任务记录
@@ -49,6 +50,8 @@ def create_task(
         file_size: 文件大小
         task_type: 任务类型（upload/url）
         source_url: URL 来源地址（仅 url 类型任务）
+        user_no: 用户编号
+        status: 初始状态（默认 PENDING，上传流程使用 UPLOADING）
 
     Returns:
         TranscribeTask 任务记录
@@ -61,13 +64,89 @@ def create_task(
         original_filename=original_filename,
         file_path=file_path,
         file_size=file_size,
-        status=TaskStatus.PENDING,
+        status=status,
         asr_model="doubao_v2",
     )
     db.add(task)
     db.commit()
     db.refresh(task)
-    logger.info(f"Task created: {task.task_id}, type={task_type.value}, file={original_filename}")
+    logger.info(f"Task created: {task.task_id}, type={task_type.value}, status={status.value}, file={original_filename}")
+    return task
+
+
+def init_upload_task(
+    db: Session,
+    original_filename: str,
+    file_size: int,
+    task_type: TaskType = TaskType.UPLOAD,
+    user_no: Optional[int] = None,
+) -> TranscribeTask:
+    """
+    初始化上传任务（状态为 UPLOADING，文件路径为占位符）
+
+    上传完成后调用 finalize_upload 更新为 PENDING。
+    上传失败时调用 fail_upload_task 标记为 FAILED。
+    """
+    task_id = generate_task_id()
+    placeholder_path = str(settings.storage.upload_dir / "_uploading" / task_id)
+    return create_task(
+        db=db,
+        original_filename=original_filename,
+        file_path=placeholder_path,
+        file_size=file_size,
+        task_type=task_type,
+        user_no=user_no,
+        status=TaskStatus.UPLOADING,
+    )
+
+
+def finalize_upload(db: Session, task_id: str, file_path: str, file_size: int) -> TranscribeTask:
+    """
+    上传完成：更新任务文件路径和状态为 PENDING
+
+    Args:
+        db: 数据库会话
+        task_id: 任务唯一标识
+        file_path: 实际文件存储路径
+        file_size: 实际文件大小
+
+    Returns:
+        更新后的 TranscribeTask
+    """
+    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+    if not task:
+        logger.error(f"Task not found for finalize: {task_id}")
+        return None
+    task.file_path = file_path
+    task.file_size = file_size
+    task.status = TaskStatus.PENDING
+    db.commit()
+    db.refresh(task)
+    logger.info(f"Upload finalized: {task_id}, file_size={file_size}, status=PENDING")
+    return task
+
+
+def fail_upload_task(db: Session, task_id: str, error_message: str) -> TranscribeTask:
+    """
+    上传失败：标记任务为 FAILED 并记录错误原因
+
+    Args:
+        db: 数据库会话
+        task_id: 任务唯一标识
+        error_message: 失败原因描述
+
+    Returns:
+        更新后的 TranscribeTask
+    """
+    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+    if not task:
+        logger.error(f"Task not found for fail: {task_id}")
+        return None
+    task.status = TaskStatus.FAILED
+    task.error_message = error_message
+    db.commit()
+    db.refresh(task)
+    logger.info(f"Upload failed: {task_id}, reason={error_message}")
     return task
 
 
@@ -184,6 +263,11 @@ async def process_transcribe_task(task_id: str):
             logger.error(f"Task not found: {task_id}")
             return
 
+        # 检查任务是否已被取消
+        if task.status == TaskStatus.FAILED:
+            logger.info(f"[{task_id}] Task already cancelled/failed, skipping")
+            return
+
         # 更新状态为处理中
         task.status = TaskStatus.PROCESSING
         db.commit()
@@ -191,6 +275,12 @@ async def process_transcribe_task(task_id: str):
         try:
             # Step 0: 如果是 URL 任务，先提取视频
             if task.task_type == TaskType.URL and task.source_url:
+                # 取消检测
+                db.refresh(task)
+                if task.status == TaskStatus.FAILED:
+                    logger.info(f"[{task_id}] Task cancelled before URL extraction")
+                    return
+
                 logger.info(f"[{task_id}] Extracting video from URL: {task.source_url}")
                 video_id = extract_video_id(task.source_url) or task_id
                 output_dir = str(settings.storage.upload_dir / task_id)
@@ -198,9 +288,8 @@ async def process_transcribe_task(task_id: str):
                     url=task.source_url,
                     output_dir=output_dir,
                     video_id=video_id,
-                    prefer_audio=False,  # 下载完整视频，后续再提取音频
+                    prefer_audio=False,
                 )
-                # 更新文件路径和大小
                 task.file_path = downloaded_path
                 task.original_filename = Path(downloaded_path).name
                 task.file_size = Path(downloaded_path).stat().st_size
@@ -208,6 +297,12 @@ async def process_transcribe_task(task_id: str):
                 logger.info(f"[{task_id}] Video extracted: {downloaded_path}")
 
             # Step 1: 如果是视频文件，提取音频
+            # 取消检测
+            db.refresh(task)
+            if task.status == TaskStatus.FAILED:
+                logger.info(f"[{task_id}] Task cancelled before audio extraction")
+                return
+
             file_path = task.file_path
             if is_video_file(file_path):
                 audio_filename = Path(task.original_filename).stem + ".wav"
@@ -219,13 +314,11 @@ async def process_transcribe_task(task_id: str):
                 task.audio_path = audio_path
                 db.commit()
             else:
-                # 音频文件直接使用，但需要转换为 wav 格式（如果需要）
                 ext = Path(file_path).suffix.lower()
                 if ext != ".wav":
                     audio_filename = Path(task.original_filename).stem + ".wav"
                     audio_path = str(settings.storage.audio_dir / task_id / audio_filename)
                     Path(audio_path).parent.mkdir(parents=True, exist_ok=True)
-                    # 用 FFmpeg 转换格式
                     await extract_audio(file_path, audio_path)
                     task.audio_path = audio_path
                     db.commit()
@@ -233,10 +326,15 @@ async def process_transcribe_task(task_id: str):
                     task.audio_path = file_path
                     db.commit()
 
-            # 获取时长
             duration = await get_media_duration(task.audio_path)
             task.duration = duration
             db.commit()
+
+            # 取消检测：ASR 转写前
+            db.refresh(task)
+            if task.status == TaskStatus.FAILED:
+                logger.info(f"[{task_id}] Task cancelled before ASR transcription")
+                return
 
             # Step 2: ASR 语音识别
             logger.info(f"[{task_id}] Starting ASR transcription with model={task.asr_model}...")
@@ -263,6 +361,12 @@ async def process_transcribe_task(task_id: str):
             except Exception as e:
                 logger.warning(f"[{task_id}] Text optimization failed (non-critical): {e}")
 
+            # 取消检测：保存结果前
+            db.refresh(task)
+            if task.status == TaskStatus.FAILED:
+                logger.info(f"[{task_id}] Task cancelled before saving results")
+                return
+
             # Step 5: 保存结果文件
             result_dir = save_result_files(
                 task_id=task_id,
@@ -278,6 +382,11 @@ async def process_transcribe_task(task_id: str):
 
         except Exception as e:
             logger.error(f"[{task_id}] Task failed: {e}", exc_info=True)
+            # 再次检查是否已被取消（取消状态不应被覆盖）
+            db.refresh(task)
+            if task.status == TaskStatus.FAILED:
+                logger.info(f"[{task_id}] Task already cancelled, not overwriting")
+                return
             task.status = TaskStatus.FAILED
             task.error_message = str(e)
             db.commit()

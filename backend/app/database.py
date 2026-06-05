@@ -124,6 +124,32 @@ def _ensure_columns_exist():
                 conn.commit()
                 logger.info("task_type ENUM case fixed")
 
+        # 确保 status ENUM 包含 UPLOADING 值
+        if "status" in existing:
+            cursor.execute(
+                "SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS "
+                "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = %s AND COLUMN_NAME = %s",
+                (db_conf.database, "transcribe_task", "status"),
+            )
+            row = cursor.fetchone()
+            enum_def = str(row[0]) if row else ""
+            if "UPLOADING" not in enum_def.upper():
+                logger.info("Adding UPLOADING to status ENUM")
+                # 根据当前 ENUM 大小写风格选择新定义
+                if "PENDING" in enum_def:  # 大写风格
+                    new_enum = "ENUM('UPLOADING','PENDING','PROCESSING','COMPLETED','FAILED')"
+                    default_val = "'PENDING'"
+                else:  # 小写风格
+                    new_enum = "ENUM('uploading','pending','processing','completed','failed')"
+                    default_val = "'pending'"
+                cursor.execute(
+                    f"ALTER TABLE `transcribe_task` MODIFY COLUMN `status` "
+                    f"{new_enum} NOT NULL DEFAULT {default_val} "
+                    f"COMMENT '任务状态'"
+                )
+                conn.commit()
+                logger.info(f"status ENUM updated to include UPLOADING: {new_enum}")
+
         cursor.close()
         conn.close()
     except Exception as e:

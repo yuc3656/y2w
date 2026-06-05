@@ -19,6 +19,7 @@ class TaskType(str, enum.Enum):
 
 
 class TaskStatus(str, enum.Enum):
+    UPLOADING = "uploading"
     PENDING = "pending"
     PROCESSING = "processing"
     COMPLETED = "completed"

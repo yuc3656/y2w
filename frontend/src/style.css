@@ -261,6 +261,12 @@ a:hover { color: var(--y2w-green-light); }
 .el-table__body tr:hover td.el-table-fixed-column--left,
 .el-table__fixed-right tr:hover > td.el-table__cell,
 .el-table__fixed tr:hover > td.el-table__cell { background: var(--y2w-bg-hover) !important; }
+/* 冻结列头：实色背景，防止水平滚动时列头文字重叠穿透 */
+.el-table th.el-table-fixed-column--right,
+.el-table th.el-table-fixed-column--left,
+.el-table__fixed-right th.el-table__cell,
+.el-table__fixed th.el-table__cell { background: #272727 !important; }
+.el-table__fixed-right-patch { background: #1E1E1E !important; }
 
 /* -- Select -- */
 .el-select .el-input__wrapper { background: var(--y2w-bg-input) !important; border-color: var(--y2w-border) !important; box-shadow: none !important; border-radius: var(--y2w-r-sm) !important; transition: border-color var(--y2w-duration) var(--y2w-ease) !important; }
