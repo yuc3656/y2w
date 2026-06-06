@@ -92,7 +92,8 @@ async def upload_file_content(
 
     settings.storage.ensure_dirs()
     safe_filename = f"{task_id}_{task.original_filename}"
-    file_path = settings.storage.upload_dir / safe_filename
+    file_path = settings.storage.dated_upload_dir / safe_filename
+    file_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:
         # 流式写入文件，避免大文件占用过多内存

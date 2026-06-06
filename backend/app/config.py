@@ -2,6 +2,7 @@
 
 import os
 import re
+from datetime import date
 from pathlib import Path
 from typing import Dict, List, Optional
 from urllib.parse import quote_plus
@@ -47,6 +48,22 @@ class StorageConfig(BaseModel):
     @property
     def result_dir(self) -> Path:
         return Path(self.base_path) / "results"
+
+    def _today_path(self, base: Path) -> Path:
+        today = date.today()
+        return base / str(today.year) / f"{today.month:02d}" / f"{today.day:02d}"
+
+    @property
+    def dated_upload_dir(self) -> Path:
+        return self._today_path(self.upload_dir)
+
+    @property
+    def dated_audio_dir(self) -> Path:
+        return self._today_path(self.audio_dir)
+
+    @property
+    def dated_result_dir(self) -> Path:
+        return self._today_path(self.result_dir)
 
     def ensure_dirs(self):
         """确保所有存储目录存在"""
@@ -105,11 +122,11 @@ class LoggingConfig(BaseModel):
 
     @property
     def log_path(self) -> Path:
-        """根据服务端口生成日志文件路径，避免多实例写同一文件"""
-        # 注意：此属性在 settings 全局实例初始化后调用，此时 AppConfig 已加载完毕
+        """根据服务端口生成日志文件路径（按日期分目录），避免多实例写同一文件"""
         port = _get_server_port()
+        today = date.today()
         filename = f"app_{port}.log"
-        return Path(self.log_dir) / filename
+        return Path(self.log_dir) / str(today.year) / f"{today.month:02d}" / f"{today.day:02d}" / filename
 
 
 class AppConfig(BaseModel):

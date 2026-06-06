@@ -13,7 +13,6 @@
           <div class="card-header">
             <div class="card-header-icon">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-                <!-- 档案卡片：实心圆角卡片+折角+粗信息行 -->
                 <path d="M5 3 H15 L19 7 V20 C19 20.55 18.55 21 18 21 H6 C5.45 21 5 20.55 5 20 V4 C5 3.45 5.45 3 6 3Z" fill="#2ADB5C" opacity="0.15" stroke="#2ADB5C" stroke-width="1.8" stroke-linejoin="round" />
                 <path d="M15 3 V7 H19" fill="#555" opacity="0.1" stroke="#555" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
                 <line x1="8" y1="10.5" x2="16" y2="10.5" stroke="#2ADB5C" stroke-width="2" stroke-linecap="round" opacity="0.6" />
@@ -22,48 +21,60 @@
               </svg>
             </div>
             <span>基本信息</span>
+            <button class="info-toggle-btn" @click="infoExpanded = !infoExpanded">
+              {{ infoExpanded ? '收起' : '展开' }}
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" :class="{ rotated: infoExpanded }">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </button>
           </div>
         </template>
-        <el-descriptions :column="2" border>
-          <el-descriptions-item label="任务ID">
-            <span class="mono-text">{{ task.task_id }}</span>
-          </el-descriptions-item>
-          <el-descriptions-item label="智能标题" v-if="task.smart_title">
-            <el-tooltip :content="task.smart_title" placement="top" :show-after="300">
-              <span class="smart-title-detail">{{ task.smart_title }}</span>
-            </el-tooltip>
-          </el-descriptions-item>
-          <el-descriptions-item label="文件名">{{ task.original_filename }}</el-descriptions-item>
-          <el-descriptions-item label="类型">
-            <span class="task-type-badge" :class="task.task_type === 'url' ? 'type-url' : 'type-upload'">
-              {{ task.task_type === 'url' ? '网址提取' : '文件上传' }}
-            </span>
-          </el-descriptions-item>
-          <el-descriptions-item label="来源网址" v-if="task.source_url">
-            <el-tooltip :content="task.source_url" placement="top" :show-after="300">
-              <a :href="task.source_url" target="_blank" class="source-url">{{ task.source_url }}</a>
-            </el-tooltip>
-          </el-descriptions-item>
-          <el-descriptions-item label="文件大小">
-            <span class="mono-text">{{ formatFileSize(task.file_size) }}</span>
-          </el-descriptions-item>
-          <el-descriptions-item label="时长">
-            <span class="mono-text">{{ task.duration ? formatDuration(task.duration) : '-' }}</span>
-          </el-descriptions-item>
-          <el-descriptions-item label="ASR 模型">{{ task.asr_model || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="状态">{{ statusLabel(task.status) }}</el-descriptions-item>
-          <el-descriptions-item label="创建时间">
-            <span class="mono-text">{{ formatTime(task.created_at) }}</span>
-          </el-descriptions-item>
-          <el-descriptions-item label="更新时间">
-            <span class="mono-text">{{ formatTime(task.updated_at) }}</span>
-          </el-descriptions-item>
-          <el-descriptions-item label="错误信息" v-if="task.error_message">
-            <el-tooltip :content="task.error_message" placement="top" :show-after="300">
-              <span class="error-text">{{ task.error_message }}</span>
-            </el-tooltip>
-          </el-descriptions-item>
-        </el-descriptions>
+        <div class="info-summary">
+          <div class="info-summary-item" v-if="task.smart_title">
+            <span class="info-summary-label">智能标题</span>
+            <span class="info-summary-value">{{ task.smart_title }}</span>
+          </div>
+          <div class="info-summary-item">
+            <span class="info-summary-label">文件名</span>
+            <span class="info-summary-value">{{ task.original_filename }}</span>
+          </div>
+        </div>
+        <div v-if="infoExpanded" class="info-detail">
+          <el-descriptions :column="2" border>
+            <el-descriptions-item label="任务ID">
+              <span class="mono-text">{{ task.task_id }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="类型">
+              <span class="task-type-badge" :class="task.task_type === 'url' ? 'type-url' : 'type-upload'">
+                {{ task.task_type === 'url' ? '网址提取' : '文件上传' }}
+              </span>
+            </el-descriptions-item>
+            <el-descriptions-item label="来源网址" v-if="task.source_url">
+              <el-tooltip :content="task.source_url" placement="top" :show-after="300">
+                <a :href="task.source_url" target="_blank" class="source-url">{{ task.source_url }}</a>
+              </el-tooltip>
+            </el-descriptions-item>
+            <el-descriptions-item label="文件大小">
+              <span class="mono-text">{{ formatFileSize(task.file_size) }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="时长">
+              <span class="mono-text">{{ task.duration ? formatDuration(task.duration) : '-' }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="ASR模型">{{ task.asr_model || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="状态">{{ statusLabel(task.status) }}</el-descriptions-item>
+            <el-descriptions-item label="创建时间">
+              <span class="mono-text">{{ formatTime(task.created_at) }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="更新时间">
+              <span class="mono-text">{{ formatTime(task.updated_at) }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="错误信息" v-if="task.error_message">
+              <el-tooltip :content="task.error_message" placement="top" :show-after="300">
+                <span class="error-text">{{ task.error_message }}</span>
+              </el-tooltip>
+            </el-descriptions-item>
+          </el-descriptions>
+        </div>
       </el-card>
 
       <!-- 处理中提示 -->
@@ -87,7 +98,7 @@
       </el-card>
 
       <!-- 转写结果 -->
-      <el-card v-if="task.status === 'completed'" class="result-card anim-fade-up-d2" shadow="hover">
+      <el-card v-if="task.status === 'completed'" class="result-card anim-fade-up-d1" shadow="hover">
         <template #header>
           <div class="card-header">
             <div class="card-header-icon">
@@ -150,7 +161,7 @@
       </el-card>
 
       <!-- 导出按钮 -->
-      <el-card v-if="task.status === 'completed'" class="export-card anim-fade-up-d3" shadow="hover">
+      <el-card v-if="task.status === 'completed'" class="export-card anim-fade-up-d2" shadow="hover">
         <template #header>
           <div class="card-header">
             <div class="card-header-icon">
@@ -185,6 +196,7 @@
           </el-button>
         </div>
       </el-card>
+
     </div>
   </div>
 </template>
@@ -200,6 +212,7 @@ const taskId = route.params.taskId
 
 const task = ref(null)
 const loading = ref(false)
+const infoExpanded = ref(false)
 const viewMode = ref('raw')
 const viewTabs = [
   { value: 'raw', label: '原始转写' },
@@ -312,7 +325,7 @@ onUnmounted(stopPolling)
 }
 
 .task-content {
-  margin-top: 16px;
+  margin-top: 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -339,6 +352,67 @@ onUnmounted(stopPolling)
 
 .header-actions {
   margin-left: auto;
+}
+
+/* -- Info Toggle -- */
+.info-toggle-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-family: var(--y2w-font);
+  color: var(--y2w-text-muted);
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+}
+.info-toggle-btn:hover {
+  color: var(--y2w-green-light);
+  border-color: rgba(42,219,92,0.3);
+}
+.info-toggle-btn svg {
+  transition: transform 0.25s var(--y2w-ease);
+}
+.info-toggle-btn svg.rotated {
+  transform: rotate(180deg);
+}
+
+.info-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+  padding: 4px 0;
+}
+.info-summary-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.info-summary-label {
+  color: var(--y2w-text-muted);
+  font-size: 13px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.info-summary-value {
+  color: var(--y2w-text-h);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.info-detail {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255,255,255,0.06);
 }
 
 /* -- View Mode Tabs -- 滑块式 */
@@ -574,17 +648,55 @@ onUnmounted(stopPolling)
   white-space: nowrap;
 }
 
-/* 限制 descriptions 表格布局：固定列宽，严格两列 */
-:deep(.el-descriptions__body) {
+/* 详情表格：两列布局，毛玻璃标签 */
+.info-detail :deep(.el-descriptions) {
+  --el-descriptions-table-border: transparent !important;
+}
+.info-detail :deep(.el-descriptions__body) {
+  background: transparent !important;
+}
+.info-detail :deep(.el-descriptions__table) {
   table-layout: fixed;
   width: 100%;
+  border: none !important;
+  border-collapse: separate !important;
+  border-spacing: 4px 6px;
 }
-:deep(.el-descriptions__cell) {
-  padding: 10px 14px !important;
+.info-detail :deep(.el-descriptions__label) {
+  position: relative;
+  width: 70px;
+  background: transparent !important;
+  color: var(--y2w-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 8px !important;
+  vertical-align: middle;
 }
-:deep(.el-descriptions__content) {
+.info-detail :deep(.el-descriptions__content) {
+  background: transparent !important;
+  border: none !important;
+  color: var(--y2w-text-h);
+  font-size: 13px;
+  padding: 5px 8px !important;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.info-detail :deep(.el-descriptions__cell) {
+  border: none !important;
+}
+.info-detail :deep(.el-descriptions__label)::before {
+  content: '';
+  position: absolute;
+  inset: 2px 0;
+  background: rgba(255,255,255,0.06);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-bottom-color: rgba(255,255,255,0.03);
+  border-radius: 6px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.04);
+  z-index: -1;
+  pointer-events: none;
 }
 </style>

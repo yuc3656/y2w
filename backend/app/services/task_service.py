@@ -163,7 +163,7 @@ def save_result_files(task_id: str, text: str, utterances: list, optimized_text:
     Returns:
         结果目录路径
     """
-    result_dir = settings.storage.result_dir / task_id
+    result_dir = settings.storage.dated_result_dir / task_id
     result_dir.mkdir(parents=True, exist_ok=True)
 
     # 保存纯文本
@@ -283,12 +283,12 @@ async def process_transcribe_task(task_id: str):
 
                 logger.info(f"[{task_id}] Extracting video from URL: {task.source_url}")
                 video_id = extract_video_id(task.source_url) or task_id
-                output_dir = str(settings.storage.upload_dir / task_id)
+                output_dir = str(settings.storage.dated_upload_dir / task_id)
                 downloaded_path = await extract_video_from_url(
                     url=task.source_url,
                     output_dir=output_dir,
                     video_id=video_id,
-                    prefer_audio=False,
+                    prefer_audio=True,
                 )
                 task.file_path = downloaded_path
                 task.original_filename = Path(downloaded_path).name
@@ -306,7 +306,7 @@ async def process_transcribe_task(task_id: str):
             file_path = task.file_path
             if is_video_file(file_path):
                 audio_filename = Path(task.original_filename).stem + ".wav"
-                audio_path = str(settings.storage.audio_dir / task_id / audio_filename)
+                audio_path = str(settings.storage.dated_audio_dir / task_id / audio_filename)
                 Path(audio_path).parent.mkdir(parents=True, exist_ok=True)
 
                 logger.info(f"[{task_id}] Extracting audio from video...")
@@ -314,17 +314,12 @@ async def process_transcribe_task(task_id: str):
                 task.audio_path = audio_path
                 db.commit()
             else:
-                ext = Path(file_path).suffix.lower()
-                if ext != ".wav":
-                    audio_filename = Path(task.original_filename).stem + ".wav"
-                    audio_path = str(settings.storage.audio_dir / task_id / audio_filename)
-                    Path(audio_path).parent.mkdir(parents=True, exist_ok=True)
-                    await extract_audio(file_path, audio_path)
-                    task.audio_path = audio_path
-                    db.commit()
-                else:
-                    task.audio_path = file_path
-                    db.commit()
+                audio_filename = Path(task.original_filename).stem + ".wav"
+                audio_path = str(settings.storage.dated_audio_dir / task_id / audio_filename)
+                Path(audio_path).parent.mkdir(parents=True, exist_ok=True)
+                await extract_audio(file_path, audio_path)
+                task.audio_path = audio_path
+                db.commit()
 
             duration = await get_media_duration(task.audio_path)
             task.duration = duration

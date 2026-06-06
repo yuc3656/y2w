@@ -1,4 +1,4 @@
-liang<template>
+<template>
   <div class="home-view">
     <!-- 上传区域 -->
     <el-card class="upload-card anim-fade-up">
@@ -17,7 +17,7 @@ liang<template>
           <span>音视频转文本</span>
           <!-- 模式切换 -->
           <div class="mode-switch">
-            <div class="mode-slider" :style="{ transform: inputMode === 'upload' ? 'translateX(0)' : 'translateX(100%)' }"></div>
+            <div class="mode-slider" :style="{ transform: inputMode === 'url' ? 'translateX(0)' : 'translateX(100%)' }"></div>
             <button
               v-for="m in modeOptions"
               :key="m.value"
@@ -31,6 +31,44 @@ liang<template>
           </div>
         </div>
       </template>
+
+      <!-- 网址提取模式 -->
+      <div v-if="inputMode === 'url'" class="url-input-area">
+        <svg class="url-vortex" viewBox="0 0 32 32" width="70" height="70">
+          <defs>
+            <path id="urlp" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/>
+            <filter id="urlglow">
+              <feGaussianBlur stdDeviation="1.2" result="blur"/>
+              <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+          </defs>
+          <g transform="rotate(-20,16,16)" filter="url(#urlglow)">
+            <use href="#urlp" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
+            <use href="#urlp" fill="#555555" opacity="0.55" transform="rotate(300,16,16)"/>
+            <use href="#urlp" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
+            <use href="#urlp" fill="#444444" opacity="0.35" transform="rotate(120,16,16)"/>
+          </g>
+          <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
+        </svg>
+        <div class="url-input-wrapper">
+          <el-input
+            v-model="videoUrl"
+            placeholder="粘贴视频链接或分享文案，例如 https://www.bilibili.com/video/BV..."
+            size="large"
+            clearable
+            class="url-input"
+            @keyup.enter="handleUrlSubmit"
+          >
+            <template #prefix>
+              <el-icon><Link /></el-icon>
+            </template>
+          </el-input>
+        </div>
+        <div class="url-hint">
+          <el-icon :size="12"><InfoFilled /></el-icon>
+          <span>支持 Bilibili 视频链接，系统将自动提取音频并转写</span>
+        </div>
+      </div>
 
       <!-- 上传文件模式 -->
       <el-upload
@@ -71,28 +109,6 @@ liang<template>
           <p class="upload-sub">支持 mp4/avi/mkv/mov/mp3/wav/flac/m4a 格式</p>
         </div>
       </el-upload>
-
-      <!-- 网址提取模式 -->
-      <div v-if="inputMode === 'url'" class="url-input-area">
-        <div class="url-input-wrapper">
-          <el-input
-            v-model="videoUrl"
-            placeholder="粘贴视频网页地址，如 https://www.bilibili.com/video/BV..."
-            size="large"
-            clearable
-            class="url-input"
-            @keyup.enter="handleUrlSubmit"
-          >
-            <template #prefix>
-              <el-icon><Link /></el-icon>
-            </template>
-          </el-input>
-        </div>
-        <div class="url-hint">
-          <el-icon :size="12"><InfoFilled /></el-icon>
-          <span>支持 Bilibili 视频链接，系统将自动提取音视频并转写</span>
-        </div>
-      </div>
 
       <div class="upload-actions">
         <button
@@ -146,23 +162,6 @@ liang<template>
             <span v-else class="muted-text">{{ row.original_filename }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="类型" width="90" align="center">
-          <template #default="{ row }">
-            <span class="task-type-badge" :class="row.task_type === 'url' ? 'type-url' : 'type-upload'">
-              {{ row.task_type === 'url' ? '网址' : '上传' }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column label="文件大小" width="120" align="center">
-          <template #default="{ row }">
-            <span class="mono-text">{{ formatFileSize(row.file_size) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="时长" width="100" align="center">
-          <template #default="{ row }">
-            <span class="mono-text">{{ row.duration ? formatDuration(row.duration) : '-' }}</span>
-          </template>
-        </el-table-column>
         <el-table-column label="状态" width="140" align="center">
           <template #default="{ row }">
             <!-- 上传中：旋转边框+进度弧长 -->
@@ -184,6 +183,23 @@ liang<template>
             <span v-else class="status-badge" :class="statusClass(row.status)">
               {{ statusLabel(row.status) }}
             </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="类型" width="90" align="center">
+          <template #default="{ row }">
+            <span class="task-type-badge" :class="row.task_type === 'url' ? 'type-url' : 'type-upload'">
+              {{ row.task_type === 'url' ? '网址' : '上传' }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="文件大小" width="120" align="center">
+          <template #default="{ row }">
+            <span class="mono-text">{{ formatFileSize(row.file_size) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="时长" width="100" align="center">
+          <template #default="{ row }">
+            <span class="mono-text">{{ row.duration ? formatDuration(row.duration) : '-' }}</span>
           </template>
         </el-table-column>
         <el-table-column label="创建时间" width="180" align="center">
@@ -261,15 +277,15 @@ const tasks = ref([])
 const total = ref(0)
 const currentPage = ref(1)
 const pageSize = 20
-const inputMode = ref('upload')
+const inputMode = ref('url')
 const videoUrl = ref('')
 
 // 上传进度追踪：{ taskId: { progress: 0-100, xhr: XMLHttpRequest } }
 const uploadingTasks = reactive({})
 
 const modeOptions = [
-  { value: 'upload', label: '上传文件', icon: 'UploadFilled' },
   { value: 'url', label: '网址提取', icon: 'Link' },
+  { value: 'upload', label: '上传文件', icon: 'UploadFilled' },
 ]
 
 let pollTimer = null
@@ -413,10 +429,17 @@ function switchMode(mode) {
 }
 
 // URL 提交
+function extractUrl(text) {
+  const match = text.match(/https?:\/\/[^\s]+/)
+  return match ? match[0] : text
+}
+
 async function handleUrlSubmit() {
   if (!videoUrl.value) return
 
-  if (!videoUrl.value.startsWith('http://') && !videoUrl.value.startsWith('https://')) {
+  const url = extractUrl(videoUrl.value.trim())
+
+  if (!url.startsWith('http://') && !url.startsWith('https://')) {
     ElMessage.warning('请输入有效的视频网址')
     return
   }
@@ -424,7 +447,7 @@ async function handleUrlSubmit() {
   uploading.value = true
   try {
     const data = await api.post('/tasks/url', null, {
-      params: { url: videoUrl.value },
+      params: { url },
       timeout: 30000,
     })
     ElMessage.success(data.message || '视频提取任务已创建')
@@ -632,25 +655,46 @@ onUnmounted(() => {
 
 /* -- URL Input Area -- */
 .url-input-area {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 24px 0 8px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 4px;
+}
+.url-vortex {
+  position: absolute;
+  z-index: 0;
+  top: 16px;
+  left: 50%;
+  transform: translate(-50%, 0);
+  animation: spinSmooth 4s linear infinite;
+  filter: drop-shadow(0 0 18px rgba(42,219,92,0.25));
+  opacity: 0.35;
 }
 .url-input-wrapper {
-  display: flex;
-  align-items: center;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+}
+.url-input :deep(.el-input__wrapper) {
+  background: rgba(36, 36, 36, 0.45) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-color: rgba(255, 255, 255, 0.1) !important;
 }
 .url-input {
   flex: 1;
 }
 .url-hint {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 4px;
+  width: 100%;
   font-size: 12px;
   color: var(--y2w-text-muted);
-  padding-left: 2px;
 }
 
 /* -- Upload Tip -- */

@@ -20,10 +20,9 @@ from app.routers.user_router import router as user_router
 log_level = getattr(logging, settings.logging.level.upper(), logging.INFO)
 log_format = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 
-# 确保日志目录存在，日志文件按端口隔离
-log_dir = Path(settings.logging.log_dir)
-log_dir.mkdir(parents=True, exist_ok=True)
+# 确保日志目录存在，日志文件按端口隔离、按日期分目录
 log_file = settings.logging.log_path
+log_file.parent.mkdir(parents=True, exist_ok=True)
 
 handlers = [
     logging.StreamHandler(),  # 控制台输出

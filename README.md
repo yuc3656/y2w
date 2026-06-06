@@ -6,7 +6,7 @@
 
 ## 功能特性
 
-- **双模输入**：支持本地音视频文件上传（mp4/avi/mkv/mov/mp3/wav/flac/m4a）及 Bilibili 视频链接提取
+- **双模输入**：支持本地音视频文件上传（mp4/avi/mkv/mov/mp3/wav/flac/m4a）及 Bilibili 视频链接提取（智能音频下载，支持分享文案自动解析）
 - **异步上传**：两阶段上传（即时创建任务 + 后台流式写入），XHR 进度追踪，上传中可取消
 - **ASR 语音识别**：火山引擎豆包录音文件识别模型 2.0，支持 base64 本地文件提交，最长 1 小时音频
 - **LLM 文本优化**：DeepSeek 大模型自动修正标点、润色语句、智能分段，非关键路径失败不阻塞
@@ -48,10 +48,10 @@
 | 语音识别 | 火山引擎 ASR API v3 | 豆包录音文件识别模型 2.0，提交 + 轮询模式 |
 | 文本优化 | DeepSeek Chat Completion | deepseek-v4-flash（可通过环境变量切换模型） |
 | 音频处理 | FFmpeg 8.x | 视频提取音频轨道（pcm_s16le / 16kHz / 单声道） |
-| 视频提取 | yt-dlp | Bilibili 视频下载，三级 Cookie 策略自动反爬 |
+| 视频提取 | yt-dlp | Bilibili 纯音频下载（bestaudio），三级 Cookie 策略自动反爬 |
 | 数据库 | MySQL 8.x + SQLAlchemy ORM | 自动建库建表、增量列迁移、ENUM 自动扩展 |
 | 认证 | bcrypt + HttpOnly Cookie | 64位随机 Token，端口隔离 Cookie 名称 |
-| 文件存储 | 本地磁盘 | 路径通过环境变量配置 |
+| 文件存储 | 本地磁盘 | 路径通过环境变量配置，按日期分层（YYYY/MM/DD） |
 
 ## 项目结构
 
@@ -243,7 +243,7 @@ npm install
 
 **LLM**：通过 `Y2W_LLM_DEEPSEEK_MODEL` 可自由切换模型（如 `deepseek-v4-pro` / `deepseek-v4-flash`），无需修改代码或配置文件。
 
-**存储**：文件按 `uploads/` / `audio/` / `results/` 三类目录组织，启动时自动创建。
+**存储**：文件按 `uploads/` / `audio/` / `results/` + `logs/` 四类目录组织，启动时自动创建。所有数据文件按 `YYYY/MM/DD` 日期层级存储，便于运维管理。
 
 ## 双端口部署
 
@@ -388,14 +388,14 @@ npm install
 
 日志同时输出到控制台和文件，文件按服务端口隔离：
 
-- **文件命名**：`app_{port}.log`（如 `app_3000.log`、`app_8001.log`）
+- **文件命名**：`app_{port}.log`（如 `app_3000.log`、`app_8001.log`），按日期分目录（`YYYY/MM/DD/`）
 - **自动滚动**：单文件超过 10MB 自动轮转（`.1` → `.2` → ...），保留 5 个历史备份
 - **编码**：UTF-8
 - **配置项**：`Y2W_LOG_DIR`（目录）、`Y2W_LOG_LEVEL`（级别）
 
 ## 视频提取与 Cookie 策略
 
-Bilibili 视频提取基于 yt-dlp，采用三级 Cookie 反爬策略：
+Bilibili 链接提取基于 yt-dlp `bestaudio` 纯音频流下载，采用三级 Cookie 反爬策略：
 
 | 优先级 | 方式 | 说明 |
 |--------|------|------|
@@ -407,7 +407,7 @@ Bilibili 视频提取基于 yt-dlp，采用三级 Cookie 反爬策略：
 
 ## 结果文件
 
-每个任务完成后在 `{storage.result_dir}/{task_id}/` 下生成：
+每个任务完成后在 `{result_dir}/YYYY/MM/DD/{task_id}/` 下生成：
 
 | 文件 | 内容 |
 |------|------|
@@ -448,4 +448,4 @@ Bilibili 视频提取基于 yt-dlp，采用三级 Cookie 反爬策略：
 
 ---
 
-*README v1.0.3.1 | 基于 2026-06-06 代码状态生成*
+*README v1.0.3.2 | 基于 2026-06-06 代码状态生成*

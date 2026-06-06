@@ -332,11 +332,6 @@ def _build_ydl_opts(output_path: str, prefer_audio: bool) -> dict:
     if prefer_audio:
         ydl_opts.update({
             "format": "bestaudio/best",
-            "postprocessors": [{
-                "key": "FFmpegExtractAudio",
-                "preferredcodec": "wav",
-                "preferredquality": "0",
-            }],
         })
     else:
         ydl_opts.update({
@@ -365,14 +360,9 @@ def _build_ydl_opts(output_path: str, prefer_audio: bool) -> dict:
     return ydl_opts
 
 
-def _find_downloaded_file(output_path: str, prefer_audio: bool) -> str:
+def _find_downloaded_file(output_path: str, prefer_audio: bool = False) -> str:
     """查找 yt-dlp 下载后的实际文件路径"""
-    if prefer_audio:
-        audio_path = Path(output_path).with_suffix(".wav")
-        if audio_path.exists():
-            return str(audio_path)
-
-    for ext in [".mp4", ".mkv", ".webm", ".mp3", ".wav", ".flac", ".m4a"]:
+    for ext in [".m4a", ".aac", ".opus", ".mp3", ".flac", ".wav", ".mp4", ".mkv", ".webm"]:
         candidate = Path(output_path).with_suffix(ext)
         if candidate.exists():
             return str(candidate)
