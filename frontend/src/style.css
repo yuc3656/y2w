@@ -330,6 +330,7 @@ a:hover { color: var(--y2w-green-light); }
 /* -- Popconfirm & Popper -- */
 .el-popconfirm { --el-popconfirm-title-font-size: 14px !important; }
 .el-popconfirm__icon { display: none !important; }
+.el-popconfirm__action { text-align: center !important; }
 .el-popper { background: rgba(30,30,30,0.58) !important; backdrop-filter: blur(24px) !important; -webkit-backdrop-filter: blur(24px) !important; border: 1px solid rgba(255,255,255,0.1) !important; color: var(--y2w-text-h) !important; border-radius: var(--y2w-r-md) !important; box-shadow: 0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px rgba(42,219,92,0.1) !important; }
 
 /* -- Timeline -- */
