@@ -100,11 +100,24 @@ const userTagType = computed(() => {
 
 function copyShare() {
   const text = '分享一个超好用的音视频转文本工具！上传文件或粘贴B站链接就能自动转写成文字，支持SRT字幕、Markdown等多格式导出。点击试用：http://8.154.36.10/'
-  navigator.clipboard.writeText(text).then(() => {
+
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(text).then(() => {
+      ElMessage.success('分享文案已复制，去粘贴给好友吧')
+    }).catch(() => {
+      ElMessage.warning('复制失败，请手动复制')
+    })
+  } else {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.style.position = 'fixed'
+    ta.style.left = '-9999px'
+    document.body.appendChild(ta)
+    ta.select()
+    document.execCommand('copy')
+    document.body.removeChild(ta)
     ElMessage.success('分享文案已复制，去粘贴给好友吧')
-  }).catch(() => {
-    ElMessage.warning('复制失败，请手动复制')
-  })
+  }
 }
 
 async function handleCommand(cmd) {
