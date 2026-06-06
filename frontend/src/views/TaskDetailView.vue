@@ -369,8 +369,11 @@ onUnmounted(stopPolling)
   position: relative;
   z-index: 1;
   flex: 1;
-  text-align: center;
-  padding: 3px 10px;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 12px;
   font-size: 12px;
   font-weight: 500;
   font-family: var(--y2w-font);
