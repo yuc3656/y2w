@@ -560,14 +560,24 @@ onUnmounted(stopPolling)
 /* -- Export -- */
 .export-actions {
   display: flex;
-  gap: 12px;
   flex-wrap: wrap;
+  gap: 10px;
 }
 
 .export-btn {
   font-size: 13px !important;
   font-weight: 500 !important;
-  min-width: 90px;
+}
+
+@media (max-width: 560px) {
+  .export-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .export-btn {
+    width: 100% !important;
+    margin-left: 0 !important;
+  }
 }
 
 .export-btn-default {
