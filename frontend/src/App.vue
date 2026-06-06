@@ -52,9 +52,9 @@
                   </el-dropdown-item>
                   <el-dropdown-item divided disabled>
                     <div class="dropdown-links">
-                      <a href="https://gitee.com/holawood/y2w" target="_blank">Gitee</a>
+                      <span class="dropdown-col"><a href="https://gitee.com/holawood/y2w" target="_blank">Gitee</a></span>
                       <span class="link-sep">|</span>
-                      <span class="wechat-copy" @click.stop="copyWechat" title="点击复制">微信: XcYuOr3656</span>
+                      <span class="dropdown-col"><span class="share-copy" @click.stop="copyShare" title="点击复制分享文案">点我分享</span></span>
                     </div>
                   </el-dropdown-item>
                 </el-dropdown-menu>
@@ -98,9 +98,10 @@ const userTagType = computed(() => {
   return map[authState.user?.user_type] || 'info'
 })
 
-function copyWechat() {
-  navigator.clipboard.writeText('XcYuOr3656').then(() => {
-    ElMessage.success('已复制微信号')
+function copyShare() {
+  const text = '分享一个超好用的音视频转文本工具！上传文件或粘贴B站链接就能自动转写成文字，支持SRT字幕、Markdown等多格式导出。点击试用：http://8.154.36.10/'
+  navigator.clipboard.writeText(text).then(() => {
+    ElMessage.success('分享文案已复制，去粘贴给好友吧')
   }).catch(() => {
     ElMessage.warning('复制失败，请手动复制')
   })
@@ -285,24 +286,28 @@ onMounted(() => {
 }
 
 .dropdown-links {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 8px;
+  width: 100%;
   font-size: 12px;
   color: var(--y2w-text-muted);
+}
+.dropdown-col {
+  text-align: center;
 }
 .dropdown-links a {
   color: var(--y2w-green);
 }
 .link-sep {
   color: var(--y2w-border);
+  padding: 0 8px;
 }
-.wechat-copy {
+.share-copy {
   cursor: pointer;
-  user-select: all;
   transition: color var(--y2w-duration) var(--y2w-ease);
 }
-.wechat-copy:hover {
+.share-copy:hover {
   color: var(--y2w-green);
 }
 

@@ -383,11 +383,11 @@ a:hover { color: var(--y2w-green-light); }
 .el-message-box__status { display: none !important; }
 
 /* -- Dropdown (下拉菜单) -- */
-.el-dropdown-menu { background: rgba(30,30,30,0.58) !important; backdrop-filter: blur(24px) !important; -webkit-backdrop-filter: blur(24px) !important; border: 1px solid rgba(255,255,255,0.1) !important; border-radius: var(--y2w-r-md) !important; box-shadow: 0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px rgba(42,219,92,0.1) !important; padding: 4px 0 !important; }
+.el-dropdown-menu { min-width: 180px; background: rgba(30,30,30,0.58) !important; backdrop-filter: blur(24px) !important; -webkit-backdrop-filter: blur(24px) !important; border: 1px solid rgba(255,255,255,0.1) !important; border-radius: var(--y2w-r-md) !important; box-shadow: 0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px rgba(42,219,92,0.1) !important; padding: 4px 0 !important; }
 .el-dropdown-menu__item { color: var(--y2w-text) !important; background: transparent !important; padding: 8px 16px !important; font-size: 13px !important; transition: all var(--y2w-duration) var(--y2w-ease) !important; }
 .el-dropdown-menu__item:hover, .el-dropdown-menu__item:focus, .el-dropdown-menu__item:active, .el-dropdown-menu__item.is-focus { background: var(--y2w-bg-hover) !important; color: var(--y2w-green) !important; }
 .el-dropdown-menu__item.is-disabled { color: var(--y2w-text-muted) !important; opacity: 0.6 !important; }
-.el-dropdown-menu__item--divided { border-top: 1px solid var(--y2w-border) !important; margin-top: 4px !important; padding-top: 10px !important; }
+.el-dropdown-menu__item--divided { border-top: 1px solid rgba(255,255,255,0.06) !important; margin-top: 2px !important; padding-top: 6px !important; }
 .el-dropdown-menu__item .el-icon { color: inherit !important; margin-right: 6px !important; }
 
 /* -- Tooltip -- */
