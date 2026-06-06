@@ -156,13 +156,7 @@
       </template>
 
       <el-table :data="tasks" style="width: 100%" v-loading="loading" class="dark-table">
-        <el-table-column label="智能标题" min-width="200" show-overflow-tooltip align="left" header-align="center">
-          <template #default="{ row }">
-            <span v-if="row.smart_title" class="smart-title">{{ row.smart_title }}</span>
-            <span v-else class="muted-text">{{ row.original_filename }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="140" align="center">
+        <el-table-column label="状态" width="80" align="center">
           <template #default="{ row }">
             <!-- 上传中：旋转边框+进度弧长 -->
             <div v-if="row.status === 'uploading'" class="status-spin-wrapper">
@@ -183,6 +177,12 @@
             <span v-else class="status-badge" :class="statusClass(row.status)">
               {{ statusLabel(row.status) }}
             </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="智能标题" min-width="200" show-overflow-tooltip align="left" header-align="center">
+          <template #default="{ row }">
+            <span v-if="row.smart_title" class="smart-title">{{ row.smart_title }}</span>
+            <span v-else class="muted-text">{{ row.original_filename }}</span>
           </template>
         </el-table-column>
         <el-table-column label="类型" width="90" align="center">
