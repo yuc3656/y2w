@@ -2,7 +2,7 @@
 
 > 基于 FastAPI + Vue 3 构建的端到端语音转写平台，支持文件上传与视频网址提取两种输入方式，通过火山引擎 ASR 语音识别与 DeepSeek 大模型后处理，自动生成结构化文字结果。
 
-在线试用：[http://ai-y2x.com](https://www.ai-y2w.com/)
+在线试用：[https://www.ai-y2w.com/landing.html](https://www.ai-y2w.com/landing.html)
 
 ## 功能特性
 
