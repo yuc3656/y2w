@@ -1,14 +1,15 @@
 """Y2W AI 工具站 - FastAPI 主应用入口"""
 
 import logging
+import re
 from logging.handlers import RotatingFileHandler
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 
 from app.config import settings
 from app.database import init_db
@@ -92,6 +93,26 @@ app.include_router(auth_router)
 app.include_router(user_router)
 
 
+@app.get("/robots.txt", response_class=PlainTextResponse)
+async def robots_txt():
+    return """User-agent: *
+Allow: /
+Sitemap: http://www.ai-y2w.com/sitemap.xml"""
+
+
+@app.get("/sitemap.xml", response_class=Response)
+async def sitemap_xml():
+    content = """<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>http://www.ai-y2w.com/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>"""
+    return Response(content=content, media_type="application/xml")
+
+
 @app.get("/api/health", tags=["健康检查"])
 async def health_check():
     """API 健康检查"""
@@ -107,12 +128,28 @@ async def health_check():
 # —— 生产模式：挂载前端静态文件 ——
 # 开发模式由 vite dev server 提供，不需要此挂载
 _frontend_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+
+_CRAWLER_PATTERN = re.compile(
+    r"bot|spider|crawler|slurp|bingpreview|baidu|google|duckduck|"
+    r"facebookexternalhit|twitterbot|linkedinbot|whatsapp",
+    re.IGNORECASE,
+)
+
 if _frontend_dist.is_dir() and any(_frontend_dist.iterdir()):
     app.mount("/assets", StaticFiles(directory=str(_frontend_dist / "assets")), name="assets")
 
     @app.get("/{path:path}")
-    async def serve_frontend(path: str):
-        """SPA fallback：所有非 /api 路径返回 index.html"""
+    async def serve_frontend(path: str, request: Request):
+        """SPA fallback —— 爬虫访问根路径时返回静态着陆页"""
+        user_agent = request.headers.get("user-agent", "")
+
+        # 爬虫访问根路径 → 返回包含 SEO 内容的静态着陆页
+        if path == "" and _CRAWLER_PATTERN.search(user_agent):
+            landing = _frontend_dist / "landing.html"
+            if landing.is_file():
+                return FileResponse(str(landing))
+            return FileResponse(str(_frontend_dist / "index.html"))
+
         file = _frontend_dist / path
         if file.is_file() and not path.startswith("api"):
             return FileResponse(str(file))

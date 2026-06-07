@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Y2W - 音视频转文字 | 免费在线语音转写平台</title>
+  <meta name="description" content="Y2W 是免费的在线音视频转文字工具，支持 MP4/MP3/WAV/FLAC 等格式上传、B站视频链接提取，基于 AI 自动生成字幕、智能分段、一键导出 TXT/SRT/MD。" />
+  <meta name="keywords" content="音视频转文字,语音转文字,录音转文字,视频转文字,音频转文本,语音识别,ASR,字幕生成,B站视频转文字,免费语音转写,在线语音转文字" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="http://www.ai-y2w.com/" />
+  <meta property="og:title" content="Y2W - 音视频转文字 | 免费在线语音转写平台" />
+  <meta property="og:description" content="上传音视频或粘贴B站链接，AI 自动转写为文字，免费导出 SRT/TXT/MD 多格式。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="http://www.ai-y2w.com/" />
+  <meta property="og:locale" content="zh_CN" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Y2W - 音视频转文字",
+    "url": "http://www.ai-y2w.com/",
+    "description": "免费的在线音视频转文字工具，支持多种音视频格式上传和B站链接提取，AI 自动优化文本生成字幕。",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "Web",
+    "inLanguage": "zh-CN",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" }
+  }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* === Design Tokens === */
+    :root {
+      --green:       #2ADB5C;
+      --green-light: #6AE97A;
+      --green-muted: rgba(42,219,92,0.12);
+      --bg:          #000000;
+      --bg-card:     #1E1E1E;
+      --text:        #D9D9D6;
+      --text-h:      #FFFFFF;
+      --text-muted:  #999999;
+      --border:      #333333;
+    }
+
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+    html { scroll-behavior:smooth; }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      font-size: 14px;
+      letter-spacing: 0.01em;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* Ambient glow */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background:
+        radial-gradient(ellipse 600px 400px at 15% 20%, rgba(42,219,92,0.06) 0%, transparent 70%),
+        radial-gradient(ellipse 500px 500px at 85% 70%, rgba(42,219,92,0.04) 0%, transparent 70%),
+        radial-gradient(ellipse 400px 300px at 50% 90%, rgba(42,219,92,0.03) 0%, transparent 70%);
+    }
+
+    /* === Animation === */
+    @keyframes spinSmooth {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .anim-fade-up    { animation: fadeSlideUp 0.4s cubic-bezier(0,0,0.2,1) both; }
+    .anim-fade-up-d1 { animation: fadeSlideUp 0.4s cubic-bezier(0,0,0.2,1) 0.08s both; }
+    .anim-fade-up-d2 { animation: fadeSlideUp 0.4s cubic-bezier(0,0,0.2,1) 0.16s both; }
+    .anim-fade-up-d3 { animation: fadeSlideUp 0.4s cubic-bezier(0,0,0.2,1) 0.24s both; }
+
+    /* Glass card */
+    .glass {
+      background: rgba(30,30,30,0.45);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.2);
+    }
+
+    /* === Layout === */
+    .wrapper {
+      position: relative; z-index: 1;
+      max-width: 1100px; margin: 0 auto; padding: 0 20px;
+    }
+
+    /* === Header === */
+    .site-header {
+      position: sticky; top: 0; z-index: 10;
+      background: rgba(0,0,0,0.60);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      height: 50px; display: flex; align-items: center;
+    }
+    .site-header .wrapper { display:flex; align-items:center; justify-content:space-between; width:100%; }
+    .header-brand { display:flex; align-items:center; gap:8px; text-decoration:none; }
+    .header-logo { width:28px; height:28px; animation: spinSmooth 8s linear infinite; }
+    .header-name { font-size:18px; font-weight:800; color:var(--text-h); letter-spacing:0.02em; }
+    .header-cta {
+      padding: 6px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      background: rgba(42,219,92,0.25); border: 1px solid rgba(42,219,92,0.40);
+      color: var(--green); text-decoration: none;
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      transition: all 0.2s cubic-bezier(0.4,0,0.2,1);
+    }
+    .header-cta:hover { background: rgba(42,219,92,0.35); border-color: rgba(42,219,92,0.60); color:#fff; }
+
+    /* === Hero === */
+    .hero {
+      text-align: center; padding: 80px 20px 60px;
+    }
+    .hero-logo {
+      width: 72px; height: 72px; margin: 0 auto 24px;
+      animation: spinSmooth 8s linear infinite;
+    }
+    .hero h1 {
+      font-size: 34px; font-weight: 800; color: var(--text-h);
+      letter-spacing: 0.02em; margin-bottom: 12px;
+    }
+    .hero h1 span { color: var(--green); }
+    .hero p.subtitle {
+      font-size: 16px; color: var(--text-muted); max-width: 520px;
+      margin: 0 auto 32px; line-height: 1.7;
+    }
+    .hero-actions { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 12px 28px; border-radius: 20px; font-size: 15px; font-weight: 600;
+      letter-spacing: 0.06em; text-decoration: none;
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      transition: all 0.2s cubic-bezier(0.4,0,0.2,1);
+    }
+    .btn-primary {
+      background: rgba(42,219,92,0.25); border: 1px solid rgba(42,219,92,0.40);
+      color: var(--green);
+    }
+    .btn-primary:hover { background: rgba(42,219,92,0.35); border-color: rgba(42,219,92,0.60); color:#fff; }
+    .btn-secondary {
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10);
+      color: var(--text);
+    }
+    .btn-secondary:hover { background: rgba(255,255,255,0.10); border-color: rgba(255,255,255,0.16); color:var(--text-h); }
+
+    /* === Section === */
+    .section { padding: 40px 0; }
+    .section-title {
+      font-size: 22px; font-weight: 800; color: var(--text-h);
+      text-align: center; margin-bottom: 8px; letter-spacing: 0.02em;
+    }
+    .section-desc { text-align:center; color:var(--text-muted); font-size:14px; margin-bottom:36px; }
+
+    /* === Features Grid === */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .feature-card {
+      padding: 24px;
+      transition: border-color 0.2s cubic-bezier(0.4,0,0.2,1),
+                  box-shadow 0.2s cubic-bezier(0.4,0,0.2,1);
+    }
+    .feature-card:hover {
+      border-color: rgba(255,255,255,0.12);
+      box-shadow: 0 4px 32px rgba(0,0,0,0.3), 0 0 0 1px rgba(42,219,92,0.06);
+    }
+    .feature-icon {
+      width: 40px; height: 40px; border-radius: 8px;
+      background: rgba(42,219,92,0.12); display: flex;
+      align-items: center; justify-content: center; margin-bottom: 14px;
+    }
+    .feature-icon svg { width: 22px; height: 22px; }
+    .feature-card h3 { font-size: 16px; font-weight: 600; color: var(--text-h); margin-bottom: 6px; }
+    .feature-card p  { font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+
+    /* === Formats === */
+    .formats-wrap { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+    .format-tag {
+      padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 500;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+      color: var(--text);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    }
+    .format-tag.highlight {
+      background: rgba(42,219,92,0.12); border-color: rgba(42,219,92,0.25);
+      color: var(--green);
+    }
+
+    /* === Steps === */
+    .steps-row { display:flex; gap:20px; flex-wrap:wrap; justify-content:center; }
+    .step-item {
+      flex: 1; min-width: 240px; max-width: 320px;
+      padding: 24px; text-align: center;
+    }
+    .step-num {
+      width: 36px; height: 36px; border-radius: 50%;
+      background: rgba(42,219,92,0.18); border: 1px solid rgba(42,219,92,0.40);
+      color: var(--green); display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 12px; font-size: 15px; font-weight: 700;
+    }
+    .step-item h3 { font-size: 15px; font-weight: 600; color: var(--text-h); margin-bottom: 4px; }
+    .step-item p  { font-size: 13px; color: var(--text-muted); }
+
+    /* === FAQ === */
+    .faq-list { max-width: 720px; margin: 0 auto; display:flex; flex-direction:column; gap:12px; }
+    .faq-item { padding: 20px 24px; }
+    .faq-item h3 { font-size: 15px; font-weight: 600; color: var(--text-h); margin-bottom: 6px; }
+    .faq-item p  { font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+
+    /* === Footer === */
+    .site-footer {
+      text-align: center; padding: 40px 20px; border-top: 1px solid rgba(255,255,255,0.06);
+      margin-top: 40px;
+    }
+    .site-footer p { font-size: 12px; color: var(--text-muted); }
+    .site-footer .powered { color: var(--green); font-weight: 500; }
+
+    /* === Responsive === */
+    @media (max-width: 640px) {
+      .hero { padding: 48px 20px 36px; }
+      .hero h1 { font-size: 26px; }
+      .hero p.subtitle { font-size: 14px; }
+      .section-title { font-size: 20px; }
+      .features-grid { grid-template-columns: 1fr; }
+      .steps-row { flex-direction: column; align-items: center; }
+      .step-item { max-width: 100%; }
+    }
+  </style>
+  <script>
+  var _hmt = _hmt || [];
+  (function() {
+    var hm = document.createElement("script");
+    hm.src = "https://hm.baidu.com/hm.js?b1885d7c09d067d9c43edf78e757d9b2";
+    var s = document.getElementsByTagName("script")[0];
+    s.parentNode.insertBefore(hm, s);
+  })();
+  </script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrapper">
+    <a class="header-brand" href="/">
+      <svg class="header-logo" viewBox="0 0 32 32">
+        <defs><path id="petal" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
+        <g transform="rotate(-20,16,16)">
+          <use href="#petal" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
+          <use href="#petal" fill="#555555" opacity="0.55" transform="rotate(300,16,16)"/>
+          <use href="#petal" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
+          <use href="#petal" fill="#444444" opacity="0.35" transform="rotate(120,16,16)"/>
+        </g>
+        <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
+      </svg>
+      <span class="header-name">Y2W</span>
+    </a>
+    <a class="header-cta" href="/">免费使用</a>
+  </div>
+</header>
+
+<main>
+  <!-- Hero -->
+  <section class="hero wrapper">
+    <svg class="hero-logo anim-fade-up" viewBox="0 0 32 32">
+      <defs><path id="petal2" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
+      <g transform="rotate(-20,16,16)">
+        <use href="#petal2" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
+        <use href="#petal2" fill="#555555" opacity="0.55" transform="rotate(300,16,16)"/>
+        <use href="#petal2" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
+        <use href="#petal2" fill="#444444" opacity="0.35" transform="rotate(120,16,16)"/>
+      </g>
+      <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
+    </svg>
+    <h1 class="anim-fade-up-d1"><span>音视频转文字</span>，一键完成</h1>
+    <p class="subtitle anim-fade-up-d2">
+      上传音视频文件或粘贴B站视频链接，AI 自动语音识别并智能优化文本，
+      支持字幕导出，完全免费。
+    </p>
+    <div class="hero-actions anim-fade-up-d3">
+      <a href="/" class="btn btn-primary">免费开始使用</a>
+      <a href="#features" class="btn btn-secondary">了解更多</a>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section class="section wrapper" id="features">
+    <h2 class="section-title anim-fade-up">核心功能</h2>
+    <p class="section-desc anim-fade-up-d1">一切围绕"让语音转文字更简单"而设计</p>
+    <div class="features-grid">
+      <div class="feature-card glass anim-fade-up-d1">
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
+        <h3>音视频文件上传</h3>
+        <p>支持 MP4 / AVI / MKV / MOV 视频格式及 MP3 / WAV / FLAC / M4A 音频格式，最大 500MB 文件上传，满足绝大多数场景需求。</p>
+      </div>
+      <div class="feature-card glass anim-fade-up-d2">
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
+        <h3>B站视频链接提取</h3>
+        <p>直接粘贴 Bilibili 视频链接，自动下载音频并转写文字，无需手动下载视频再上传，省时省力。</p>
+      </div>
+      <div class="feature-card glass anim-fade-up-d3">
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg></div>
+        <h3>火山引擎 ASR 语音识别</h3>
+        <p>豆包录音文件识别模型 2.0，支持最长 1 小时音频，识别准确率高，自动生成逐句时间轴。</p>
+      </div>
+      <div class="feature-card glass anim-fade-up-d3">
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"/><line x1="12" y1="22" x2="12" y2="15.5"/></svg></div>
+        <h3>AI 智能文本优化</h3>
+        <p>基于 DeepSeek 大模型自动修正标点、润色语句、智能分段，让转写结果更加流畅自然。</p>
+      </div>
+      <div class="feature-card glass anim-fade-up-d3">
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
+        <h3>多格式导出</h3>
+        <p>支持 TXT 纯文本、SRT 字幕、Markdown、JSON 四种格式一键导出下载，满足字幕制作、文档整理等不同用途。</p>
+      </div>
+      <div class="feature-card glass anim-fade-up-d3">
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+        <h3>实时任务状态追踪</h3>
+        <p>上传、处理、完成各阶段状态实时更新，支持随时取消任务，所有任务自动保存历史记录方便回溯。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Formats -->
+  <section class="section wrapper">
+    <h2 class="section-title">支持格式</h2>
+    <p class="section-desc">覆盖主流音视频格式和平台</p>
+    <div class="formats-wrap">
+      <span class="format-tag highlight">MP4</span>
+      <span class="format-tag highlight">MP3</span>
+      <span class="format-tag">AVI</span>
+      <span class="format-tag">MKV</span>
+      <span class="format-tag">MOV</span>
+      <span class="format-tag">WAV</span>
+      <span class="format-tag">FLAC</span>
+      <span class="format-tag">M4A</span>
+      <span class="format-tag highlight">B站视频</span>
+    </div>
+  </section>
+
+  <!-- Steps -->
+  <section class="section wrapper">
+    <h2 class="section-title">三步完成转写</h2>
+    <p class="section-desc">从上传到导出，流程简单直观</p>
+    <div class="steps-row">
+      <div class="step-item glass anim-fade-up-d1">
+        <div class="step-num">1</div>
+        <h3>上传音视频</h3>
+        <p>上传本地文件或粘贴B站视频链接，支持批量任务管理和实时上传进度。</p>
+      </div>
+      <div class="step-item glass anim-fade-up-d2">
+        <div class="step-num">2</div>
+        <h3>AI 自动处理</h3>
+        <p>语音识别引擎自动转写文字，DeepSeek AI 优化内容并生成智能标题。</p>
+      </div>
+      <div class="step-item glass anim-fade-up-d3">
+        <div class="step-num">3</div>
+        <h3>导出结果</h3>
+        <p>选择 TXT/SRT/MD/JSON 格式导出，支持一键复制和一键下载。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="section wrapper">
+    <h2 class="section-title">常见问题</h2>
+    <p class="section-desc">关于音视频转文字，你可能想了解的信息</p>
+    <div class="faq-list">
+      <div class="faq-item glass anim-fade-up-d1">
+        <h3>这个语音转文字工具真的免费吗？</h3>
+        <p>是的，Y2W 完全免费。我们使用火山引擎 ASR 和 DeepSeek AI 来处理转写和文本优化，目前不对用户收费。</p>
+      </div>
+      <div class="faq-item glass anim-fade-up-d2">
+        <h3>支持哪些语言的语音识别？</h3>
+        <p>目前主要支持中文普通话的语音识别，对带口音的中文也有较好的识别效果。未来会考虑增加英文和多语种支持。</p>
+      </div>
+      <div class="faq-item glass anim-fade-up-d2">
+        <h3>上传的文件会保存多久？是否安全？</h3>
+        <p>上传的文件存储在你的个人账号下，只有你自己可以查看和管理。你可以随时删除任务及关联的音视频文件，数据安全有保障。</p>
+      </div>
+      <div class="faq-item glass anim-fade-up-d2">
+        <h3>可以处理多长的音频或视频？</h3>
+        <p>单次最多支持 1 小时时长的音频转写，最大文件体积为 500MB。超过 1 小时的视频建议先使用剪映或其他工具分割后再上传。</p>
+      </div>
+      <div class="faq-item glass anim-fade-up-d2">
+        <h3>B站视频转文字的成功率如何？</h3>
+        <p>绝大部分 B站视频可以成功提取音频并转写。我们采用了 Chrome Cookie 自动提取等多种反爬策略来保证链接提取的成功率。</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrapper">
+    <p>Powered by <span class="powered">xcyuor</span></p>
+    <p style="margin-top:4px;">基于火山引擎 ASR + DeepSeek AI 构建 · 免费在线语音转文字平台</p>
+  </div>
+</footer>
+
+</body>
+</html>
