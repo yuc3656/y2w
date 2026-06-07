@@ -99,7 +99,7 @@ const userTagType = computed(() => {
 })
 
 function copyShare() {
-  const text = '分享一个超好用的音视频转文本工具！上传文件或粘贴B站链接就能自动转写成文字，支持SRT字幕、Markdown等多格式导出。点击试用：http://8.154.36.10/'
+  const text = '分享一个超好用的音视频转文本工具！上传文件或粘贴B站链接就能自动转写成文字，支持SRT字幕、Markdown等多格式导出。点击试用：http://www.ai-y2w.com/'
 
   if (navigator.clipboard) {
     navigator.clipboard.writeText(text).then(() => {
