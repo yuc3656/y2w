@@ -97,7 +97,7 @@ app.include_router(user_router)
 async def robots_txt():
     return """User-agent: *
 Allow: /
-Sitemap: http://www.ai-y2w.com/sitemap.xml"""
+Sitemap: https://www.ai-y2w.com/sitemap.xml"""
 
 
 @app.get("/sitemap.xml", response_class=Response)
@@ -105,7 +105,7 @@ async def sitemap_xml():
     content = """<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>http://www.ai-y2w.com/</loc>
+    <loc>https://www.ai-y2w.com/</loc>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
