@@ -40,6 +40,7 @@ class TranscribeTask(Base):
     smart_title: Mapped[str | None] = mapped_column(String(256), comment="AI生成的智能标题")
     original_filename: Mapped[str] = mapped_column(String(256), nullable=False, comment="原始文件名")
     file_path: Mapped[str] = mapped_column(String(512), nullable=False, comment="原始文件存储路径")
+    oss_key: Mapped[str | None] = mapped_column(String(512), comment="OSS对象存储key（OSS直传模式）")
     audio_path: Mapped[str | None] = mapped_column(String(512), comment="提取的音频文件路径")
     result_path: Mapped[str | None] = mapped_column(String(512), comment="转写结果文件路径")
     file_size: Mapped[int | None] = mapped_column(BigInteger, comment="文件大小(字节)")
@@ -66,6 +67,7 @@ class TranscribeTask(Base):
             "task_id": self.task_id,
             "original_filename": self.original_filename,
             "file_path": self.file_path,
+            "oss_key": self.oss_key,
             "audio_path": self.audio_path,
             "result_path": self.result_path,
             "file_size": self.file_size,

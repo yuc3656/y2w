@@ -14,8 +14,12 @@ from app.database import get_db
 from app.models.task import TranscribeTask, TaskStatus, TaskType
 from app.models.user import SysUser, UserType
 from app.routers.auth_router import get_current_user_dep
-from app.services.task_service import create_task, run_transcribe_task, init_upload_task, finalize_upload, fail_upload_task
+from app.services.task_service import (
+    create_task, run_transcribe_task, init_upload_task,
+    finalize_upload, finalize_oss_upload, fail_upload_task,
+)
 from app.services.video_extractor_service import is_supported_url
+from app.services import oss_service
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +55,33 @@ async def upload_init(
             detail=f"文件大小 {file_size / 1024 / 1024:.1f}MB 超过限制 {settings.storage.max_file_size_mb}MB",
         )
 
-    # 创建 UPLOADING 状态的占位任务
+    # 判断是否使用 OSS 直传模式
+    if settings.oss.is_configured:
+        logger.info(f"OSS direct upload init: filename={filename}, size={file_size}, bucket={settings.oss.bucket_name}")
+        # 先创建任务（不传 oss_key），让它生成 task_id
+        task = init_upload_task(
+            db=db,
+            original_filename=filename,
+            file_size=file_size,
+            task_type=TaskType.UPLOAD,
+            user_no=user.user_no,
+        )
+        # 生成 OSS key 和预签名上传 URL
+        oss_key = oss_service.generate_object_key(task.task_id, filename)
+        oss_upload_url = oss_service.generate_signed_put_url(oss_key, expires=3600)
+        # 回填 oss_key 到任务记录
+        task.oss_key = oss_key
+        db.commit()
+
+        return {
+            "task_id": task.task_id,
+            "status": task.status.value,
+            "message": "上传任务已初始化，请直传文件到 OSS",
+            "oss_upload_url": oss_upload_url,
+            "oss_key": oss_key,
+        }
+
+    # 普通模式：创建 UPLOADING 状态的占位任务
     task = init_upload_task(
         db=db,
         original_filename=filename,
@@ -135,6 +165,44 @@ async def upload_file_content(
         raise HTTPException(status_code=500, detail=f"上传失败: {str(e)}")
 
 
+@router.post("/upload/{task_id}/finalize-oss", summary="OSS 直传完成后最终确认")
+async def finalize_oss(
+    background_tasks: BackgroundTasks,
+    task_id: str,
+    oss_key: str = Query(..., description="OSS 对象 key，用于校验"),
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """
+    OSS 直传完成后，前端调用此接口通知后端开始处理。
+
+    后端校验 oss_key 与任务记录一致，然后将状态从 UPLOADING → PENDING，
+    并触发后台转写任务。
+    """
+    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+    if not task:
+        raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
+    if task.status != TaskStatus.UPLOADING:
+        raise HTTPException(status_code=400, detail=f"任务状态不正确，当前状态: {task.status.value}，期望: uploading")
+    if task.user_no != user.user_no and user.user_type not in (UserType.ADMIN, UserType.TOP):
+        raise HTTPException(status_code=403, detail="无权操作该任务")
+    if task.oss_key != oss_key:
+        logger.warning(f"OSS key mismatch for task {task_id}: expected={task.oss_key}, got={oss_key}")
+        raise HTTPException(status_code=400, detail="oss_key 不匹配")
+
+    logger.info(f"OSS finalize: {task_id}, oss_key={oss_key}, file={task.original_filename}, size={task.file_size}")
+    finalize_oss_upload(db, task_id)
+
+    # 提交后台转写任务
+    background_tasks.add_task(run_transcribe_task, task_id)
+
+    return {
+        "task_id": task_id,
+        "status": "pending",
+        "message": "OSS 文件上传已确认，转写任务已启动",
+    }
+
+
 @router.post("/{task_id}/cancel", summary="取消进行中的任务")
 async def cancel_task(
     task_id: str,
@@ -163,12 +231,14 @@ async def cancel_task(
         TaskStatus.PENDING: "用户取消任务",
         TaskStatus.PROCESSING: "用户取消转写",
     }
-    fail_upload_task(db, task_id, cancel_reasons.get(task.status, "用户取消任务"))
+    reason = cancel_reasons.get(task.status, "用户取消任务")
+    logger.info(f"Task cancelled: {task_id}, status={task.status.value}, reason={reason}, user={user.username}")
+    fail_upload_task(db, task_id, reason)
 
     return {
         "task_id": task_id,
         "status": "failed",
-        "message": f"任务已取消（{cancel_reasons.get(task.status, '取消')}）",
+        "message": f"任务已取消（{reason}）",
     }
 
 

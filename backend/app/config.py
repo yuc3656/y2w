@@ -113,6 +113,27 @@ class SupportedFormatsConfig(BaseModel):
         return self.video + self.audio
 
 
+class OSSConfig(BaseModel):
+    """阿里云 OSS 对象存储配置（可选）——开启后前端直传 OSS，绕过 VPS 带宽限制"""
+    enabled: bool = False
+    bucket_name: str = ""
+    endpoint: str = ""
+    access_key_id: str = ""
+    access_key_secret: str = ""
+
+    @property
+    def is_configured(self) -> bool:
+        return self.enabled and bool(self.access_key_id) and bool(self.access_key_secret)
+
+    @property
+    def region(self) -> str:
+        """从 endpoint 解析 region，如 oss-cn-hangzhou.aliyuncs.com → oss-cn-hangzhou"""
+        if not self.endpoint:
+            return ""
+        parts = self.endpoint.split(".")
+        return parts[0] if parts else ""
+
+
 class LoggingConfig(BaseModel):
     """日志配置"""
     log_dir: str = "D:\d-work\data\logs\y2w"
@@ -138,6 +159,7 @@ class AppConfig(BaseModel):
     ffmpeg: FFmpegConfig = FFmpegConfig()
     video_extractor: VideoExtractorConfig = VideoExtractorConfig()
     supported_formats: SupportedFormatsConfig = SupportedFormatsConfig()
+    oss: OSSConfig = OSSConfig()
     logging: LoggingConfig = LoggingConfig()
 
 

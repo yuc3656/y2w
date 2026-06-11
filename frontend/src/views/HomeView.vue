@@ -313,7 +313,7 @@ function isUploadingLocally(taskId) {
   return uploadingTasks[taskId]?.xhr != null
 }
 
-// 两步异步上传：init + XHR 文件上传
+// 两步异步上传：init + XHR 文件上传（支持 OSS 直传和传统上传两种模式）
 async function handleUpload() {
   if (!selectedFile.value) return
 
@@ -335,69 +335,151 @@ async function handleUpload() {
     await loadTasks()
     startPolling()
 
-    // Step 2: XHR 异步上传文件（带进度追踪）
-    uploadingTasks[taskId] = { progress: 0, xhr: null }
-
-    const formData = new FormData()
-    formData.append('file', file)
-
-    const xhr = new XMLHttpRequest()
-    uploadingTasks[taskId].xhr = xhr
-
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) {
-        // 封顶90%：XHR进度是浏览器发送量，不是服务器接收量
-        // 保留10%给服务器接收确认，避免进度跑到100%却还在等响应
-        const rawPct = (e.loaded / e.total) * 90
-        uploadingTasks[taskId].progress = Math.round(rawPct)
-      }
+    // 判断是否有 OSS 直传凭证
+    if (initData.oss_upload_url) {
+      await uploadToOSS(file, taskId, initData.oss_upload_url, initData.oss_key)
+    } else {
+      await uploadToServer(file, taskId)
     }
-
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        // 上传成功
-        uploadingTasks[taskId].progress = 100
-        delete uploadingTasks[taskId]
-        ElMessage.success('文件上传完成，开始转写')
-        loadTasks()
-        startPolling()
-      } else {
-        // 上传失败（后端已标记任务为FAILED）
-        const detail = JSON.parse(xhr.responseText)?.detail || '上传失败'
-        uploadingTasks[taskId].progress = 0
-        delete uploadingTasks[taskId]
-        ElMessage.error(detail)
-        loadTasks()
-      }
-    }
-
-    xhr.onerror = () => {
-      // 网络错误，需手动标记任务为FAILED
-      uploadingTasks[taskId].progress = 0
-      const xhrRef = uploadingTasks[taskId]?.xhr
-      delete uploadingTasks[taskId]
-      ElMessage.error('网络错误，上传中断')
-      // 尝试通知后端标记失败
-      api.post(`/tasks/${taskId}/cancel`).catch(() => {})
-      loadTasks()
-    }
-
-    xhr.onloadend = () => {
-      // 清理 XHR 引用
-      if (uploadingTasks[taskId]) {
-        uploadingTasks[taskId].xhr = null
-      }
-    }
-
-    xhr.open('POST', '/api/tasks/upload/' + taskId + '/file')
-    xhr.withCredentials = true
-    xhr.send(formData)
 
   } catch (e) {
     // init 步骤失败
     uploading.value = false
     ElMessage.error(e.message || '初始化上传任务失败')
   }
+}
+
+// OSS 直传：PUT 文件到预签名 URL，完成后通知后端
+async function uploadToOSS(file, taskId, ossUploadUrl, ossKey) {
+  uploadingTasks[taskId] = { progress: 0, xhr: null }
+
+  const xhr = new XMLHttpRequest()
+  uploadingTasks[taskId].xhr = xhr
+
+  xhr.upload.onprogress = (e) => {
+    if (e.lengthComputable) {
+      const rawPct = (e.loaded / e.total) * 90
+      uploadingTasks[taskId].progress = Math.round(rawPct)
+    }
+  }
+
+  xhr.onload = async () => {
+    uploadingTasks[taskId].xhr = null
+    if (xhr.status >= 200 && xhr.status < 300) {
+      // OSS 上传成功，通知后端
+      uploadingTasks[taskId].progress = 95
+      try {
+        await api.post(`/tasks/upload/${taskId}/finalize-oss`, null, {
+          params: { oss_key: ossKey },
+          timeout: 10000,
+        })
+        uploadingTasks[taskId].progress = 100
+        delete uploadingTasks[taskId]
+        ElMessage.success('文件上传完成，开始转写')
+        loadTasks()
+        startPolling()
+      } catch (e) {
+        uploadingTasks[taskId].progress = 0
+        delete uploadingTasks[taskId]
+        console.error('[OSS] finalize-oss 失败:', e.message, e.response?.status, e.response?.data)
+        ElMessage.error(e.message || '任务确认失败')
+        loadTasks()
+      }
+    } else {
+      // OSS 返回非 2xx 状态码
+      let detail = 'OSS 上传失败'
+      try { detail = xhr.responseText || detail } catch (_) {}
+      console.error('[OSS] PUT 返回错误:', xhr.status, detail)
+      uploadingTasks[taskId].progress = 0
+      delete uploadingTasks[taskId]
+      ElMessage.error(`OSS 上传失败 (HTTP ${xhr.status})，请检查 CORS 配置`)
+      api.post(`/tasks/${taskId}/cancel`).catch(() => {})
+      loadTasks()
+    }
+  }
+
+  xhr.onerror = () => {
+    console.error(
+      '[OSS] XHR error - readyState:', xhr.readyState,
+      'status:', xhr.status,
+      'responseText:', xhr.responseText?.substring(0, 500)
+    )
+    uploadingTasks[taskId].progress = 0
+    const reason = xhr.status === 0
+      ? '请求被拦截（CORS 或 mixed content），请确认：\n1. OSS Bucket 已配置 CORS（方法: PUT+OPTIONS，来源: *，允许头: Content-Type）\n2. 站点和 OSS 均使用 HTTPS'
+      : `网络错误 (status=${xhr.status})`
+    delete uploadingTasks[taskId]
+    ElMessage({ message: reason, type: 'error', duration: 8000 })
+    api.post(`/tasks/${taskId}/cancel`).catch(() => {})
+    loadTasks()
+  }
+
+  xhr.onabort = () => {
+    console.log('[OSS] XHR aborted by user')
+  }
+
+  xhr.onloadend = () => {
+    if (uploadingTasks[taskId]) {
+      uploadingTasks[taskId].xhr = null
+    }
+  }
+
+  xhr.open('PUT', ossUploadUrl)
+  // 不设 withCredentials（跨域到 OSS 不需要 cookie）
+  xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+  xhr.send(file)
+}
+
+// 传统上传：POST FormData 到后端服务器
+function uploadToServer(file, taskId) {
+  uploadingTasks[taskId] = { progress: 0, xhr: null }
+
+  const formData = new FormData()
+  formData.append('file', file)
+
+  const xhr = new XMLHttpRequest()
+  uploadingTasks[taskId].xhr = xhr
+
+  xhr.upload.onprogress = (e) => {
+    if (e.lengthComputable) {
+      const rawPct = (e.loaded / e.total) * 90
+      uploadingTasks[taskId].progress = Math.round(rawPct)
+    }
+  }
+
+  xhr.onload = () => {
+    if (xhr.status >= 200 && xhr.status < 300) {
+      uploadingTasks[taskId].progress = 100
+      delete uploadingTasks[taskId]
+      ElMessage.success('文件上传完成，开始转写')
+      loadTasks()
+      startPolling()
+    } else {
+      const detail = JSON.parse(xhr.responseText)?.detail || '上传失败'
+      uploadingTasks[taskId].progress = 0
+      delete uploadingTasks[taskId]
+      ElMessage.error(detail)
+      loadTasks()
+    }
+  }
+
+  xhr.onerror = () => {
+    uploadingTasks[taskId].progress = 0
+    delete uploadingTasks[taskId]
+    ElMessage.error('网络错误，上传中断')
+    api.post(`/tasks/${taskId}/cancel`).catch(() => {})
+    loadTasks()
+  }
+
+  xhr.onloadend = () => {
+    if (uploadingTasks[taskId]) {
+      uploadingTasks[taskId].xhr = null
+    }
+  }
+
+  xhr.open('POST', '/api/tasks/upload/' + taskId + '/file')
+  xhr.withCredentials = true
+  xhr.send(formData)
 }
 
 // 取消进行中的任务（上传中/等待中）

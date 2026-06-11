@@ -7,6 +7,7 @@
 ## 功能特性
 
 - **双模输入**：支持本地音视频文件上传（mp4/avi/mkv/mov/mp3/wav/flac/m4a）及 Bilibili 视频链接提取（智能音频下载，支持分享文案自动解析）
+- **OSS 直传**：文件通过浏览器直传阿里云 OSS，绕过 VPS 带宽瓶颈（可选，关闭则回退传统上传）
 - **异步上传**：两阶段上传（即时创建任务 + 后台流式写入），XHR 进度追踪，上传中可取消
 - **ASR 语音识别**：火山引擎豆包录音文件识别模型 2.0，支持 base64 本地文件提交，最长 1 小时音频
 - **LLM 文本优化**：DeepSeek 大模型自动修正标点、润色语句、智能分段，非关键路径失败不阻塞
@@ -29,14 +30,23 @@
 │   Vue 3 前端      │ ────► │   FastAPI 后端         │ ────► │   DeepSeek        │
 │  Vite + Element   │ ◄──── │   Python 3.14          │ ◄──── │   文本优化+标题     │
 │  (开发 :3001)     │       │   (开发 :8001 / 生产:3000)│     └───────────────────┘
-└──────────────────┘       └───────────┬─────────────┘
-                                       │
-                    ┌──────────────────┼──────────────────┐
-                    │                  │                  │
-              ┌─────┴─────┐    ┌───────┴───────┐   ┌──────┴──────┐
-              │   FFmpeg   │    │    MySQL      │   │   yt-dlp    │
-              │  音频提取   │    │  任务/用户/会话 │   │  视频网址提取 │
-              └─────────────┘    └───────────────┘   └─────────────┘
+└────────┬─────────┘       └───────────┬─────────────┘
+         │                             │
+         │ OSS 直传                     │ 内网下载
+         ▼                             ▼
+┌────────────────┐          ┌──────────────────────┐
+│  阿里云 OSS     │          │  Windows 本地存储      │
+│  对象存储       │          │  uploads/audio/results│
+└────────────────┘          └──────────────────────┘
+         │                             │
+         └───────────┬─────────────────┘
+                     │
+      ┌──────────────┼──────────────┐
+      │              │              │
+┌─────┴─────┐  ┌─────┴─────┐  ┌────┴──────┐
+│  FFmpeg   │  │  MySQL    │  │  yt-dlp   │
+│  音频提取  │  │  任务/用户 │  │  视频网址  │
+└───────────┘  └───────────┘  └───────────┘
 ```
 
 ### 技术栈
@@ -51,7 +61,7 @@
 | 视频提取 | yt-dlp | Bilibili 纯音频下载（bestaudio），三级 Cookie 策略自动反爬 |
 | 数据库 | MySQL 8.x + SQLAlchemy ORM | 自动建库建表、增量列迁移、ENUM 自动扩展 |
 | 认证 | bcrypt + HttpOnly Cookie | 64位随机 Token，端口隔离 Cookie 名称 |
-| 文件存储 | 本地磁盘 | 路径通过环境变量配置，按日期分层（YYYY/MM/DD） |
+| 文件存储 | 本地磁盘 + 阿里云 OSS | 用户直传 OSS 绕过带宽瓶颈，后端下载到本地处理，按日期分层 |
 
 ## 项目结构
 
@@ -77,6 +87,7 @@ agent-y2w-py/
 │   │       ├── auth_service.py   # 认证逻辑（游客/注册/登录/会话管理）
 │   │       ├── auth_utils.py     # bcrypt 密码哈希
 │   │       ├── captcha_service.py    # 算术验证码（内存缓存，5 分钟过期）
+│   │       ├── oss_service.py        # 阿里云 OSS 直传：签名 URL 生成、文件下载/删除
 │   │       └── video_extractor_service.py  # yt-dlp 提取 + Chrome Cookie 三级策略
 │   ├── config.yaml               # 主配置文件（敏感值通过 ${...} 引用环境变量）
 │   ├── .env.example              # 环境变量模板
@@ -118,13 +129,17 @@ UPLOADING ──► PENDING ──► PROCESSING ──► COMPLETED
 ```
 用户输入
   │
-  ├── 文件上传 ──► init API → UPLOADING → XHR 流式上传 → finalize → PENDING
+  ├── 文件上传 ──► init API → UPLOADING
+  │                   │
+  │                   ├── OSS 模式：浏览器 PUT 直传 OSS → finalize-oss API → PENDING
+  │                   └── 传统模式：XHR POST 流式上传 → finalize → PENDING
   │
   └── 粘贴网址 ──► URL 校验 → 创建 PENDING 任务 + 提交后台
                                             │
                                             ▼
-                              ┌── UPLOAD 类型：直接使用本地文件
-        任务类型？───────────────┤
+                              ┌── OSS 直传任务：从 OSS 下载文件 → 删除 OSS 文件
+        预处理？───────────────┤
+                              ├── UPLOAD 类型：直接使用本地文件
                               └── URL 类型：yt-dlp 提取视频（携带 Cookie 反爬）
                                             │
                                             ▼
@@ -234,6 +249,11 @@ npm install
 | `Y2W_VIDEO_COOKIE_FILE` | Bilibili cookies.txt 路径（可选） | 留空则自动提取 Chrome cookies |
 | `Y2W_LOG_DIR` | 日志文件目录 | `D:/d-work/data/logs/y2w` |
 | `Y2W_LOG_LEVEL` | 日志级别 | `INFO`（可选 DEBUG/WARNING/ERROR） |
+| `Y2W_OSS_ENABLED` | 是否启用 OSS 直传 | `true` / `false`（默认 false） |
+| `Y2W_OSS_BUCKET_NAME` | OSS Bucket 名称 | `y2w-fast` |
+| `Y2W_OSS_ENDPOINT` | OSS Endpoint | `oss-cn-hangzhou.aliyuncs.com` |
+| `Y2W_OSS_ACCESS_KEY_ID` | RAM 用户 AccessKey ID | `LTAI5tAi...` |
+| `Y2W_OSS_ACCESS_KEY_SECRET` | RAM 用户 AccessKey Secret | `fHUFCM7G1...` |
 
 ### 配置段说明
 
@@ -244,6 +264,32 @@ npm install
 **LLM**：通过 `Y2W_LLM_DEEPSEEK_MODEL` 可自由切换模型（如 `deepseek-v4-pro` / `deepseek-v4-flash`），无需修改代码或配置文件。
 
 **存储**：文件按 `uploads/` / `audio/` / `results/` + `logs/` 四类目录组织，启动时自动创建。所有数据文件按 `YYYY/MM/DD` 日期层级存储，便于运维管理。
+
+## OSS 直传（可选）
+
+当 VPS 带宽不足时，可开启 OSS 直传模式，文件通过浏览器直传阿里云 OSS，完全绕过 VPS 带宽瓶颈。
+
+### 启用条件
+
+在 `.env` 中配置 OSS 参数并将 `Y2W_OSS_ENABLED=true` 即可自动启用。未配置时自动回退传统上传，无需改代码。
+
+### 上传流程
+
+```
+浏览器 → ① 请求 OSS 凭证 → 后端（API，几 KB）
+浏览器 → ② PUT 文件至 OSS → 直传（用户宽带，不经过 VPS）
+浏览器 → ③ 通知后端完成 → finalize-oss API
+后端   → ④ 从 OSS 下载处理 → Windows 本机宽带
+后端   → ⑤ 删除 OSS 文件（处理完即删，零存储成本）
+```
+
+### 安全说明
+
+前端获取的 URL 中包含 `Signature` 参数，这是服务端用 AccessKey Secret 计算的 HMAC-SHA1 一次性令牌，有效期为 1 小时。AccessKey Secret 始终只在后端，前端不可见，无法反推。
+
+### 详细配置
+
+参见 `pri_doc/agent-workspace/skill-doc/接入阿里云oss指南.md`
 
 ## 双端口部署
 
@@ -288,6 +334,7 @@ npm install
 | `smart_title` | VARCHAR(256) | AI 生成的智能标题 |
 | `original_filename` | VARCHAR(256) | 原始文件名 |
 | `file_path` | VARCHAR(512) | 原始文件路径 |
+| `oss_key` | VARCHAR(512) | OSS 对象存储 key（OSS 直传模式使用） |
 | `audio_path` | VARCHAR(512) | 提取的音频文件路径 |
 | `result_path` | VARCHAR(512) | 结果目录路径 |
 | `file_size` | BIGINT | 文件大小（字节） |
@@ -356,6 +403,7 @@ npm install
 | `POST` | `/api/tasks/upload/init` | 初始化上传任务（创建 UPLOADING 状态，返回 task_id） |
 | `POST` | `/api/tasks/upload/{task_id}/file` | 上传文件内容（64KB chunk 流式写入） |
 | `POST` | `/api/tasks/url` | 创建视频网址提取任务 |
+| `POST` | `/api/tasks/upload/{task_id}/finalize-oss` | OSS 直传完成后确认（仅 OSS 模式） |
 | `POST` | `/api/tasks/{task_id}/cancel` | 取消任务（支持 uploading/pending/processing） |
 | `GET` | `/api/tasks/list` | 任务列表（分页 + 状态筛选 + 权限隔离） |
 | `GET` | `/api/tasks/{task_id}` | 任务详情（含转写文本、优化文本、时间轴） |
@@ -445,7 +493,8 @@ Bilibili 链接提取基于 yt-dlp `bestaudio` 纯音频流下载，采用三级
 | `pyyaml` | YAML 配置解析 |
 | `yt-dlp` | 视频网站提取 |
 | `bcrypt` | 密码哈希 |
+| `oss2` | 阿里云 OSS Python SDK |
 
 ---
 
-*README v1.0.3.2 | 基于 2026-06-06 代码状态生成*
+*README v1.0.4.0 | 基于 2026-06-12 代码状态生成 | 新增 OSS 直传*

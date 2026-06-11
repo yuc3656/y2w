@@ -43,6 +43,13 @@ supported_formats:
 video_extractor:
   cookie_file: "${Y2W_VIDEO_COOKIE_FILE}"
 
+oss:
+  enabled: ${Y2W_OSS_ENABLED}
+  bucket_name: "${Y2W_OSS_BUCKET_NAME}"
+  endpoint: "${Y2W_OSS_ENDPOINT}"
+  access_key_id: "${Y2W_OSS_ACCESS_KEY_ID}"
+  access_key_secret: "${Y2W_OSS_ACCESS_KEY_SECRET}"
+
 logging:
   log_dir: "${Y2W_LOG_DIR}"
   level: "${Y2W_LOG_LEVEL}"

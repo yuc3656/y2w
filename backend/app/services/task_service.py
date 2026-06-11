@@ -4,6 +4,7 @@
 1. 接收上传文件 → 2. 视频提取音频 → 3. ASR 转写 → 4. LLM 文本优化 → 5. 保存结果
 """
 
+import asyncio
 import json
 import logging
 import uuid
@@ -21,6 +22,7 @@ from app.services.llm_service import LLMTextService
 from app.services.video_extractor_service import (
     extract_video_from_url, is_supported_url, extract_video_id,
 )
+from app.services.oss_service import download_to_local, delete_object
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +41,7 @@ def create_task(
     source_url: Optional[str] = None,
     user_no: Optional[int] = None,
     status: TaskStatus = TaskStatus.PENDING,
+    oss_key: Optional[str] = None,
 ) -> TranscribeTask:
     """
     创建转写任务记录
@@ -52,6 +55,7 @@ def create_task(
         source_url: URL 来源地址（仅 url 类型任务）
         user_no: 用户编号
         status: 初始状态（默认 PENDING，上传流程使用 UPLOADING）
+        oss_key: OSS 对象存储 key（OSS 直传模式使用）
 
     Returns:
         TranscribeTask 任务记录
@@ -65,6 +69,7 @@ def create_task(
         file_path=file_path,
         file_size=file_size,
         status=status,
+        oss_key=oss_key,
         asr_model="doubao_v2",
     )
     db.add(task)
@@ -80,12 +85,14 @@ def init_upload_task(
     file_size: int,
     task_type: TaskType = TaskType.UPLOAD,
     user_no: Optional[int] = None,
+    oss_key: Optional[str] = None,
 ) -> TranscribeTask:
     """
     初始化上传任务（状态为 UPLOADING，文件路径为占位符）
 
     上传完成后调用 finalize_upload 更新为 PENDING。
     上传失败时调用 fail_upload_task 标记为 FAILED。
+    若提供 oss_key，表示使用 OSS 直传模式（文件上传到 OSS 而非本地）。
     """
     task_id = generate_task_id()
     placeholder_path = str(settings.storage.upload_dir / "_uploading" / task_id)
@@ -97,6 +104,7 @@ def init_upload_task(
         task_type=task_type,
         user_no=user_no,
         status=TaskStatus.UPLOADING,
+        oss_key=oss_key,
     )
 
 
@@ -147,6 +155,23 @@ def fail_upload_task(db: Session, task_id: str, error_message: str) -> Transcrib
     db.commit()
     db.refresh(task)
     logger.info(f"Upload failed: {task_id}, reason={error_message}")
+    return task
+
+
+def finalize_oss_upload(db: Session, task_id: str) -> TranscribeTask:
+    """
+    OSS 直传完成：将任务状态从 UPLOADING 更新为 PENDING
+
+    文件已在 OSS 中，后台流水线会在处理时从 OSS 下载到本地。
+    """
+    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+    if not task:
+        logger.error(f"Task not found for OSS finalize: {task_id}")
+        return None
+    task.status = TaskStatus.PENDING
+    db.commit()
+    db.refresh(task)
+    logger.info(f"OSS upload finalized: {task_id}, oss_key={task.oss_key}, status=PENDING")
     return task
 
 
@@ -295,6 +320,34 @@ async def process_transcribe_task(task_id: str):
                 task.file_size = Path(downloaded_path).stat().st_size
                 db.commit()
                 logger.info(f"[{task_id}] Video extracted: {downloaded_path}")
+
+            # Step 0.5: OSS 直传模式 —— 从 OSS 下载文件到本地
+            if task.oss_key and "_uploading" in (task.file_path or ""):
+                db.refresh(task)
+                if task.status == TaskStatus.FAILED:
+                    logger.info(f"[{task_id}] Task cancelled before OSS download")
+                    return
+
+                logger.info(f"[{task_id}] Downloading file from OSS: {task.oss_key}")
+                file_ext = Path(task.original_filename).suffix
+                local_path = str(
+                    settings.storage.dated_upload_dir
+                    / task_id
+                    / f"{task_id}{file_ext}"
+                )
+                Path(local_path).parent.mkdir(parents=True, exist_ok=True)
+                await asyncio.to_thread(download_to_local, task.oss_key, local_path)
+                task.file_path = local_path
+                task.file_size = Path(local_path).stat().st_size
+                db.commit()
+                logger.info(f"[{task_id}] OSS download complete: {local_path}")
+
+                # 下载完成后清理 OSS 中的文件（非关键，失败仅警告）
+                try:
+                    await asyncio.to_thread(delete_object, task.oss_key)
+                    logger.info(f"[{task_id}] OSS file deleted: {task.oss_key}")
+                except Exception as e:
+                    logger.warning(f"[{task_id}] Failed to delete OSS file (non-critical): {e}")
 
             # Step 1: 如果是视频文件，提取音频
             # 取消检测
