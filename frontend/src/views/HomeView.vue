@@ -335,6 +335,9 @@ async function handleUpload() {
     await loadTasks()
     startPolling()
 
+    // 提示上传已开始（OSS 直传或传统上传）
+    ElMessage.success('上传任务已创建，正在上传文件…')
+
     // 判断是否有 OSS 直传凭证
     if (initData.oss_upload_url) {
       await uploadToOSS(file, taskId, initData.oss_upload_url, initData.oss_key)
