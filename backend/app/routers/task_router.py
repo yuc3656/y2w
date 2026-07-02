@@ -316,11 +316,28 @@ async def list_tasks(
     total = query.count()
     tasks = query.order_by(TranscribeTask.created_at.desc()).offset((page - 1) * page_size).limit(page_size).all()
 
+    # 管理员查看所有任务时，附带用户信息
+    is_admin = user.user_type in (UserType.ADMIN, UserType.TOP)
+    user_map = {}
+    if is_admin:
+        user_nos = list({t.user_no for t in tasks if t.user_no is not None})
+        if user_nos:
+            users = db.query(SysUser).filter(SysUser.user_no.in_(user_nos)).all()
+            user_map = {u.user_no: u for u in users}
+
+    def _build_item(task):
+        item = task.to_dict()
+        if is_admin and task.user_no is not None:
+            u = user_map.get(task.user_no)
+            item["user_display_name"] = (u.display_name or u.username) if u else None
+            item["user_username"] = u.username if u else None
+        return item
+
     return {
         "total": total,
         "page": page,
         "page_size": page_size,
-        "items": [task.to_dict() for task in tasks],
+        "items": [_build_item(task) for task in tasks],
     }
 
 

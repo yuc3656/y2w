@@ -208,6 +208,19 @@
           </template>
         </el-table-column>
         <el-table-column prop="task_id" label="任务ID" width="200" align="center" />
+        <el-table-column v-if="isAdmin()" label="用户" width="120" align="center">
+          <template #default="{ row }">
+            <el-tooltip
+              v-if="row.user_display_name"
+              :content="`用户号: ${row.user_no}`"
+              placement="top"
+              effect="dark"
+            >
+              <span class="user-name-cell">{{ row.user_display_name }}</span>
+            </el-tooltip>
+            <span v-else class="muted-text">-</span>
+          </template>
+        </el-table-column>
         <el-table-column label="错误信息" min-width="200" show-overflow-tooltip align="center">
           <template #default="{ row }">
             <span v-if="row.error_message" class="error-text">{{ row.error_message }}</span>
@@ -268,6 +281,7 @@
 import { ref, reactive, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '../utils/api.js'
+import { isAdmin } from '../utils/auth'
 
 const uploadRef = ref(null)
 const selectedFile = ref(null)
@@ -1049,6 +1063,12 @@ onUnmounted(() => {
 .muted-text {
   color: var(--y2w-text-muted);
   font-size: 12px;
+}
+
+.user-name-cell {
+  font-size: 13px;
+  color: var(--y2w-text);
+  cursor: default;
 }
 
 /* -- Task Type Badge -- */
