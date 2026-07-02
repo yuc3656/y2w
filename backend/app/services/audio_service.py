@@ -93,6 +93,57 @@ def _run_get_duration(file_path: str) -> float:
     return 0.0
 
 
+# 切片时长（秒），给豆包 1 小时限制留 10 分钟容错
+CHUNK_DURATION = 50 * 60
+
+
+def _run_split_audio(input_path: str, output_dir: str, total_duration: float) -> list:
+    """将 PCM WAV 音频按 CHUNK_DURATION 切分为多段"""
+    ffmpeg_cmd = settings.ffmpeg.path
+    chunks = []
+    start = 0.0
+    chunk_index = 0
+
+    while start < total_duration:
+        chunk_index += 1
+        chunk_name = f"chunk_{chunk_index:03d}.wav"
+        chunk_path = str(Path(output_dir) / chunk_name)
+
+        cmd = [
+            ffmpeg_cmd,
+            "-ss", str(start),
+            "-i", input_path,
+            "-t", str(CHUNK_DURATION),
+            "-acodec", "pcm_s16le",
+            "-ar", "16000",
+            "-ac", "1",
+            "-y",
+            chunk_path,
+        ]
+
+        logger.info(f"Splitting audio chunk {chunk_index}: start={start}s")
+
+        result = subprocess.run(cmd, capture_output=True, timeout=300)
+        if result.returncode != 0:
+            error = result.stderr.decode("utf-8", errors="replace")
+            raise RuntimeError(f"FFmpeg audio split failed at chunk {chunk_index}: {error}")
+
+        if not Path(chunk_path).exists():
+            raise RuntimeError(f"Chunk {chunk_index} not created")
+
+        chunks.append(chunk_path)
+        start += CHUNK_DURATION
+
+    logger.info(f"Audio split complete: {len(chunks)} chunks generated")
+    return chunks
+
+
+async def split_audio(input_path: str, output_dir: str, total_duration: float) -> list:
+    """异步切分音频文件，返回按时间顺序排列的段文件路径列表"""
+    Path(output_dir).mkdir(parents=True, exist_ok=True)
+    return await asyncio.to_thread(_run_split_audio, input_path, output_dir, total_duration)
+
+
 async def get_media_duration(file_path: str) -> float:
     """
     获取音视频文件时长（秒）

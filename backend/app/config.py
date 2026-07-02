@@ -35,7 +35,7 @@ class DatabaseConfig(BaseModel):
 
 class StorageConfig(BaseModel):
     base_path: str = ""
-    max_file_size_mb: int = 500
+    max_file_size_mb: int = 5000
 
     @property
     def upload_dir(self) -> Path:

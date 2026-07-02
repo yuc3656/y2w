@@ -321,6 +321,10 @@ def _build_ydl_opts(output_path: str, prefer_audio: bool) -> dict:
         "clean_infojson": True,
         # 告知 yt-dlp ffmpeg 所在目录（用于合并音视频流和音频提取后处理）
         "ffmpeg_location": str(Path(settings.ffmpeg.path).parent),
+        # 网络稳定性：socket 超时和重试
+        "socket_timeout": 30,
+        "retries": 10,
+        "fragment_retries": 10,
         "http_headers": {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36",
             "Referer": "https://www.bilibili.com",

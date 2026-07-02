@@ -33,6 +33,9 @@ POLL_TIMEOUT = 3600  # 1小时
 MAX_RETRIES = 3
 RETRY_BASE_DELAY = 1  # 秒
 
+# 音频切片时长（秒），与 audio_service.CHUNK_DURATION 保持一致
+CHUNK_DURATION_SEC = 50 * 60
+
 
 class ASRResult:
     """ASR 识别结果"""
@@ -320,3 +323,39 @@ class VolcengineASRService:
             await asyncio.sleep(POLL_INTERVAL)
 
         raise TimeoutError(f"ASR task {task_id} timed out after {POLL_TIMEOUT}s")
+
+    async def transcribe_chunks(self, chunk_paths: list) -> ASRResult:
+        """顺序处理多段音频并合并识别结果"""
+        results = []
+        for i, chunk_path in enumerate(chunk_paths):
+            logger.info(f"ASR chunk {i + 1}/{len(chunk_paths)}: {chunk_path}")
+            result = await self.transcribe_local_file(chunk_path)
+            results.append(result)
+            logger.info(f"ASR chunk {i + 1}/{len(chunk_paths)} completed, text length={len(result.text)}")
+
+        return self._merge_chunk_results(results)
+
+    def _merge_chunk_results(self, chunk_results: list) -> ASRResult:
+        """合并多段 ASR 结果：拼接文本 + 调整时间戳偏移"""
+        merged_text_parts = []
+        merged_utterances = []
+        cumulative_offset_ms = 0
+
+        for result in chunk_results:
+            if result.text:
+                merged_text_parts.append(result.text)
+
+            for utt in result.utterances:
+                offset_utt = dict(utt)
+                offset_utt["start_time"] = utt["start_time"] + cumulative_offset_ms
+                offset_utt["end_time"] = utt["end_time"] + cumulative_offset_ms
+                merged_utterances.append(offset_utt)
+
+            cumulative_offset_ms += CHUNK_DURATION_SEC * 1000
+
+        merged_text = "\n\n".join(merged_text_parts)
+        logger.info(
+            f"ASR merge complete: {len(chunk_results)} chunks, "
+            f"total text={len(merged_text)} chars, utterances={len(merged_utterances)}"
+        )
+        return ASRResult(text=merged_text, utterances=merged_utterances)

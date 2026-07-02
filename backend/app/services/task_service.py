@@ -16,7 +16,10 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import SessionLocal
 from app.models.task import TranscribeTask, TaskStatus, TaskType
-from app.services.audio_service import extract_audio, is_video_file, get_media_duration
+from app.services.audio_service import (
+    extract_audio, is_video_file, get_media_duration,
+    split_audio, CHUNK_DURATION,
+)
 from app.services.asr_service import VolcengineASRService
 from app.services.llm_service import LLMTextService
 from app.services.video_extractor_service import (
@@ -387,7 +390,14 @@ async def process_transcribe_task(task_id: str):
             # Step 2: ASR 语音识别
             logger.info(f"[{task_id}] Starting ASR transcription with model={task.asr_model}...")
             asr_service = VolcengineASRService()
-            asr_result = await asr_service.transcribe_local_file(task.audio_path)
+
+            if task.duration > CHUNK_DURATION:
+                chunk_dir = str(Path(task.audio_path).parent / "chunks")
+                logger.info(f"[{task_id}] Audio duration {task.duration:.0f}s exceeds {CHUNK_DURATION}s, splitting into chunks")
+                chunk_paths = await split_audio(task.audio_path, chunk_dir, task.duration)
+                asr_result = await asr_service.transcribe_chunks(chunk_paths)
+            else:
+                asr_result = await asr_service.transcribe_local_file(task.audio_path)
 
             # Step 3: 生成智能标题（非关键步骤）
             try:

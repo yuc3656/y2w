@@ -10,7 +10,8 @@
 - **双模输入**：支持本地音视频文件上传（mp4/avi/mkv/mov/mp3/wav/flac/m4a）及 Bilibili 视频链接提取（智能音频下载，支持分享文案自动解析）
 - **OSS 直传**：文件通过浏览器直传阿里云 OSS，绕过 VPS 带宽瓶颈（可选，关闭则回退传统上传）
 - **异步上传**：两阶段上传（即时创建任务 + 后台流式写入），XHR 进度追踪，上传中可取消
-- **ASR 语音识别**：火山引擎豆包录音文件识别模型 2.0，支持 base64 本地文件提交，最长 1 小时音频
+- **ASR 语音识别**：火山引擎豆包录音文件识别模型 2.0，支持 base64 本地文件提交，连接失败自动重试（3 次指数退避）
+- **长音频分段处理**：超过 50 分钟音频自动 FFmpeg 切段（50min/段），逐段送 ASR 后按时间戳偏移拼回，支持最长 5 小时
 - **LLM 文本优化**：DeepSeek 大模型自动修正标点、润色语句、智能分段，非关键路径失败不阻塞
 - **智能标题**：转写完成后自动生成不超过 30 字的中文摘要标题
 - **多格式导出**：TXT / SRT 字幕 / Markdown / JSON 四种格式，支持一键下载
@@ -18,6 +19,8 @@
 - **四级角色**：游客 / 正式用户 / 管理员 / TOP（超级管理员），权限逐级隔离
 - **任务取消**：支持 uploading / pending / processing 三种状态的即时取消，后台任务检测 FAILED 后自动停止
 - **一键复制**：转写结果支持一键复制到剪贴板
+- **管理员监控**：管理员可在任务列表查看每条任务归属用户，悬浮显示用户号
+- **大文件支持**：上传文件上限 5GB，长音频自动分段识别
 
 ## 系统架构
 
@@ -152,7 +155,10 @@ UPLOADING ──► PENDING ──► PROCESSING ──► COMPLETED
                                    ffprobe 获取时长
                                             │
                                             ▼
-                                火山引擎 ASR 提交 + 轮询（base64 本地提交，5s 间隔，1h 超时）
+                                音频时长判断：
+                                ≤50min → 单文件 ASR 提交 + 轮询
+                                >50min → FFmpeg 切段 → 逐段 ASR → 合并时间戳
+                                          （base64 本地提交，5s 间隔，1h 超时）
                                             │
                                             ▼
                                 DeepSeek 智能标题生成（非关键步骤）
@@ -167,7 +173,7 @@ UPLOADING ──► PENDING ──► PROCESSING ──► COMPLETED
                                       COMPLETED
 ```
 
-> **异步机制**：上传/网址提交接口同步返回 `task_id`，转写处理通过 `BackgroundTasks` + `asyncio.ensure_future()` 在后台异步执行。前端每 5 秒轮询进行中任务，完成后自动停止。关键步骤前均有取消检测（`db.refresh` + FAILED 状态判断），确保用户取消能即时响应。
+> **异步机制**：上传/网址提交接口同步返回 `task_id`，转写处理通过 `BackgroundTasks` + `asyncio.ensure_future()` 在后台异步执行。前端每 5 秒静默轮询进行中任务（行级 `row-key` + 原地 diff 更新，无整体刷新和 loading 闪烁），完成后自动停止。关键步骤前均有取消检测（`db.refresh` + FAILED 状态判断），确保用户取消能即时响应。
 
 ## 快速开始
 
@@ -264,7 +270,7 @@ npm install
 
 **LLM**：通过 `Y2W_LLM_DEEPSEEK_MODEL` 可自由切换模型（如 `deepseek-v4-pro` / `deepseek-v4-flash`），无需修改代码或配置文件。
 
-**存储**：文件按 `uploads/` / `audio/` / `results/` + `logs/` 四类目录组织，启动时自动创建。所有数据文件按 `YYYY/MM/DD` 日期层级存储，便于运维管理。
+**存储**：文件按 `uploads/` / `audio/` / `results/` + `logs/` 四类目录组织，启动时自动创建。所有数据文件按 `YYYY/MM/DD` 日期层级存储，便于运维管理。上传文件上限 5GB（`max_file_size_mb: 5000`），超过 50 分钟的音频自动切段处理。
 
 ## OSS 直传（可选）
 
@@ -452,7 +458,7 @@ Bilibili 链接提取基于 yt-dlp `bestaudio` 纯音频流下载，采用三级
 | 2 | 自动提取 Chrome cookies | Chrome 未运行时可用，通过 DPAPI 解密 + AES-256-GCM 解析 |
 | 3 | 无 Cookie 兜底 | 部分视频可能因 HTTP 412 反爬失败 |
 
-提取的 Chrome cookies 缓存 30 分钟（临时目录 `y2w_bilibili_cookies.txt`），缓存命中时直接复用。
+提取的 Chrome cookies 缓存 30 分钟（临时目录 `y2w_bilibili_cookies.txt`），缓存命中时直接复用。yt-dlp 配置了 30 秒 socket 超时和 10 次重试，提高 CDN 节点连接稳定性。
 
 ## 结果文件
 
@@ -498,4 +504,4 @@ Bilibili 链接提取基于 yt-dlp `bestaudio` 纯音频流下载，采用三级
 
 ---
 
-*README v1.0.4.0 | 基于 2026-06-12 代码状态生成 | 新增 OSS 直传*
+*README v1.0.5.0 | 基于 2026-07-02 代码状态生成 | 大文件支持、长音频分段、ASR 重试、用户列、静默轮询*

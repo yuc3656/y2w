@@ -13,7 +13,7 @@ database:
 
 storage:
   base_path: "${Y2W_STORAGE_BASE_PATH}"
-  max_file_size_mb: 500
+  max_file_size_mb: 5000
 
 asr:
   # 豆包录音文件识别模型2.0（0.8元/小时）
