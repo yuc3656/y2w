@@ -155,7 +155,7 @@
         </div>
       </template>
 
-      <el-table :data="tasks" style="width: 100%" v-loading="loading" class="dark-table">
+      <el-table :data="tasks" style="width: 100%" v-loading="loading" class="dark-table" row-key="task_id">
         <el-table-column label="状态" width="80" align="center">
           <template #default="{ row }">
             <!-- 上传中：旋转边框+进度弧长 -->
@@ -561,18 +561,51 @@ async function handleUrlSubmit() {
 }
 
 // 加载任务列表
-async function loadTasks() {
-  loading.value = true
+async function loadTasks(options = {}) {
+  const { silent = false } = options
+  if (!silent) loading.value = true
   try {
     const data = await api.get('/tasks/list', {
       params: { page: currentPage.value, page_size: pageSize },
     })
-    tasks.value = data.items || []
+    if (silent) {
+      mergeTasks(data.items || [])
+    } else {
+      tasks.value = data.items || []
+    }
     total.value = data.total || 0
   } catch (e) {
     ElMessage.error('加载任务列表失败')
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
+  }
+}
+
+// 静默合并任务数据，避免整体替换导致表格跳动
+function mergeTasks(newItems) {
+  const newMap = new Map(newItems.map(t => [t.task_id, t]))
+  const oldMap = new Map(tasks.value.map(t => [t.task_id, t]))
+
+  // 移除已不存在的任务
+  tasks.value = tasks.value.filter(t => newMap.has(t.task_id))
+
+  for (const task of tasks.value) {
+    const fresh = newMap.get(task.task_id)
+    if (fresh) {
+      // 原地更新属性，保持响应式引用不变
+      Object.keys(fresh).forEach(key => {
+        if (task[key] !== fresh[key]) {
+          task[key] = fresh[key]
+        }
+      })
+    }
+  }
+
+  // 插入新任务（新任务通常排在前面，按 API 返回顺序处理）
+  for (const item of newItems) {
+    if (!oldMap.has(item.task_id)) {
+      tasks.value.unshift(item)
+    }
   }
 }
 
@@ -596,7 +629,7 @@ function startPolling() {
       (t) => t.status === 'uploading' || t.status === 'pending' || t.status === 'processing'
     )
     if (hasActive) {
-      loadTasks()
+      loadTasks({ silent: true })
     } else {
       stopPolling()
     }
