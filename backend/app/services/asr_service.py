@@ -29,6 +29,10 @@ QUERY_URL = "https://openspeech.bytedance.com/api/v3/auc/bigmodel/query"
 POLL_INTERVAL = 5  # 秒
 POLL_TIMEOUT = 3600  # 1小时
 
+# 连接失败重试
+MAX_RETRIES = 3
+RETRY_BASE_DELAY = 1  # 秒
+
 
 class ASRResult:
     """ASR 识别结果"""
@@ -57,6 +61,23 @@ class VolcengineASRService:
                 "ASR app_id or access_token is empty. "
                 "Please configure in config.yaml"
             )
+
+    async def _retry_post(self, url: str, *, json_data: dict, headers: dict, timeout: int = 30) -> httpx.Response:
+        """带连接重试的 HTTP POST 请求"""
+        last_error = None
+        for attempt in range(MAX_RETRIES):
+            try:
+                async with httpx.AsyncClient(timeout=timeout) as client:
+                    response = await client.post(url, json=json_data, headers=headers)
+                    response.raise_for_status()
+                    return response
+            except (httpx.ConnectError, httpx.ConnectTimeout, httpx.RemoteProtocolError) as e:
+                last_error = e
+                if attempt < MAX_RETRIES - 1:
+                    delay = RETRY_BASE_DELAY * (2 ** attempt)
+                    logger.warning(f"ASR connection failed (attempt {attempt + 1}/{MAX_RETRIES}), retrying in {delay}s: {e}")
+                    await asyncio.sleep(delay)
+        raise last_error
 
     def _build_headers_submit(self, request_id: str) -> dict:
         """构建提交任务请求头"""
@@ -178,9 +199,7 @@ class VolcengineASRService:
 
         headers = self._build_headers_submit(request_id)
 
-        async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.post(SUBMIT_URL, json=payload, headers=headers)
-            response.raise_for_status()
+        response = await self._retry_post(SUBMIT_URL, json_data=payload, headers=headers, timeout=30)
 
         return self._parse_submit_response(response, request_id)
 
@@ -196,9 +215,7 @@ class VolcengineASRService:
         """
         headers = self._build_headers_query(request_id)
 
-        async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.post(QUERY_URL, json={}, headers=headers)
-            response.raise_for_status()
+        response = await self._retry_post(QUERY_URL, json_data={}, headers=headers, timeout=30)
 
         return self._parse_query_response(response)
 
@@ -285,9 +302,7 @@ class VolcengineASRService:
 
         logger.info(f"Submitting local file: {file_path}, size={len(file_data)} bytes, format={audio_format}")
 
-        async with httpx.AsyncClient(timeout=120) as client:
-            response = await client.post(SUBMIT_URL, json=payload, headers=headers)
-            response.raise_for_status()
+        response = await self._retry_post(SUBMIT_URL, json_data=payload, headers=headers, timeout=120)
 
         task_id = self._parse_submit_response(response, request_id)
 
