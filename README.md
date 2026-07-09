@@ -14,6 +14,7 @@
 - **长音频分段处理**：超过 50 分钟音频自动 FFmpeg 切段（50min/段），逐段送 ASR 后按时间戳偏移拼回，支持最长 5 小时
 - **LLM 文本优化**：DeepSeek 大模型自动修正标点、润色语句、智能分段，非关键路径失败不阻塞
 - **智能标题**：转写完成后自动生成不超过 30 字的中文摘要标题
+- **原生标题**：任务列表新增"原生标题"列，上传文件显示原文件名，B 站链接显示视频真实标题
 - **多格式导出**：TXT / SRT 字幕 / Markdown / JSON 四种格式，支持一键下载
 - **账号体系**：游客自动登录、注册登录、Cookie Token 认证（HttpOnly + SameSite=Lax + 30天有效期）
 - **四级角色**：游客 / 正式用户 / 管理员 / TOP（超级管理员），权限逐级隔离
@@ -339,7 +340,7 @@ npm install
 | `task_type` | ENUM('UPLOAD','URL') | 任务来源 |
 | `source_url` | VARCHAR(1024) | 视频来源 URL |
 | `smart_title` | VARCHAR(256) | AI 生成的智能标题 |
-| `original_filename` | VARCHAR(256) | 原始文件名 |
+| `original_filename` | VARCHAR(256) | 上传文件：原始文件名；B 站链接：视频标题 |
 | `file_path` | VARCHAR(512) | 原始文件路径 |
 | `oss_key` | VARCHAR(512) | OSS 对象存储 key（OSS 直传模式使用） |
 | `audio_path` | VARCHAR(512) | 提取的音频文件路径 |
@@ -504,4 +505,4 @@ Bilibili 链接提取基于 yt-dlp `bestaudio` 纯音频流下载，采用三级
 
 ---
 
-*README v1.0.5.0 | 基于 2026-07-02 代码状态生成 | 大文件支持、长音频分段、ASR 重试、用户列、静默轮询*
+*README v1.0.6.0 | 基于 2026-07-09 代码状态生成 | 原生标题列、大文件支持、长音频分段、ASR 重试、用户列、静默轮询*

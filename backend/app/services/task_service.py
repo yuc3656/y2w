@@ -312,14 +312,14 @@ async def process_transcribe_task(task_id: str):
                 logger.info(f"[{task_id}] Extracting video from URL: {task.source_url}")
                 video_id = extract_video_id(task.source_url) or task_id
                 output_dir = str(settings.storage.dated_upload_dir / task_id)
-                downloaded_path = await extract_video_from_url(
+                downloaded_path, video_title = await extract_video_from_url(
                     url=task.source_url,
                     output_dir=output_dir,
                     video_id=video_id,
                     prefer_audio=True,
                 )
                 task.file_path = downloaded_path
-                task.original_filename = Path(downloaded_path).name
+                task.original_filename = video_title or Path(downloaded_path).name
                 task.file_size = Path(downloaded_path).stat().st_size
                 db.commit()
                 logger.info(f"[{task_id}] Video extracted: {downloaded_path}")

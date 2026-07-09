@@ -182,7 +182,12 @@
         <el-table-column label="智能标题" min-width="200" show-overflow-tooltip align="left" header-align="center">
           <template #default="{ row }">
             <span v-if="row.smart_title" class="smart-title">{{ row.smart_title }}</span>
-            <span v-else class="muted-text">{{ row.original_filename }}</span>
+            <span v-else class="muted-text">-</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="原生标题" min-width="200" show-overflow-tooltip align="left" header-align="center">
+          <template #default="{ row }">
+            <span>{{ row.original_filename }}</span>
           </template>
         </el-table-column>
         <el-table-column label="类型" width="90" align="center">

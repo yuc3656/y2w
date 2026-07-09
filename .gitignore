@@ -32,3 +32,4 @@ data/
 # ===== 私密文档 =====
 pri_doc/
 CLAUDE.md
+start-services.bat

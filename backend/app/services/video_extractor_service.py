@@ -20,7 +20,7 @@ import shutil
 import sqlite3
 import tempfile
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Tuple
 
 from app.config import settings
 
@@ -402,11 +402,12 @@ def _run_extract_video(url: str, output_path: str, prefer_audio: bool = False) -
 
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            ydl.extract_info(url, download=True)
+            info = ydl.extract_info(url, download=True)
 
         result_path = _find_downloaded_file(output_path, prefer_audio)
-        logger.info(f"yt-dlp extraction completed: {result_path}")
-        return result_path
+        title = info.get("title") if info else None
+        logger.info(f"yt-dlp extraction completed: {result_path}, title={title}")
+        return result_path, title
     except Exception as e:
         logger.error(f"yt-dlp extraction failed: {e}")
         # 如果是 412 错误，给出更友好的提示
@@ -428,7 +429,7 @@ async def extract_video_from_url(
     output_dir: str,
     video_id: Optional[str] = None,
     prefer_audio: bool = True,
-) -> str:
+) -> Tuple[str, Optional[str]]:
     """
     从视频网站 URL 提取音视频并保存到本地
 
@@ -439,7 +440,7 @@ async def extract_video_from_url(
         prefer_audio: 是否优先提取纯音频（默认 True，因为后续需要 ASR 转写）
 
     Returns:
-        下载完成的文件路径
+        (下载完成的文件路径, 视频标题或 None)
     """
     if not video_id:
         video_id = extract_video_id(url) or "video"
