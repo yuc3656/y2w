@@ -180,15 +180,15 @@
         <div class="export-actions">
           <el-button type="success" @click="downloadResult('txt')" class="export-btn">
             <el-icon><Document /></el-icon>
-            下载 TXT
+            下载原始转写
           </el-button>
-          <el-button type="primary" @click="downloadResult('srt')" class="export-btn">
+          <el-button type="primary" @click="downloadResult('optimized')" class="export-btn">
+            <el-icon><Notebook /></el-icon>
+            下载优化文本
+          </el-button>
+          <el-button type="warning" @click="downloadResult('srt')" class="export-btn">
             <el-icon><Film /></el-icon>
             下载 SRT 字幕
-          </el-button>
-          <el-button type="warning" @click="downloadResult('md')" class="export-btn">
-            <el-icon><Notebook /></el-icon>
-            下载 Markdown
           </el-button>
           <el-button @click="downloadResult('json')" class="export-btn export-btn-default">
             <el-icon><Coin /></el-icon>
@@ -251,8 +251,25 @@ function stopPolling() {
   }
 }
 
-function downloadResult(format) {
-  window.open(`/api/tasks/${taskId}/download/${format}`, '_blank')
+async function downloadResult(format) {
+  try {
+    const resp = await fetch(`/api/tasks/${taskId}/download/${format}`)
+    if (!resp.ok) {
+      ElMessage.error('下载失败，文件不存在')
+      return
+    }
+    const blob = await resp.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = ''
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  } catch {
+    ElMessage.error('下载失败，网络错误')
+  }
 }
 
 function copyText(text, label) {

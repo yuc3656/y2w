@@ -408,6 +408,7 @@ async def download_result(
 
     format_map = {
         "txt": ("transcript.txt", "text/plain"),
+        "optimized": ("optimized.txt", "text/plain"),
         "srt": ("transcript.srt", "text/srt"),
         "md": ("transcript.md", "text/markdown"),
         "json": ("utterances.json", "application/json"),

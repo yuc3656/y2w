@@ -15,7 +15,7 @@
 - **LLM 文本优化**：DeepSeek 大模型自动修正标点、润色语句、智能分段，非关键路径失败不阻塞
 - **智能标题**：转写完成后自动生成不超过 30 字的中文摘要标题
 - **原生标题**：任务列表新增"原生标题"列，上传文件显示原文件名，B 站链接显示视频真实标题
-- **多格式导出**：TXT / SRT 字幕 / Markdown / JSON 四种格式，支持一键下载
+- **多格式导出**：原始转写 / 优化文本 / SRT 字幕 / JSON 四种格式，支持一键下载
 - **账号体系**：游客自动登录、注册登录、Cookie Token 认证（HttpOnly + SameSite=Lax + 30天有效期）
 - **四级角色**：游客 / 正式用户 / 管理员 / TOP（超级管理员），权限逐级隔离
 - **任务取消**：支持 uploading / pending / processing 三种状态的即时取消，后台任务检测 FAILED 后自动停止
@@ -465,13 +465,12 @@ Bilibili 链接提取基于 yt-dlp `bestaudio` 纯音频流下载，采用三级
 
 每个任务完成后在 `{result_dir}/YYYY/MM/DD/{task_id}/` 下生成：
 
-| 文件 | 内容 |
-|------|------|
-| `transcript.txt` | ASR 原始转写纯文本 |
-| `optimized.txt` | LLM 优化后文本 |
-| `utterances.json` | 带时间戳的逐句数据 |
-| `transcript.srt` | 标准 SRT 字幕格式 |
-| `transcript.md` | Markdown 格式（含原始 + 优化文本） |
+| 文件 | 内容 | 下载菜单 |
+|------|------|----------|
+| `transcript.txt` | ASR 原始转写纯文本 | 下载原始转写 |
+| `optimized.txt` | LLM 优化后文本 | 下载优化文本 |
+| `transcript.srt` | 标准 SRT 字幕格式 | 下载 SRT 字幕 |
+| `utterances.json` | 带时间戳的逐句数据 | 下载 JSON |
 
 ## 前端页面
 
