@@ -980,6 +980,9 @@ onUnmounted(() => {
   margin-left: auto !important;
   font-size: 13px !important;
 }
+.refresh-btn:hover {
+  color: #303133 !important;
+}
 
 /* -- Table Cell Styles -- */
 .mono-text {
@@ -1142,6 +1145,9 @@ onUnmounted(() => {
 .action-btn {
   font-size: 12px !important;
   font-weight: 500 !important;
+}
+.action-btn:hover {
+  color: #303133 !important;
 }
 
 .action-btn-cancel {
