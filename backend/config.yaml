@@ -50,6 +50,11 @@ oss:
   access_key_id: "${Y2W_OSS_ACCESS_KEY_ID}"
   access_key_secret: "${Y2W_OSS_ACCESS_KEY_SECRET}"
 
+guest_limits:
+  enabled: true
+  daily_task_limit: ${Y2W_GUEST_DAILY_TASK_LIMIT}
+  max_duration_seconds: ${Y2W_GUEST_MAX_DURATION_SECONDS}
+
 logging:
   log_dir: "${Y2W_LOG_DIR}"
   level: "${Y2W_LOG_LEVEL}"

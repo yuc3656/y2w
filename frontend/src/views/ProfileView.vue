@@ -30,16 +30,16 @@
         </div>
       </div>
 
-      <!-- 游客转正式 -->
+      <!-- 游客转正 -->
       <div v-if="user?.user_type === 'guest'" class="info-card">
-        <h3 class="card-title">转为正式用户</h3>
-        <p class="card-desc">设置登录账号、姓名和密码后，您将成为正式用户，可以通过账号密码登录。</p>
+        <h3 class="card-title">游客转正</h3>
+        <p class="card-desc">设置登录账号、姓名和密码后，您将升级为正式账号，可以通过账号密码登录。</p>
         <div class="form-grid">
           <el-input v-model="upgradeForm.username" placeholder="登录账号（3-20位字母数字下划线）" size="large" />
           <el-input v-model="upgradeForm.display_name" placeholder="用户姓名" size="large" />
           <el-input v-model="upgradeForm.password" type="password" placeholder="密码（6-20位）" size="large" show-password />
           <button class="action-btn" @click="handleUpgrade" :disabled="upgradeLoading">
-            {{ upgradeLoading ? '提交中...' : '转为正式用户' }}
+            {{ upgradeLoading ? '提交中...' : '确认转正' }}
           </button>
         </div>
       </div>
@@ -172,10 +172,10 @@ async function handleUpgrade() {
   upgradeLoading.value = true
   try {
     await api.put('/user/upgrade', upgradeForm.value)
-    ElMessage.success('转正成功')
+    ElMessage.success('升级成功')
     await fetchCurrentUser()
   } catch (e) {
-    ElMessage.error(e.message || '转正失败')
+    ElMessage.error(e.message || '升级失败')
   } finally {
     upgradeLoading.value = false
   }

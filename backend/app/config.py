@@ -134,6 +134,13 @@ class OSSConfig(BaseModel):
         return parts[0] if parts else ""
 
 
+class GuestLimitsConfig(BaseModel):
+    """游客使用限制配置"""
+    enabled: bool = True
+    daily_task_limit: int = 1
+    max_duration_seconds: int = 600
+
+
 class LoggingConfig(BaseModel):
     """日志配置"""
     log_dir: str = "D:\d-work\data\logs\y2w"
@@ -160,6 +167,7 @@ class AppConfig(BaseModel):
     video_extractor: VideoExtractorConfig = VideoExtractorConfig()
     supported_formats: SupportedFormatsConfig = SupportedFormatsConfig()
     oss: OSSConfig = OSSConfig()
+    guest_limits: GuestLimitsConfig = GuestLimitsConfig()
     logging: LoggingConfig = LoggingConfig()
 
 

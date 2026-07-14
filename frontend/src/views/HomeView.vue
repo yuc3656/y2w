@@ -173,6 +173,18 @@
               <div class="status-spin-border status-spin-border-muted"></div>
               <span class="status-badge status-pending">等待中</span>
             </div>
+            <!-- 失败：悬浮显示错误信息 -->
+            <el-tooltip
+              v-else-if="row.status === 'failed' && row.error_message"
+              :content="row.error_message"
+              placement="top"
+              effect="dark"
+              :show-after="300"
+            >
+              <span class="status-badge" :class="statusClass(row.status)">
+                {{ statusLabel(row.status) }}
+              </span>
+            </el-tooltip>
             <!-- 其他状态 -->
             <span v-else class="status-badge" :class="statusClass(row.status)">
               {{ statusLabel(row.status) }}
@@ -301,6 +313,9 @@ const videoUrl = ref('')
 
 // 上传进度追踪：{ taskId: { progress: 0-100, xhr: XMLHttpRequest } }
 const uploadingTasks = reactive({})
+
+// 已弹出过失败提示的任务ID集合，避免轮询时重复弹窗
+const notifiedFailures = new Set()
 
 const modeOptions = [
   { value: 'url', label: '网址提取', icon: 'Link' },
@@ -597,6 +612,11 @@ function mergeTasks(newItems) {
   for (const task of tasks.value) {
     const fresh = newMap.get(task.task_id)
     if (fresh) {
+      // 检测任务刚变为失败状态，弹窗提示
+      if (task.status !== 'failed' && fresh.status === 'failed' && fresh.error_message && !notifiedFailures.has(fresh.task_id)) {
+        notifiedFailures.add(fresh.task_id)
+        ElMessage.error(fresh.error_message)
+      }
       // 原地更新属性，保持响应式引用不变
       Object.keys(fresh).forEach(key => {
         if (task[key] !== fresh[key]) {

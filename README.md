@@ -18,6 +18,8 @@
 - **多格式导出**：原始转写 / 优化文本 / SRT 字幕 / JSON 四种格式，支持一键下载
 - **账号体系**：游客自动登录、注册登录、Cookie Token 认证（HttpOnly + SameSite=Lax + 30天有效期）
 - **四级角色**：游客 / 正式用户 / 管理员 / TOP（超级管理员），权限逐级隔离
+- **游客限制**：游客每日仅可转写 1 次，单次最大时长 10 分钟（可配置），超限提示转正；失败任务不计入配额
+- **游客转正**：页面右上角「游客转正」按钮直达个人主页，填写账号密码即可升级为正式用户
 - **任务取消**：支持 uploading / pending / processing 三种状态的即时取消，后台任务检测 FAILED 后自动停止
 - **一键复制**：转写结果支持一键复制到剪贴板
 - **管理员监控**：管理员可在任务列表查看每条任务归属用户，悬浮显示用户号
@@ -262,6 +264,8 @@ npm install
 | `Y2W_OSS_ENDPOINT` | OSS Endpoint | `oss-cn-hangzhou.aliyuncs.com` |
 | `Y2W_OSS_ACCESS_KEY_ID` | RAM 用户 AccessKey ID | `LTAI5tAi...` |
 | `Y2W_OSS_ACCESS_KEY_SECRET` | RAM 用户 AccessKey Secret | `fHUFCM7G1...` |
+| `Y2W_GUEST_DAILY_TASK_LIMIT` | 游客每日最大任务数 | `1`（默认，设为 0 则无限制） |
+| `Y2W_GUEST_MAX_DURATION_SECONDS` | 游客单次最大处理时长（秒） | `600`（10 分钟，设为 0 则无限制） |
 
 ### 配置段说明
 
@@ -270,6 +274,8 @@ npm install
 **ASR**：固定使用豆包录音文件识别模型 2.0（`resource_id: volc.seedasr.auc`），扁平化三个配置项 `app_id` / `access_token` / `resource_id`，不再支持多模型切换。
 
 **LLM**：通过 `Y2W_LLM_DEEPSEEK_MODEL` 可自由切换模型（如 `deepseek-v4-pro` / `deepseek-v4-flash`），无需修改代码或配置文件。
+
+**游客限制**：游客用户每日可创建的转写任务数（`Y2W_GUEST_DAILY_TASK_LIMIT`，默认 1 次）、单次最大处理时长（`Y2W_GUEST_MAX_DURATION_SECONDS`，默认 600 秒/10 分钟）。每日限制在任务创建时校验（超限弹窗提示），时长限制在音频提取后、ASR 转写前校验（节约成本）。失败/取消的任务不计入每日配额。设置为 0 则不做限制。可通过 `guest_limits.enabled: false` 关闭整个游客限制功能。
 
 **存储**：文件按 `uploads/` / `audio/` / `results/` + `logs/` 四类目录组织，启动时自动创建。所有数据文件按 `YYYY/MM/DD` 日期层级存储，便于运维管理。上传文件上限 5GB（`max_file_size_mb: 5000`），超过 50 分钟的音频自动切段处理。
 
@@ -385,7 +391,7 @@ npm install
 
 | 功能 | 游客 | 正式用户 | 管理员 | TOP |
 |------|:----:|:--------:|:------:|:---:|
-| 创建任务 | ✓ | ✓ | ✓ | ✓ |
+| 创建任务 | ✓（限制） | ✓ | ✓ | ✓ |
 | 操作自己的任务 | ✓ | ✓ | ✓ | ✓ |
 | 查看/删除所有任务 | - | - | ✓ | ✓ |
 | 游客转正 | ✓ | - | - | - |
@@ -504,4 +510,6 @@ Bilibili 链接提取基于 yt-dlp `bestaudio` 纯音频流下载，采用三级
 
 ---
 
-*README v1.0.6.0 | 基于 2026-07-09 代码状态生成 | 原生标题列、大文件支持、长音频分段、ASR 重试、用户列、静默轮询*
+## 更新公告
+
+详见 [更新公告.md](./更新公告.md)

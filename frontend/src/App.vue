@@ -27,6 +27,13 @@
         <!-- 右侧用户菜单 -->
         <div class="header-right">
           <template v-if="authState.user">
+            <!-- 游客：游客转正按钮 -->
+            <button
+              v-if="authState.user.user_type === 'guest'"
+              class="upgrade-btn"
+              @click="$router.push('/profile')"
+            >游客转正</button>
+
             <el-dropdown trigger="click" @command="handleCommand">
               <span class="user-trigger">
                 <span class="user-name">{{ authState.user.display_name }}</span>
@@ -291,6 +298,25 @@ onMounted(() => {
 .login-trigger:hover {
   border-color: var(--y2w-green-border);
   color: var(--y2w-green);
+}
+
+/* 游客转正按钮 */
+.upgrade-btn {
+  background: rgba(42,219,92,0.15);
+  border: 1px solid rgba(42,219,92,0.35);
+  border-radius: var(--y2w-r-sm);
+  color: var(--y2w-green);
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+  white-space: nowrap;
+}
+.upgrade-btn:hover {
+  background: rgba(42,219,92,0.25);
+  border-color: rgba(42,219,92,0.55);
+  color: #fff;
 }
 
 .dropdown-info {

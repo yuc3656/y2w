@@ -172,9 +172,9 @@ def logout_user(db: Session, token: str):
 def upgrade_guest_to_user(
     db: Session, user: SysUser, username: str, display_name: str, password: str
 ) -> SysUser:
-    """临时用户转正式用户"""
+    """游客升级为正式用户"""
     if user.user_type != UserType.GUEST:
-        raise ValueError("仅临时用户可转为正式用户")
+        raise ValueError("仅游客可升级为正式用户")
 
     # 检查用户名是否已被占用
     existing = db.query(SysUser).filter(SysUser.username == username).first()

@@ -8,14 +8,17 @@ import asyncio
 import json
 import logging
 import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import SessionLocal
 from app.models.task import TranscribeTask, TaskStatus, TaskType
+from app.models.user import SysUser, UserType
 from app.services.audio_service import (
     extract_audio, is_video_file, get_media_duration,
     split_audio, CHUNK_DURATION,
@@ -33,6 +36,24 @@ logger = logging.getLogger(__name__)
 def generate_task_id() -> str:
     """生成任务唯一标识"""
     return f"y2w_{uuid.uuid4().hex[:16]}"
+
+
+def check_guest_daily_limit(db: Session, user_no: int) -> None:
+    """检查游客每日创建任务数量限制，超限抛出 HTTPException"""
+    cfg = settings.guest_limits
+    if not cfg.enabled:
+        return
+    today_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    count = db.query(TranscribeTask).filter(
+        TranscribeTask.user_no == user_no,
+        TranscribeTask.created_at >= today_start,
+        TranscribeTask.status != TaskStatus.FAILED,
+    ).count()
+    if count >= cfg.daily_task_limit:
+        raise HTTPException(
+            status_code=403,
+            detail=f"游客每天仅可转写{cfg.daily_task_limit}次，请注册正式账号后继续使用",
+        )
 
 
 def create_task(
@@ -380,6 +401,18 @@ async def process_transcribe_task(task_id: str):
             duration = await get_media_duration(task.audio_path)
             task.duration = duration
             db.commit()
+
+            # 游客时长限制检查
+            if settings.guest_limits.enabled:
+                user = db.query(SysUser).filter(SysUser.user_no == task.user_no).first()
+                if user and user.user_type == UserType.GUEST:
+                    max_dur = settings.guest_limits.max_duration_seconds
+                    if duration > max_dur:
+                        max_min = max_dur // 60
+                        raise ValueError(
+                            f"游客仅可处理{max_min}分钟以内的音视频，当前时长{duration / 60:.1f}分钟，"
+                            f"请注册正式账号后继续使用"
+                        )
 
             # 取消检测：ASR 转写前
             db.refresh(task)

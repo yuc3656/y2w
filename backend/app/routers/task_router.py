@@ -17,6 +17,7 @@ from app.routers.auth_router import get_current_user_dep
 from app.services.task_service import (
     create_task, run_transcribe_task, init_upload_task,
     finalize_upload, finalize_oss_upload, fail_upload_task,
+    check_guest_daily_limit,
 )
 from app.services.video_extractor_service import is_supported_url
 from app.services import oss_service
@@ -54,6 +55,10 @@ async def upload_init(
             status_code=400,
             detail=f"文件大小 {file_size / 1024 / 1024:.1f}MB 超过限制 {settings.storage.max_file_size_mb}MB",
         )
+
+    # 游客每日任务数量限制
+    if user.user_type == UserType.GUEST:
+        check_guest_daily_limit(db, user.user_no)
 
     # 判断是否使用 OSS 直传模式
     if settings.oss.is_configured:
@@ -268,6 +273,10 @@ async def submit_url(
             status_code=400,
             detail=f"暂不支持该视频网站，目前支持: Bilibili (bilibili.com, b23.tv)",
         )
+
+    # 游客每日任务数量限制
+    if user.user_type == UserType.GUEST:
+        check_guest_daily_limit(db, user.user_no)
 
     # 创建占位任务记录（文件路径待视频提取后更新）
     placeholder_path = str(settings.storage.upload_dir / "pending" / f"url_{asyncio.get_event_loop().time()}")

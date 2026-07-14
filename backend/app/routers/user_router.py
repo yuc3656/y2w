@@ -47,15 +47,15 @@ class SetUserStatusRequest(BaseModel):
 
 # ========== 个人主页 ==========
 
-@router.put("/upgrade", summary="临时用户转正式用户")
+@router.put("/upgrade", summary="游客转正")
 async def upgrade_guest(
     body: UpgradeRequest,
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    """临时用户转为正式用户"""
+    """游客升级为正式用户"""
     if user.user_type != UserType.GUEST:
-        raise HTTPException(status_code=400, detail="仅临时用户可转为正式用户")
+        raise HTTPException(status_code=400, detail="仅游客可升级为正式用户")
     if not body.username or len(body.username) < 3 or len(body.username) > 20:
         raise HTTPException(status_code=400, detail="账号长度需为3-20位")
     if not body.username.replace("_", "").isalnum():
