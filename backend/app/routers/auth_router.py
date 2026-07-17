@@ -44,6 +44,10 @@ class RegisterRequest(BaseModel):
     captcha_verify_param: str = ""
 
 
+class GuestLoginRequest(BaseModel):
+    captcha_verify_param: str = ""
+
+
 class GuestUpgradeRequest(BaseModel):
     display_name: str
     password: str
@@ -142,8 +146,14 @@ async def sms_send(request: Request, body: SmsSendRequest, db: Session = Depends
 
 
 @router.post("/guest", summary="游客访问（创建临时用户）")
-async def guest_login(request: Request, response: Response, db: Session = Depends(get_db)):
-    """创建临时用户并自动登录"""
+async def guest_login(
+    request: Request, response: Response,
+    body: GuestLoginRequest = GuestLoginRequest(),
+    db: Session = Depends(get_db),
+):
+    """创建临时用户并自动登录（需人机验证）"""
+    if not verify_captcha(body.captcha_verify_param):
+        raise HTTPException(status_code=400, detail="人机验证未通过")
     ip = _get_client_ip(request)
     user, token = create_guest_user(db, ip=ip)
     _set_token_cookie(response, token)

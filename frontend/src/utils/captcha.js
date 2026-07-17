@@ -2,6 +2,22 @@
  * 阿里云验证码2.0 工具
  */
 let _cfg = null
+let _sdkLoaded = false
+
+function loadSdk() {
+  return new Promise((resolve) => {
+    if (_sdkLoaded || typeof window.initAliyunCaptcha !== 'undefined') {
+      _sdkLoaded = true
+      resolve()
+      return
+    }
+    const s = document.createElement('script')
+    s.src = 'https://o.alicdn.com/captcha-frontend/aliyunCaptcha/AliyunCaptcha.js'
+    s.onload = () => { _sdkLoaded = true; resolve() }
+    s.onerror = () => resolve()
+    document.head.appendChild(s)
+  })
+}
 
 export async function loadCaptchaConfig() {
   try {
@@ -9,6 +25,7 @@ export async function loadCaptchaConfig() {
     _cfg = await api.get('/auth/captcha')
     if (_cfg.app_key && !_cfg.disabled) {
       window.AliyunCaptchaConfig = { region: 'cn', prefix: _cfg.app_key }
+      await loadSdk()
     }
   } catch {
     _cfg = { disabled: true }
@@ -34,11 +51,13 @@ export function showCaptcha() {
       mode: 'popup',
       language: 'cn',
       button: '#' + id,
-      captchaVerifyCallback(param) {
-        resolve(param)
+      captchaVerifyCallback(captchaVerifyParam) {
+        resolve(captchaVerifyParam)
+        return new Promise((r) => r({ captchaResult: true }))
       },
     })
 
-    setTimeout(() => document.getElementById(id)?.click(), 200)
+    // 首次初始化较慢，给充足延迟
+    setTimeout(() => document.getElementById(id)?.click(), 300)
   })
 }

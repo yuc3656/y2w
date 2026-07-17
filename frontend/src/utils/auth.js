@@ -29,8 +29,10 @@ export async function fetchCurrentUser() {
 /**
  * 游客登录
  */
-export async function guestLogin() {
-  const data = await api.post('/auth/guest')
+export async function guestLogin(captchaVerifyParam) {
+  const data = await api.post('/auth/guest', {
+    captcha_verify_param: captchaVerifyParam || '',
+  })
   authState.user = data.user
   return data
 }

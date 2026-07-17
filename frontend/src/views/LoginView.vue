@@ -140,9 +140,11 @@ async function refreshCaptcha() {
 }
 
 async function handleGuestLogin() {
+  let captchaParam = ''
+  try { captchaParam = await showCaptcha() } catch { return }
   loading.value = true
   try {
-    await guestLogin()
+    await guestLogin(captchaParam)
     ElMessage.success('游客登录成功')
     router.push('/')
   } catch (e) {
