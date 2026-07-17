@@ -11,7 +11,7 @@ from app.database import get_db
 from app.models.user import SysUser, UserType
 from app.services.auth_service import (
     create_guest_user, register_user, login_user,
-    get_current_user, logout_user,
+    get_current_user, logout_user, login_by_phone,
 )
 from app.services.captcha_service import verify_captcha
 from app.services.sms_service import send_sms_code, verify_sms_code
@@ -32,6 +32,12 @@ TOKEN_MAX_AGE = 30 * 24 * 3600  # 30 天
 class LoginRequest(BaseModel):
     username: str
     password: str
+    captcha_verify_param: str = ""
+
+
+class PhoneLoginRequest(BaseModel):
+    phone: str
+    sms_code: str
     captcha_verify_param: str = ""
 
 
@@ -181,6 +187,29 @@ async def login(request: Request, response: Response, body: LoginRequest, db: Se
     ip = _get_client_ip(request)
     try:
         user, token = login_user(db, body.username, body.password, ip=ip)
+    except BusinessException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
+
+    _set_token_cookie(response, token)
+    return {"message": "登录成功", "user": user.to_dict()}
+
+
+@router.post("/login/phone", summary="手机号验证码登录")
+async def phone_login(
+    request: Request, response: Response,
+    body: PhoneLoginRequest, db: Session = Depends(get_db),
+):
+    """通过手机号+短信验证码登录"""
+    if not verify_captcha(body.captcha_verify_param):
+        raise HTTPException(status_code=400, detail="人机验证未通过")
+    if not settings.sms.enabled:
+        raise HTTPException(status_code=400, detail="短信服务未启用")
+    if not verify_sms_code(db, body.phone, body.sms_code):
+        raise HTTPException(status_code=400, detail="短信验证码错误或已过期")
+
+    ip = _get_client_ip(request)
+    try:
+        user, token = login_by_phone(db, body.phone, ip=ip)
     except BusinessException as e:
         raise HTTPException(status_code=e.status_code, detail=e.message)
 

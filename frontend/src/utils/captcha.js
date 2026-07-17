@@ -2,22 +2,20 @@
  * 阿里云验证码2.0 工具
  */
 let _cfg = null
-let _sdkLoaded = false
+let _sdkPromise = null
 
-function loadSdk() {
-  return new Promise((resolve) => {
-    if (_sdkLoaded || typeof window.initAliyunCaptcha !== 'undefined') {
-      _sdkLoaded = true
-      resolve()
-      return
-    }
-    const s = document.createElement('script')
-    s.src = 'https://o.alicdn.com/captcha-frontend/aliyunCaptcha/AliyunCaptcha.js'
-    s.onload = () => { _sdkLoaded = true; resolve() }
-    s.onerror = () => resolve()
-    document.head.appendChild(s)
-  })
-}
+// 模块加载时立即开始加载 SDK，不等配置
+_sdkPromise = new Promise((resolve) => {
+  if (typeof window.initAliyunCaptcha !== 'undefined') {
+    resolve()
+    return
+  }
+  const s = document.createElement('script')
+  s.src = 'https://o.alicdn.com/captcha-frontend/aliyunCaptcha/AliyunCaptcha.js'
+  s.onload = () => { resolve() }
+  s.onerror = () => resolve()
+  document.head.appendChild(s)
+})
 
 export async function loadCaptchaConfig() {
   try {
@@ -25,8 +23,9 @@ export async function loadCaptchaConfig() {
     _cfg = await api.get('/auth/captcha')
     if (_cfg.app_key && !_cfg.disabled) {
       window.AliyunCaptchaConfig = { region: 'cn', prefix: _cfg.app_key }
-      await loadSdk()
     }
+    // 确保 SDK 已加载
+    await _sdkPromise
   } catch {
     _cfg = { disabled: true }
   }
@@ -35,7 +34,10 @@ export async function loadCaptchaConfig() {
 export function showCaptcha() {
   if (!_cfg || _cfg.disabled) return Promise.resolve('')
 
-  return new Promise((resolve) => {
+  return new Promise(async (resolve) => {
+    // 等待 SDK 就绪
+    await _sdkPromise
+
     const id = '_y2w_captcha_btn'
     let btn = document.getElementById(id)
     if (!btn) {
@@ -57,7 +59,6 @@ export function showCaptcha() {
       },
     })
 
-    // 首次初始化较慢，给充足延迟
     setTimeout(() => document.getElementById(id)?.click(), 300)
   })
 }

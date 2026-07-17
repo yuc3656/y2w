@@ -157,7 +157,19 @@ _CRAWLER_PATTERN = re.compile(
 )
 
 if _frontend_dist.is_dir() and any(_frontend_dist.iterdir()):
-    app.mount("/assets", StaticFiles(directory=str(_frontend_dist / "assets")), name="assets")
+
+    # 带哈希的静态资源 — 长期缓存（文件名含哈希，更新后自动失效）
+    class _AssetsStaticFiles(StaticFiles):
+        async def __call__(self, scope, receive, send):
+            async def send_with_cache(message):
+                if message["type"] == "http.response.start":
+                    headers = dict(message.get("headers", []))
+                    headers[b"cache-control"] = b"public, max-age=31536000, immutable"
+                    message["headers"] = list(headers.items())
+                await send(message)
+            await super().__call__(scope, receive, send_with_cache)
+
+    app.mount("/assets", _AssetsStaticFiles(directory=str(_frontend_dist / "assets")), name="assets")
 
     @app.get("/{path:path}")
     async def serve_frontend(path: str, request: Request):
@@ -168,13 +180,20 @@ if _frontend_dist.is_dir() and any(_frontend_dist.iterdir()):
         if path == "" and _CRAWLER_PATTERN.search(user_agent):
             landing = _frontend_dist / "landing.html"
             if landing.is_file():
-                return FileResponse(str(landing))
-            return FileResponse(str(_frontend_dist / "index.html"))
+                resp = FileResponse(str(landing))
+                resp.headers["Cache-Control"] = "no-cache"
+                return resp
 
         file = _frontend_dist / path
+        resp = None
         if file.is_file() and not path.startswith("api"):
-            return FileResponse(str(file))
-        return FileResponse(str(_frontend_dist / "index.html"))
+            resp = FileResponse(str(file))
+        else:
+            resp = FileResponse(str(_frontend_dist / "index.html"))
+
+        # index.html 短缓存（5分钟），部署后 5 分钟内所有用户自动获得新版本
+        resp.headers["Cache-Control"] = "public, max-age=300"
+        return resp
 
     logger.info(f"生产模式：前端静态文件挂载于 {_frontend_dist}")
 else:

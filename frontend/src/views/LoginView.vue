@@ -50,11 +50,35 @@
 
       <!-- 登录表单 -->
       <div v-if="activeTab === 'login'" class="auth-form">
-        <el-input v-model="loginForm.username" placeholder="登录账号" :prefix-icon="User" size="large" />
-        <el-input v-model="loginForm.password" type="password" placeholder="密码" :prefix-icon="Lock" size="large" show-password @keyup.enter="handleLogin" />
-        <button class="submit-btn" @click="handleLogin" :disabled="loginLoading">
-          {{ loginLoading ? '登录中...' : '登录' }}
-        </button>
+        <!-- 登录方式切换 -->
+        <div class="login-mode-tabs">
+          <button class="login-mode-tab" :class="{ active: loginMode === 'password' }" @click="loginMode = 'password'">账号密码</button>
+          <button class="login-mode-tab" :class="{ active: loginMode === 'phone' }" @click="loginMode = 'phone'">手机号</button>
+        </div>
+
+        <!-- 账号密码登录 -->
+        <div v-if="loginMode === 'password'" style="display:flex;flex-direction:column;gap:12px">
+          <el-input v-model="loginForm.username" placeholder="登录账号" :prefix-icon="User" size="large" />
+          <el-input v-model="loginForm.password" type="password" placeholder="密码" :prefix-icon="Lock" size="large" show-password @keyup.enter="handleLogin" />
+          <button class="submit-btn" @click="handleLogin" :disabled="loginLoading">
+            {{ loginLoading ? '登录中...' : '登录' }}
+          </button>
+        </div>
+
+        <!-- 手机号登录 -->
+        <div v-if="loginMode === 'phone'" style="display:flex;flex-direction:column;gap:12px">
+          <el-input v-model="phoneLoginForm.phone" placeholder="手机号（11位）" size="large" maxlength="11" />
+          <div class="sms-code-row">
+            <el-input v-model="phoneLoginForm.smsCode" placeholder="短信验证码" size="large" maxlength="6" />
+            <button class="captcha-btn sms-btn" @click="handlePhoneLoginSendSms" :disabled="phoneLoginSmsCd > 0">
+              <span v-if="phoneLoginSmsCd > 0">{{ phoneLoginSmsCd }}s</span>
+              <span v-else>获取验证码</span>
+            </button>
+          </div>
+          <button class="submit-btn" @click="handlePhoneLogin" :disabled="phoneLoginLoading">
+            {{ phoneLoginLoading ? '登录中...' : '登录' }}
+          </button>
+        </div>
       </div>
 
       <!-- 忘记密码表单 -->
@@ -102,7 +126,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { User, Lock, UserFilled } from '@element-plus/icons-vue'
 import api from '../utils/api'
-import { authState, guestLogin, login, register, fetchCurrentUser, sendSmsCode } from '../utils/auth'
+import { authState, guestLogin, login, register, fetchCurrentUser, sendSmsCode, phoneLogin } from '../utils/auth'
 import { showCaptcha } from '../utils/captcha'
 
 const router = useRouter()
@@ -116,8 +140,12 @@ const captchaId = ref('')
 const captchaQuestion = ref('')
 const smsCountdown = ref(0)
 
-const loginForm = ref({ username: '', password: '', captchaAnswer: '' })
-const registerForm = ref({ username: '', displayName: '', password: '', phone: '', smsCode: '', captchaAnswer: '' })
+const loginMode = ref('password')
+const loginForm = ref({ username: '', password: '' })
+const phoneLoginForm = ref({ phone: '', smsCode: '' })
+const phoneLoginLoading = ref(false)
+const phoneLoginSmsCd = ref(0)
+const registerForm = ref({ username: '', displayName: '', password: '', phone: '', smsCode: '' })
 const resetForm = ref({ phone: '', smsCode: '', newPassword: '', captchaAnswer: '' })
 const resetLoading = ref(false)
 const resetSmsCountdown = ref(0)
@@ -170,6 +198,44 @@ async function handleLogin() {
     ElMessage.error(e.message || '登录失败')
   } finally {
     loginLoading.value = false
+  }
+}
+
+async function handlePhoneLoginSendSms() {
+  const phone = phoneLoginForm.value.phone
+  if (!phone || !/^1\d{10}$/.test(phone)) {
+    ElMessage.warning('请输入正确的手机号')
+    return
+  }
+  let captchaParam = ''
+  try { captchaParam = await showCaptcha() } catch { return }
+  try {
+    await sendSmsCode(phone, captchaParam, 'phone_login')
+    ElMessage.success('验证码已发送')
+    startSmsCountdown(phoneLoginSmsCd)
+  } catch (e) {
+    if (e.message && e.message.includes('60秒')) startSmsCountdown(phoneLoginSmsCd)
+    ElMessage.error(e.message || '发送失败')
+  }
+}
+
+async function handlePhoneLogin() {
+  const f = phoneLoginForm.value
+  if (!f.phone || !f.smsCode) {
+    ElMessage.warning('请填写手机号和验证码')
+    return
+  }
+  let captchaParam = ''
+  try { captchaParam = await showCaptcha() } catch { return }
+  phoneLoginLoading.value = true
+  try {
+    await phoneLogin(f.phone, f.smsCode, captchaParam)
+    ElMessage.success('登录成功')
+    router.push('/')
+  } catch (e) {
+    ElMessage.error(e.message || '登录失败')
+  } finally {
+    phoneLoginLoading.value = false
   }
 }
 
@@ -433,6 +499,30 @@ async function handleResetPassword() {
   background: rgba(42,219,92,0.12);
   color: var(--y2w-green);
   box-shadow: 0 0 8px rgba(42,219,92,0.06);
+}
+
+/* 登录方式切换 */
+.login-mode-tabs {
+  display: flex;
+  margin-bottom: 12px;
+  background: rgba(255,255,255,0.03);
+  border-radius: var(--y2w-r-sm);
+  padding: 2px;
+}
+.login-mode-tab {
+  flex: 1;
+  padding: 5px 0;
+  background: transparent;
+  border: none;
+  border-radius: calc(var(--y2w-r-sm) - 2px);
+  color: var(--y2w-text-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+}
+.login-mode-tab.active {
+  background: rgba(42,219,92,0.1);
+  color: var(--y2w-green);
 }
 
 /* 表单 */

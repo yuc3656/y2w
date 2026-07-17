@@ -210,6 +210,34 @@ def update_password(db: Session, user: SysUser, old_password: str, new_password:
     return user
 
 
+def login_by_phone(db: Session, phone: str, ip: Optional[str] = None) -> tuple[SysUser, str]:
+    """
+    通过手机号+短信验证码登录
+
+    Returns:
+        (user, token)
+
+    Raises:
+        BusinessException: 手机号未注册 / 账号被禁用
+    """
+    user = db.query(SysUser).filter(
+        SysUser.phone == phone, SysUser.phone_verified == True
+    ).first()
+    if not user:
+        raise BusinessException("该手机号未注册", 404)
+    if user.status == "disabled":
+        raise BusinessException("账号已被禁用", 403)
+    if user.user_type == UserType.TOP:
+        raise BusinessException("TOP 用户无法通过手机号登录", 400)
+
+    token = _create_session(db, user.user_no, ip)
+    user.last_login_at = datetime.now()
+    db.commit()
+    db.refresh(user)
+    logger.info(f"Phone login: user_no={user.user_no}, phone={phone}")
+    return user, token
+
+
 def invalidate_user_sessions(db: Session, user_no: int):
     """使用户所有会话失效（禁用时调用）"""
     db.query(SysUserSession).filter(SysUserSession.user_no == user_no).delete()

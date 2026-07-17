@@ -29,6 +29,16 @@ export async function fetchCurrentUser() {
 /**
  * 游客登录
  */
+export async function phoneLogin(phone, smsCode, captchaVerifyParam) {
+  const data = await api.post('/auth/login/phone', {
+    phone,
+    sms_code: smsCode,
+    captcha_verify_param: captchaVerifyParam || '',
+  })
+  authState.user = data.user
+  return data
+}
+
 export async function guestLogin(captchaVerifyParam) {
   const data = await api.post('/auth/guest', {
     captcha_verify_param: captchaVerifyParam || '',
