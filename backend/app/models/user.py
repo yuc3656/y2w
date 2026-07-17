@@ -36,6 +36,8 @@ class SysUser(Base):
     status: Mapped[UserStatus] = mapped_column(
         Enum(UserStatus), default=UserStatus.ACTIVE, comment="用户状态"
     )
+    phone: Mapped[str | None] = mapped_column(String(20), default=None, comment="手机号")
+    phone_verified: Mapped[bool] = mapped_column(default=False, comment="手机号是否已验证")
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, comment="最后登录时间")
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), comment="创建时间"
@@ -45,7 +47,7 @@ class SysUser(Base):
     )
 
     def to_dict(self) -> dict:
-        return {
+        result = {
             "id": self.id,
             "user_no": self.user_no,
             "username": self.username,
@@ -55,6 +57,14 @@ class SysUser(Base):
             "last_login_at": self.last_login_at.isoformat() if self.last_login_at else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
+        # 手机号脱敏显示
+        if self.phone and self.phone_verified:
+            p = self.phone
+            result["phone"] = p[:3] + "****" + p[-4:] if len(p) >= 7 else "***"
+        else:
+            result["phone"] = None
+        result["phone_verified"] = bool(self.phone_verified)
+        return result
 
 
 class SysUserSession(Base):

@@ -141,9 +141,57 @@ class GuestLimitsConfig(BaseModel):
     max_duration_seconds: int = 600
 
 
+class UserQuotaConfig(BaseModel):
+    """用户月度配额配置"""
+    default_monthly_limit_seconds: int = 18000   # 5 小时
+    guest_monthly_limit_seconds: int = 3600      # 1 小时
+
+
+class RateLimitConfig(BaseModel):
+    """全局速率限制配置"""
+    per_minute: int = 3
+    per_hour: int = 30
+    per_day: int = 60
+
+
+class AnomalyDetectionConfig(BaseModel):
+    """异常检测配置"""
+    rapid_task_threshold: int = 5
+    rapid_task_window_seconds: int = 60
+    mass_register_threshold: int = 10
+    mass_register_window_seconds: int = 3600
+
+
+class CaptchaConfig(BaseModel):
+    """阿里云验证码2.0 配置"""
+    app_key: str = ""         # 身份标（控制台获取）
+    scene_id: str = ""        # 场景ID
+    endpoint: str = "captcha.cn-shanghai.aliyuncs.com"
+
+
+class EmailConfig(BaseModel):
+    """邮件告警配置"""
+    enabled: bool = False
+    smtp_host: str = ""
+    smtp_port: int = 587
+    username: str = ""
+    password: str = ""
+    from_addr: str = ""
+    to_addrs: str = ""
+
+
+class SMSConfig(BaseModel):
+    """短信服务配置（阿里云短信）"""
+    enabled: bool = False
+    access_key_id: str = ""
+    access_key_secret: str = ""
+    sign_name: str = ""
+    template_code: str = ""
+
+
 class LoggingConfig(BaseModel):
     """日志配置"""
-    log_dir: str = "D:\d-work\data\logs\y2w"
+    log_dir: str = r"D:\d-work\data\logs\y2w"
     level: str = "INFO"
     max_size_mb: int = 10  # 单个日志文件最大大小（MB）
     backup_count: int = 5  # 保留的日志文件数量
@@ -168,6 +216,12 @@ class AppConfig(BaseModel):
     supported_formats: SupportedFormatsConfig = SupportedFormatsConfig()
     oss: OSSConfig = OSSConfig()
     guest_limits: GuestLimitsConfig = GuestLimitsConfig()
+    user_quota: UserQuotaConfig = UserQuotaConfig()
+    rate_limit: RateLimitConfig = RateLimitConfig()
+    anomaly_detection: AnomalyDetectionConfig = AnomalyDetectionConfig()
+    email: EmailConfig = EmailConfig()
+    sms: SMSConfig = SMSConfig()
+    captcha: CaptchaConfig = CaptchaConfig()
     logging: LoggingConfig = LoggingConfig()
 
 

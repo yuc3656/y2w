@@ -19,8 +19,12 @@ from app.services.task_service import (
     finalize_upload, finalize_oss_upload, fail_upload_task,
     check_guest_daily_limit,
 )
+from app.services.rate_limit_service import check_rate_limit
+from app.services.quota_service import check_and_raise_if_quota_exceeded
+from app.services.anomaly_service import check_rapid_tasks, detect_and_alert
 from app.services.video_extractor_service import is_supported_url
 from app.services import oss_service
+from app.exceptions import BusinessException
 
 logger = logging.getLogger(__name__)
 
@@ -56,9 +60,28 @@ async def upload_init(
             detail=f"文件大小 {file_size / 1024 / 1024:.1f}MB 超过限制 {settings.storage.max_file_size_mb}MB",
         )
 
-    # 游客每日任务数量限制
-    if user.user_type == UserType.GUEST:
-        check_guest_daily_limit(db, user.user_no)
+    # 速率限制（所有用户）
+    check_rate_limit(db, user.user_no)
+
+    # 异常检测：高频任务
+    rapid_count = check_rapid_tasks(db, user.user_no)
+    if rapid_count >= settings.anomaly_detection.rapid_task_threshold:
+        detect_and_alert(db, user.user_no, "rapid_task", {
+            "count": rapid_count,
+            "window_seconds": settings.anomaly_detection.rapid_task_window_seconds,
+        })
+        raise BusinessException("操作过于频繁，请稍后再试", 429)
+
+    # 非 TOP 用户需要绑定手机号，否则降级为游客权益
+    need_phone = user.user_type != UserType.TOP and not (user.phone and user.phone_verified)
+    if user.user_type == UserType.GUEST or need_phone:
+        # 游客/未认证用户每日任务数量限制
+        check_guest_daily_limit(db, user.user_no, is_guest=user.user_type == UserType.GUEST)
+        # 游客/未认证用户月配额限制
+        check_and_raise_if_quota_exceeded(db, user.user_no)
+    else:
+        # 正式用户月配额限制
+        check_and_raise_if_quota_exceeded(db, user.user_no)
 
     # 判断是否使用 OSS 直传模式
     if settings.oss.is_configured:
@@ -163,11 +186,11 @@ async def upload_file_content(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Upload failed for task {task_id}: {e}", exc_info=True)
+        logger.error(f"Upload failed for task {task_id}: {type(e).__name__}: {e}", exc_info=True)
         if file_path.exists():
             file_path.unlink(missing_ok=True)
-        fail_upload_task(db, task_id, f"上传失败: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"上传失败: {str(e)}")
+        fail_upload_task(db, task_id, "上传失败，请稍后重试")
+        raise BusinessException("上传失败，请稍后重试")
 
 
 @router.post("/upload/{task_id}/finalize-oss", summary="OSS 直传完成后最终确认")
@@ -274,9 +297,28 @@ async def submit_url(
             detail=f"暂不支持该视频网站，目前支持: Bilibili (bilibili.com, b23.tv)",
         )
 
-    # 游客每日任务数量限制
-    if user.user_type == UserType.GUEST:
-        check_guest_daily_limit(db, user.user_no)
+    # 速率限制（所有用户）
+    check_rate_limit(db, user.user_no)
+
+    # 异常检测：高频任务
+    rapid_count = check_rapid_tasks(db, user.user_no)
+    if rapid_count >= settings.anomaly_detection.rapid_task_threshold:
+        detect_and_alert(db, user.user_no, "rapid_task", {
+            "count": rapid_count,
+            "window_seconds": settings.anomaly_detection.rapid_task_window_seconds,
+        })
+        raise BusinessException("操作过于频繁，请稍后再试", 429)
+
+    # 非 TOP 用户需要绑定手机号，否则降级为游客权益
+    need_phone = user.user_type != UserType.TOP and not (user.phone and user.phone_verified)
+    if user.user_type == UserType.GUEST or need_phone:
+        # 游客/未认证用户每日任务数量限制
+        check_guest_daily_limit(db, user.user_no, is_guest=user.user_type == UserType.GUEST)
+        # 游客/未认证用户月配额限制
+        check_and_raise_if_quota_exceeded(db, user.user_no)
+    else:
+        # 正式用户月配额限制
+        check_and_raise_if_quota_exceeded(db, user.user_no)
 
     # 创建占位任务记录（文件路径待视频提取后更新）
     placeholder_path = str(settings.storage.upload_dir / "pending" / f"url_{asyncio.get_event_loop().time()}")

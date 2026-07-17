@@ -9,10 +9,11 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, Response, JSONResponse
 
 from app.config import settings
 from app.database import init_db
+from app.exceptions import BusinessException
 from app.routers.task_router import router as task_router
 from app.routers.auth_router import router as auth_router
 from app.routers.user_router import router as user_router
@@ -86,6 +87,26 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# —— 全局异常处理器 ——
+# 业务异常：消息直接返回给前端展示
+@app.exception_handler(BusinessException)
+async def business_exception_handler(request: Request, exc: BusinessException):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.message},
+    )
+
+
+# 未预期的系统异常：日志记录完整堆栈，前端仅返回通用提示
+@app.exception_handler(Exception)
+async def general_exception_handler(request: Request, exc: Exception):
+    logger.error(f"Unhandled exception: {type(exc).__name__}: {exc}", exc_info=True)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "处理异常，请稍后重试"},
+    )
+
 
 # 注册路由
 app.include_router(task_router)

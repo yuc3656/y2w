@@ -23,6 +23,10 @@
             <span class="info-label">类型</span>
             <el-tag :type="userTagType" size="small" effect="dark" round>{{ userTypeLabel }}</el-tag>
           </div>
+          <div class="info-item" v-if="user?.phone">
+            <span class="info-label">认证手机号</span>
+            <span class="info-value">{{ user.phone }}</span>
+          </div>
           <div class="info-item">
             <span class="info-label">创建时间</span>
             <span class="info-value">{{ formatDate(user?.created_at) }}</span>
@@ -30,16 +34,67 @@
         </div>
       </div>
 
+      <!-- 配额信息 -->
+      <div class="info-card">
+        <h3 class="card-title">本月额度</h3>
+        <div v-if="quotaInfo?.unlimited" class="quota-row">
+          <div class="quota-item">
+            <span class="quota-val" style="color: var(--y2w-green)">无限制</span>
+          </div>
+        </div>
+        <div v-else class="quota-row">
+          <div class="quota-item">
+            <span class="quota-label">总额度</span>
+            <span class="quota-val">{{ formatDuration(quotaInfo?.total_seconds || 0) }}</span>
+          </div>
+          <div class="quota-item">
+            <span class="quota-label">已使用</span>
+            <span class="quota-val">{{ formatDuration(quotaInfo?.used_seconds || 0) }}</span>
+          </div>
+          <div class="quota-item">
+            <span class="quota-label">剩余</span>
+            <span class="quota-val" style="color: var(--y2w-green)">{{ formatDuration(quotaInfo?.remaining_seconds || 0) }}</span>
+          </div>
+        </div>
+      </div>
+
       <!-- 游客转正 -->
       <div v-if="user?.user_type === 'guest'" class="info-card">
         <h3 class="card-title">游客转正</h3>
-        <p class="card-desc">设置登录账号、姓名和密码后，您将升级为正式账号，可以通过账号密码登录。</p>
+        <p class="card-desc">设置登录账号、姓名、密码并绑定手机号后，您将升级为正式账号，可以通过账号密码登录。</p>
         <div class="form-grid">
           <el-input v-model="upgradeForm.username" placeholder="登录账号（3-20位字母数字下划线）" size="large" />
           <el-input v-model="upgradeForm.display_name" placeholder="用户姓名" size="large" />
           <el-input v-model="upgradeForm.password" type="password" placeholder="密码（6-20位）" size="large" show-password />
+          <el-input v-model="upgradeForm.phone" placeholder="手机号（11位）" size="large" maxlength="11" />
+          <div class="sms-code-row">
+            <el-input v-model="upgradeForm.smsCode" placeholder="短信验证码" size="large" maxlength="6" />
+            <button class="captcha-btn-2" @click="handleUpgradeSendSms" :disabled="upgradeSmsCountdown > 0">
+              <span v-if="upgradeSmsCountdown > 0">{{ upgradeSmsCountdown }}s</span>
+              <span v-else>获取验证码</span>
+            </button>
+          </div>
           <button class="action-btn" @click="handleUpgrade" :disabled="upgradeLoading">
             {{ upgradeLoading ? '提交中...' : '确认转正' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- 绑定手机号 -->
+      <div v-if="showPhoneBinding" class="info-card">
+        <h3 class="card-title">绑定手机号</h3>
+        <p class="card-desc">近期因有恶意攻击消耗 ASR 额度，为保障正常用户的权益，需要绑定手机号后才能解锁正式用户权益（每月5小时免费时长）。未绑定期间，您的账号将按游客标准限制（每月1小时）。</p>
+        <div class="form-grid">
+          <el-input v-model="phoneForm.phone" placeholder="手机号（11位）" size="large" maxlength="11" />
+          <div class="sms-code-row">
+            <el-input v-model="phoneForm.smsCode" placeholder="短信验证码" size="large" maxlength="6" />
+            <button class="captcha-btn-2" @click="handleSendBindSms" :disabled="phoneSmsCountdown > 0">
+              <span v-if="phoneSmsCountdown > 0">{{ phoneSmsCountdown }}s</span>
+              <span v-else>获取验证码</span>
+            </button>
+          </div>
+          <button class="action-btn" @click="handleBindPhone" :disabled="phoneBindLoading">
+            {{ phoneBindLoading ? '绑定中...' : '确认绑定' }}
           </button>
         </div>
       </div>
@@ -130,10 +185,11 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../utils/api'
-import { authState, fetchCurrentUser, isAdmin as isAdminFn, isTop as isTopFn } from '../utils/auth'
+import { authState, fetchCurrentUser, isAdmin as isAdminFn, isTop as isTopFn, sendSmsCode, bindPhone } from '../utils/auth'
+import { loadCaptchaConfig, showCaptcha } from '../utils/captcha'
 
 const user = computed(() => authState.user)
 const isAdmin = computed(() => isAdminFn())
@@ -159,9 +215,103 @@ function formatDate(dt) {
   return new Date(dt).toLocaleString('zh-CN')
 }
 
+function formatDuration(seconds) {
+  if (!seconds || seconds < 0) return '-'
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  if (h > 0) return `${h}小时${m}分钟`
+  return `${m}分钟`
+}
+
+// === 配额 ===
+const quotaInfo = ref(null)
+const showPhoneBinding = computed(() => {
+  return user.value && user.value.user_type !== 'top' && user.value.user_type !== 'guest'
+    && !user.value.phone_verified
+})
+
+async function loadQuota() {
+  try {
+    quotaInfo.value = await api.get('/user/quota')
+  } catch {
+    quotaInfo.value = null
+  }
+}
+
+// === 手机号绑定 ===
+const phoneForm = ref({ phone: '', smsCode: '' })
+const phoneBindLoading = ref(false)
+const phoneSmsCountdown = ref(0)
+
+function startCountdown(ref) {
+  ref.value = 60
+  const timer = setInterval(() => {
+    ref.value--
+    if (ref.value <= 0) clearInterval(timer)
+  }, 1000)
+}
+
+async function handleSendBindSms() {
+  const phone = phoneForm.value.phone
+  if (!phone || !/^1\d{10}$/.test(phone)) {
+    ElMessage.warning('请输入正确的手机号')
+    return
+  }
+  let captchaParam = ''
+  try { captchaParam = await showCaptcha() } catch { return }
+  try {
+    await sendSmsCode(phone, captchaParam)
+    ElMessage.success('验证码已发送')
+    startCountdown(phoneSmsCountdown)
+  } catch (e) {
+    if (e.message && e.message.includes('60秒')) {
+      startCountdown(phoneSmsCountdown)
+    }
+    ElMessage.error(e.message || '发送失败')
+  }
+}
+
+async function handleBindPhone() {
+  if (!phoneForm.value.phone || !phoneForm.value.smsCode) {
+    ElMessage.warning('请输入手机号和验证码')
+    return
+  }
+  phoneBindLoading.value = true
+  try {
+    await bindPhone(phoneForm.value.phone, phoneForm.value.smsCode)
+    ElMessage.success('手机号绑定成功')
+    phoneForm.value = { phone: '', smsCode: '' }
+  } catch (e) {
+    ElMessage.error(e.message || '绑定失败')
+  } finally {
+    phoneBindLoading.value = false
+  }
+}
+
 // === 游客转正 ===
-const upgradeForm = ref({ username: '', display_name: '', password: '' })
+const upgradeForm = ref({ username: '', display_name: '', password: '', phone: '', smsCode: '' })
 const upgradeLoading = ref(false)
+const upgradeSmsCountdown = ref(0)
+
+async function handleUpgradeSendSms() {
+  const phone = upgradeForm.value.phone
+  if (!phone || !/^1\d{10}$/.test(phone)) {
+    ElMessage.warning('请输入正确的手机号')
+    return
+  }
+  let captchaParam = ''
+  try { captchaParam = await showCaptcha() } catch { return }
+  try {
+    await sendSmsCode(phone, captchaParam)
+    ElMessage.success('验证码已发送')
+    startCountdown(upgradeSmsCountdown)
+  } catch (e) {
+    if (e.message && e.message.includes('60秒')) {
+      startCountdown(upgradeSmsCountdown)
+    }
+    ElMessage.error(e.message || '发送失败')
+  }
+}
 
 async function handleUpgrade() {
   const f = upgradeForm.value
@@ -171,7 +321,13 @@ async function handleUpgrade() {
   }
   upgradeLoading.value = true
   try {
-    await api.put('/user/upgrade', upgradeForm.value)
+    await api.put('/user/upgrade', {
+      username: f.username,
+      display_name: f.display_name,
+      password: f.password,
+      phone: f.phone,
+      sms_code: f.smsCode,
+    })
     ElMessage.success('升级成功')
     await fetchCurrentUser()
   } catch (e) {
@@ -281,6 +437,7 @@ async function handleToggleAdmin(row) {
 }
 
 onMounted(() => {
+  loadQuota()
   if (isAdmin.value) {
     loadUserList()
   }
@@ -409,4 +566,31 @@ onMounted(() => {
   justify-content: center;
   margin-top: 14px;
 }
+
+/* 配额 */
+.quota-row { display: flex; gap: 24px; }
+.quota-item { display: flex; flex-direction: column; gap: 2px; }
+.quota-label { font-size: 12px; color: var(--y2w-text-muted); }
+.quota-val { font-size: 16px; font-weight: 600; color: var(--y2w-text-h); }
+
+/* 短信验证码 */
+.sms-code-row { display: flex; gap: 8px; }
+.sms-code-row .el-input { flex: 1; }
+.captcha-btn-2 {
+  white-space: nowrap;
+  padding: 0 14px;
+  min-width: 90px;
+  background: rgba(255,255,255,0.05);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: var(--y2w-r-sm);
+  color: var(--y2w-green);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+}
+.captcha-btn-2:hover:not(:disabled) { border-color: rgba(42,219,92,0.3); background: rgba(42,219,92,0.08); }
+.captcha-btn-2:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>

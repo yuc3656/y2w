@@ -7,13 +7,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.models.user import SysUser, UserType, UserStatus
 from app.routers.auth_router import get_current_user_dep
+from app.exceptions import BusinessException
 from app.services.auth_service import (
     upgrade_guest_to_user, update_display_name, update_password,
     invalidate_user_sessions,
 )
+from app.services.sms_service import verify_sms_code
+from app.services.quota_service import get_quota_info
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +28,8 @@ class UpgradeRequest(BaseModel):
     username: str
     display_name: str
     password: str
+    phone: str = ""
+    sms_code: str = ""
 
 
 class ChangePasswordRequest(BaseModel):
@@ -45,6 +51,16 @@ class SetUserStatusRequest(BaseModel):
     status: str  # active / disabled
 
 
+class PhoneBindRequest(BaseModel):
+    phone: str
+    sms_code: str = ""
+
+
+class SetQuotaRequest(BaseModel):
+    user_no: int
+    monthly_limit_seconds: int  # 设为 -1 表示重置已用额度
+
+
 # ========== 个人主页 ==========
 
 @router.put("/upgrade", summary="游客转正")
@@ -53,7 +69,7 @@ async def upgrade_guest(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    """游客升级为正式用户"""
+    """游客升级为正式用户（需绑定手机号）"""
     if user.user_type != UserType.GUEST:
         raise HTTPException(status_code=400, detail="仅游客可升级为正式用户")
     if not body.username or len(body.username) < 3 or len(body.username) > 20:
@@ -65,10 +81,28 @@ async def upgrade_guest(
     if not body.password or len(body.password) < 6 or len(body.password) > 20:
         raise HTTPException(status_code=400, detail="密码长度需为6-20位")
 
+    # 手机号验证（短信服务未启用时跳过）
+    if settings.sms.enabled:
+        if not body.phone or not body.sms_code:
+            raise HTTPException(status_code=400, detail="请绑定手机号")
+        if not verify_sms_code(db, body.phone, body.sms_code):
+            raise HTTPException(status_code=400, detail="短信验证码错误或已过期")
+        existing_phone = db.query(SysUser).filter(
+            SysUser.phone == body.phone, SysUser.user_no != user.user_no
+        ).first()
+        if existing_phone:
+            raise HTTPException(status_code=400, detail="该手机号已被其他账号绑定")
+
     try:
         updated = upgrade_guest_to_user(db, user, body.username.strip(), body.display_name.strip(), body.password)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        # 绑定手机号
+        if body.phone and body.sms_code:
+            updated.phone = body.phone
+            updated.phone_verified = True
+            db.commit()
+            db.refresh(updated)
+    except BusinessException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
     return {"message": "转正成功", "user": updated.to_dict()}
 
 
@@ -96,9 +130,49 @@ async def change_password(
         raise HTTPException(status_code=400, detail="新密码长度需为6-20位")
     try:
         updated = update_password(db, user, body.old_password, body.new_password)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    except BusinessException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
     return {"message": "密码修改成功"}
+
+
+@router.post("/phone/bind", summary="绑定手机号")
+async def bind_phone(
+    body: PhoneBindRequest,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """已登录用户绑定手机号"""
+    if not body.phone or not body.phone.isdigit() or len(body.phone) != 11:
+        raise HTTPException(status_code=400, detail="请输入正确的手机号")
+
+    if settings.sms.enabled:
+        if not body.sms_code:
+            raise HTTPException(status_code=400, detail="请输入短信验证码")
+        if not verify_sms_code(db, body.phone, body.sms_code):
+            raise HTTPException(status_code=400, detail="短信验证码错误或已过期")
+
+    # 检查手机号是否已被他人绑定
+    existing = db.query(SysUser).filter(
+        SysUser.phone == body.phone, SysUser.user_no != user.user_no
+    ).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="该手机号已被其他账号绑定")
+
+    user.phone = body.phone
+    user.phone_verified = True
+    db.commit()
+    db.refresh(user)
+    logger.info(f"User {user.user_no} bound phone")
+    return {"message": "手机号绑定成功", "user": user.to_dict()}
+
+
+@router.get("/quota", summary="获取当前用户配额信息")
+async def get_my_quota(
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """获取当前用户的月度配额信息"""
+    return get_quota_info(db, user.user_no)
 
 
 # ========== 管理员 / TOP 用户管理 ==========
@@ -188,3 +262,25 @@ async def set_user_status(
 
     db.refresh(target)
     return {"message": "用户状态已更新", "user": target.to_dict()}
+
+
+@router.put("/quota/reset", summary="重置用户月度配额（仅 TOP）")
+async def reset_user_quota(
+    body: SetQuotaRequest,
+    current_user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """重置用户当月已用额度，仅 TOP 可操作"""
+    if current_user.user_type != UserType.TOP:
+        raise HTTPException(status_code=403, detail="仅 TOP 用户可操作")
+
+    from app.models.quota import UserQuota
+    quota = db.query(UserQuota).filter(UserQuota.user_no == body.user_no).first()
+    if not quota:
+        raise HTTPException(status_code=404, detail="该用户暂无配额记录")
+    if body.monthly_limit_seconds == -1:
+        quota.used_seconds = 0
+    else:
+        quota.monthly_limit_seconds = body.monthly_limit_seconds
+    db.commit()
+    return {"message": "配额已更新"}

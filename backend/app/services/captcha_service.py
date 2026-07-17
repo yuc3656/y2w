@@ -1,83 +1,58 @@
-"""图形验证码服务
+"""验证码服务 —— 阿里云验证码2.0（滑块/点选图片）
 
-生成随机算术验证码，服务端缓存验证码答案，5分钟过期。
+前端加载 SDK 完成验证后回调得到 CaptchaVerifyParam，
+后端调用 VerifyIntelligentCaptcha 接口校验。
 """
 
-import random
-import string
-import time
 import logging
+
+from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-# 验证码缓存：{captcha_id: {"answer": str, "expires_at": float}}
-_captcha_store: dict = {}
 
-CAPTCHA_EXPIRE_SECONDS = 300  # 5 分钟
-
-
-def generate_captcha() -> tuple[str, str, str]:
+def verify_captcha(captcha_verify_param: str) -> bool:
     """
-    生成图形验证码
-
-    Returns:
-        (captcha_id, question_text, answer)
-        - captcha_id: 验证码唯一 ID，传给前端
-        - question_text: 展示给用户的算术题，如 "3 + 7 = ?"
-        - answer: 正确答案字符串
-    """
-    a = random.randint(1, 20)
-    b = random.randint(1, 20)
-    op = random.choice(["+", "-", "×"])
-
-    if op == "+":
-        answer = a + b
-    elif op == "-":
-        # 确保非负
-        if a < b:
-            a, b = b, a
-        answer = a - b
-    else:  # ×
-        a = random.randint(1, 9)
-        b = random.randint(1, 9)
-        answer = a * b
-
-    captcha_id = "".join(random.choices(string.ascii_lowercase + string.digits, k=16))
-    question = f"{a} {op} {b} = ?"
-
-    _captcha_store[captcha_id] = {
-        "answer": str(answer),
-        "expires_at": time.time() + CAPTCHA_EXPIRE_SECONDS,
-    }
-
-    # 清理过期验证码
-    _cleanup_expired()
-
-    return captcha_id, question, str(answer)
-
-
-def verify_captcha(captcha_id: str, user_answer: str) -> bool:
-    """
-    验证验证码
+    调用阿里云 VerifyIntelligentCaptcha API 验证。
 
     Args:
-        captcha_id: 验证码 ID
-        user_answer: 用户输入的答案
+        captcha_verify_param: 前端回调的验证参数，原封不动传入
 
     Returns:
-        是否正确
+        bool: 是否验证通过
     """
-    entry = _captcha_store.pop(captcha_id, None)
-    if not entry:
-        return False
-    if time.time() > entry["expires_at"]:
-        return False
-    return entry["answer"] == user_answer.strip()
+    cfg = settings.captcha
+    if not cfg.app_key or not cfg.scene_id:
+        logger.warning("[CAPTCHA] Not configured, allowing through")
+        return True  # 未配置时放行
 
+    try:
+        from alibabacloud_captcha20230305.client import Client
+        from alibabacloud_captcha20230305 import models
+        from alibabacloud_tea_openapi.models import Config
 
-def _cleanup_expired():
-    """清理过期的验证码"""
-    now = time.time()
-    expired = [k for k, v in _captcha_store.items() if now > v["expires_at"]]
-    for k in expired:
-        del _captcha_store[k]
+        config = Config(
+            access_key_id=settings.sms.access_key_id,
+            access_key_secret=settings.sms.access_key_secret,
+            endpoint=cfg.endpoint,
+        )
+        client = Client(config)
+
+        req = models.VerifyIntelligentCaptchaRequest(
+            captcha_verify_param=captcha_verify_param,
+            scene_id=cfg.scene_id,
+        )
+        resp = client.verify_intelligent_captcha(req)
+        body = resp.body
+
+        if body.result and body.result.verify_result:
+            return True
+
+        logger.warning(
+            f"[CAPTCHA] Verify failed: code={body.result.verify_code if body.result else 'N/A'}, "
+            f"msg={body.message}"
+        )
+        return False
+    except Exception as e:
+        logger.error(f"[CAPTCHA] Verify error: {e}")
+        return False

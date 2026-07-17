@@ -19,7 +19,14 @@
 - **账号体系**：游客自动登录、注册登录、Cookie Token 认证（HttpOnly + SameSite=Lax + 30天有效期）
 - **四级角色**：游客 / 正式用户 / 管理员 / TOP（超级管理员），权限逐级隔离
 - **游客限制**：游客每日仅可转写 1 次，单次最大时长 10 分钟（可配置），超限提示转正；失败任务不计入配额
-- **游客转正**：页面右上角「游客转正」按钮直达个人主页，填写账号密码即可升级为正式用户
+- **游客转正**：页面右上角「游客转正」按钮直达个人主页，填写账号密码并绑定手机号即可升级为正式用户
+- **手机号认证**：未绑定手机号的正式用户自动降级为游客权益（1小时/月），个人主页支持绑定/解绑
+- **月度配额**：所有用户每月免费时长上限（正式用户 5 小时/月，游客 1 小时/月），每月 1 日自动刷新；TOP 用户无限制
+- **速率限制**：单用户每分钟 3 次、每小时 30 次、每天 60 次任务提交上限（可通过环境变量配置）
+- **滑块验证码**：阿里云验证码 2.0（滑块/点选图片），登录/注册/获取短信/重置密码均需人机验证，有效防止脚本攻击
+- **短信验证码**：基于阿里云号码认证服务（个人开发者可用，无需企业资质），注册/转正/绑定手机号/忘记密码均需短信验证
+- **错误信息脱敏**：未预期的系统异常统一返回"处理异常，请稍后重试"，完整堆栈仅记录日志，防止敏感信息泄露
+- **异常行为监控**：高频任务检测 + 邮件告警（可配置 SMTP），30 分钟内同类异常不重复通知
 - **任务取消**：支持 uploading / pending / processing 三种状态的即时取消，后台任务检测 FAILED 后自动停止
 - **一键复制**：转写结果支持一键复制到剪贴板
 - **管理员监控**：管理员可在任务列表查看每条任务归属用户，悬浮显示用户号
@@ -79,22 +86,31 @@ agent-y2w-py/
 │   │   ├── main.py              # FastAPI 入口：生命周期、CORS、日志配置、静态文件挂载
 │   │   ├── config.py             # 配置管理：Pydantic 模型 + YAML + ${ENV} 占位符解析
 │   │   ├── database.py           # 数据库：自动建库建表、列迁移、TOP 账号初始化
+│   │   ├── exceptions.py             # 自定义业务异常 BusinessException
 │   │   ├── models/
-│   │   │   ├── task.py           # TranscribeTask 模型（含 UPLOADING 状态）
-│   │   │   └── user.py           # SysUser / SysUserSession 模型
+│   │   │   ├── task.py                # TranscribeTask 模型（含 UPLOADING 状态）
+│   │   │   ├── user.py                # SysUser / SysUserSession 模型
+│   │   │   ├── quota.py               # UserQuota 月度配额模型
+│   │   │   ├── sms_code.py            # SmsCode 短信验证码模型
+│   │   │   └── anomaly_log.py         # AnomalyLog 异常行为日志模型
 │   │   ├── routers/
-│   │   │   ├── task_router.py    # 任务 API：init、upload、cancel、url、list、detail、download、delete
-│   │   │   ├── auth_router.py    # 认证 API：captcha、guest、login、register、logout、me
-│   │   │   └── user_router.py    # 用户管理 API：upgrade、display-name、password、list、type、status
+│   │   │   ├── task_router.py         # 任务 API：init、upload、cancel、url、list、detail、download、delete
+│   │   │   ├── auth_router.py         # 认证 API：captcha、guest、login、register、logout、me、sms/send、reset-password
+│   │   │   └── user_router.py         # 用户管理 API：upgrade、display-name、password、list、type、status、phone/bind、quota、quota/reset
 │   │   └── services/
-│   │       ├── task_service.py   # 核心转写流程编排（含取消检测、两步上传）
-│   │       ├── audio_service.py  # FFmpeg 音频提取 + ffprobe 时长获取
-│   │       ├── asr_service.py    # 火山引擎 ASR（base64 提交 + 5s 轮询）
-│   │       ├── llm_service.py    # DeepSeek 文本优化、摘要、标题生成
-│   │       ├── auth_service.py   # 认证逻辑（游客/注册/登录/会话管理）
-│   │       ├── auth_utils.py     # bcrypt 密码哈希
-│   │       ├── captcha_service.py    # 算术验证码（内存缓存，5 分钟过期）
-│   │       ├── oss_service.py        # 阿里云 OSS 直传：签名 URL 生成、文件下载/删除
+│   │       ├── task_service.py        # 核心转写流程编排（含取消检测、两步上传、配额消耗）
+│   │       ├── audio_service.py       # FFmpeg 音频提取 + ffprobe 时长获取
+│   │       ├── asr_service.py         # 火山引擎 ASR（base64 提交 + 5s 轮询）
+│   │       ├── llm_service.py         # DeepSeek 文本优化、摘要、标题生成
+│   │       ├── auth_service.py        # 认证逻辑（游客/注册/登录/会话管理）
+│   │       ├── auth_utils.py          # bcrypt 密码哈希
+│   │       ├── captcha_service.py     # 阿里云验证码 2.0 服务端校验
+│   │       ├── sms_service.py         # 阿里云号码认证·短信验证码
+│   │       ├── quota_service.py       # 月度配额管理（获取/检查/扣减）
+│   │       ├── rate_limit_service.py  # 用户提交速率限制
+│   │       ├── anomaly_service.py     # 异常行为检测与告警
+│   │       ├── email_service.py       # SMTP 邮件告警
+│   │       ├── oss_service.py         # 阿里云 OSS 直传：签名 URL 生成、文件下载/删除
 │   │       └── video_extractor_service.py  # yt-dlp 提取 + Chrome Cookie 三级策略
 │   ├── config.yaml               # 主配置文件（敏感值通过 ${...} 引用环境变量）
 │   ├── .env.example              # 环境变量模板
@@ -106,7 +122,8 @@ agent-y2w-py/
 │   │   ├── style.css             # 全局主题：黑绿 Design Tokens + Element Plus 深度覆盖
 │   │   ├── utils/
 │   │   │   ├── api.js            # Axios 封装（withCredentials、401 事件分发）
-│   │   │   └── auth.js           # 全局认证状态（reactive 简易状态管理）
+│   │   │   ├── auth.js           # 全局认证状态（reactive 简易状态管理）
+│   │   │   └── captcha.js        # 阿里云验证码 2.0 滑块工具
 │   │   └── views/
 │   │       ├── HomeView.vue      # 首页：两步上传 + XHR 进度 + 网址提取 + 任务列表
 │   │       ├── TaskDetailView.vue    # 详情页：结果展示 + 三视图切换 + 一键复制 + 导出
@@ -266,6 +283,25 @@ npm install
 | `Y2W_OSS_ACCESS_KEY_SECRET` | RAM 用户 AccessKey Secret | `fHUFCM7G1...` |
 | `Y2W_GUEST_DAILY_TASK_LIMIT` | 游客每日最大任务数 | `1`（默认，设为 0 则无限制） |
 | `Y2W_GUEST_MAX_DURATION_SECONDS` | 游客单次最大处理时长（秒） | `600`（10 分钟，设为 0 则无限制） |
+| `Y2W_QUOTA_DEFAULT_MONTHLY_LIMIT` | 正式用户月度配额（秒） | `18000`（5 小时） |
+| `Y2W_QUOTA_GUEST_MONTHLY_LIMIT` | 游客月度配额（秒） | `3600`（1 小时） |
+| `Y2W_RATE_PER_MINUTE` | 单用户每分钟最大任务数 | `3` |
+| `Y2W_RATE_PER_HOUR` | 单用户每小时最大任务数 | `30` |
+| `Y2W_RATE_PER_DAY` | 单用户每天最大任务数 | `60` |
+| `Y2W_EMAIL_ENABLED` | 是否启用邮件告警 | `true` / `false` |
+| `Y2W_EMAIL_SMTP_HOST` | SMTP 服务器地址 | `smtp.qq.com` |
+| `Y2W_EMAIL_SMTP_PORT` | SMTP 端口 | `587` |
+| `Y2W_EMAIL_USERNAME` | SMTP 发件邮箱 | `y2w-alert@qq.com` |
+| `Y2W_EMAIL_PASSWORD` | SMTP 授权码（非邮箱密码） | `16位授权码` |
+| `Y2W_EMAIL_FROM` | 邮件发送方地址 | `y2w-alert@qq.com` |
+| `Y2W_EMAIL_TO` | 告警接收邮箱（逗号分隔） | `admin@qq.com` |
+| `Y2W_SMS_ENABLED` | 是否启用短信验证 | `true` / `false` |
+| `Y2W_SMS_ACCESS_KEY_ID` | 阿里云 RAM AccessKey ID | `LTAI5tAi...`（需授权 AliyunDypnsFullAccess） |
+| `Y2W_SMS_ACCESS_KEY_SECRET` | 阿里云 RAM AccessKey Secret | `fHUFCM7G1...` |
+| `Y2W_SMS_SIGN_NAME` | 短信签名（号码认证控制台预置） | `恒创联众` |
+| `Y2W_SMS_TEMPLATE_CODE` | 短信模板 CODE（号码认证控制台预置） | `100001` |
+| `Y2W_CAPTCHA_APP_KEY` | 阿里云验证码 2.0 身份标（prefix） | `1i9cuz` |
+| `Y2W_CAPTCHA_SCENE_ID` | 阿里云验证码 2.0 场景 ID | `fgla28es` |
 
 ### 配置段说明
 
@@ -368,6 +404,8 @@ npm install
 | `username` | VARCHAR(64) UNIQUE | 登录账号 |
 | `display_name` | VARCHAR(64) | 显示姓名 |
 | `password_hash` | VARCHAR(256) | bcrypt 密码哈希 |
+| `phone` | VARCHAR(20) | 绑定手机号 |
+| `phone_verified` | TINYINT(1) | 手机号是否已验证 |
 | `user_type` | ENUM('guest','user','admin','top') | 用户角色 |
 | `status` | ENUM('active','disabled') | 账号状态 |
 | `last_login_at` | DATETIME | 最后登录时间 |
@@ -383,6 +421,43 @@ npm install
 | `token` | VARCHAR(128) UNIQUE | 64 位随机 Token |
 | `ip` | VARCHAR(45) | 登录 IP |
 | `last_active_at` | DATETIME | 最后活跃时间（每次请求续期） |
+| `created_at` | DATETIME | 创建时间 |
+
+**user_quota（月度配额表）：**
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `id` | BIGINT (PK) | 自增主键 |
+| `user_no` | INT UNIQUE | 用户编号 |
+| `monthly_limit_seconds` | INT | 月配额上限（秒），默认 18000 |
+| `used_seconds` | INT | 当月已用（秒） |
+| `period_year` | INT | 配额周期-年 |
+| `period_month` | TINYINT | 配额周期-月 |
+| `unlimited` | TINYINT(1) | 是否无限制（仅 TOP） |
+| `updated_at` | DATETIME | 更新时间 |
+
+**sms_code（短信验证码表）：**
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `id` | BIGINT (PK) | 自增主键 |
+| `phone` | VARCHAR(20) | 手机号 |
+| `code` | VARCHAR(10) | 验证码 |
+| `ip` | VARCHAR(45) | 发送时的客户端 IP |
+| `expires_at` | DATETIME | 过期时间（5 分钟） |
+| `used` | TINYINT(1) | 是否已使用（一次性） |
+| `created_at` | DATETIME | 创建时间 |
+
+**anomaly_log（异常行为日志表）：**
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `id` | BIGINT (PK) | 自增主键 |
+| `user_no` | INT | 关联用户编号 |
+| `ip` | VARCHAR(45) | 关联 IP |
+| `anomaly_type` | VARCHAR(64) | 异常类型（rapid_task / quota_exceed 等） |
+| `detail` | TEXT | 异常详情 JSON |
+| `email_sent` | TINYINT(1) | 是否已发送邮件告警 |
 | `created_at` | DATETIME | 创建时间 |
 
 ## 账号体系
@@ -404,7 +479,10 @@ npm install
 
 - **Cookie Token**：登录后设置 `y2w_token_{port}` Cookie（HttpOnly、SameSite=Lax、30 天有效期，每次请求自动续期）
 - **游客自动登录**：首次访问自动创建游客账号（`guest_` + 6 位随机串，user_no 从 10001 递增）
-- **算术验证码**：登录/注册需校验服务端内存缓存的算术题（5 分钟有效，一次性使用）
+- **滑块验证码**：登录/注册/获取短信/重置密码触发阿里云验证码 2.0 滑块人机验证
+- **短信验证码**：注册/转正/绑定手机号/忘记密码需通过手机短信验证（阿里云号码认证服务，个人开发者可用）
+- **手机号绑定**：非 TOP 用户必须绑定手机号才能享有正式用户权益，否则降级为游客配额
+- **忘记密码**：登录页支持通过已认证手机号重置密码
 - **会话限制**：TOP 用户仅允许 1 个活跃会话（新登录踢旧会话），普通用户上限 8 个
 - **TOP 账号**：首次启动自动创建（`${Y2W_TOP_USERNAME}` / `${Y2W_TOP_PASSWORD}`），仅 localhost 可登录
 
@@ -428,23 +506,28 @@ npm install
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| `GET` | `/api/auth/captcha` | 获取算术验证码 |
+| `GET` | `/api/auth/captcha` | 获取验证码配置（aliyun captcha app_key/scene_id） |
 | `POST` | `/api/auth/guest` | 游客访问 |
-| `POST` | `/api/auth/login` | 账号密码登录 |
-| `POST` | `/api/auth/register` | 注册正式用户 |
+| `POST` | `/api/auth/login` | 账号密码登录（需滑块验证码） |
+| `POST` | `/api/auth/register` | 注册正式用户（需短信+滑块验证码） |
 | `POST` | `/api/auth/logout` | 退出登录 |
-| `GET` | `/api/auth/me` | 获取当前用户信息 |
+| `GET` | `/api/auth/me` | 获取当前用户信息（含配额+手机号绑定状态） |
+| `POST` | `/api/auth/sms/send` | 发送短信验证码（需滑块验证码，60s/IP 限制） |
+| `POST` | `/api/auth/reset-password` | 忘记密码（通过已认证手机号重置） |
 
 ### 用户管理
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| `PUT` | `/api/user/upgrade` | 游客转正式用户 |
+| `PUT` | `/api/user/upgrade` | 游客转正式用户（需绑定手机号） |
 | `PUT` | `/api/user/display-name` | 修改显示名 |
 | `PUT` | `/api/user/password` | 修改密码 |
+| `POST` | `/api/user/phone/bind` | 绑定手机号 |
+| `GET` | `/api/user/quota` | 获取当前用户月度配额信息 |
 | `GET` | `/api/user/list` | 用户列表（管理员/TOP） |
 | `PUT` | `/api/user/type` | 设置用户类型（仅 TOP） |
 | `PUT` | `/api/user/status` | 禁用/启用用户（管理员/TOP） |
+| `PUT` | `/api/user/quota/reset` | 重置/调整用户月度配额（仅 TOP） |
 
 ## 日志系统
 
@@ -507,6 +590,33 @@ Bilibili 链接提取基于 yt-dlp `bestaudio` 纯音频流下载，采用三级
 | `yt-dlp` | 视频网站提取 |
 | `bcrypt` | 密码哈希 |
 | `oss2` | 阿里云 OSS Python SDK |
+| `alibabacloud_dypnsapi20170525` | 阿里云号码认证服务·短信验证码 SDK |
+| `alibabacloud_captcha20230305` | 阿里云验证码 2.0 服务端校验 SDK |
+| `alibabacloud_tea_openapi` | 阿里云 OpenAPI 通用 SDK |
+
+---
+
+## 安全防护体系
+
+v1.0.7 新增完整安全防线，从四个层面抵御恶意攻击：
+
+### 入口层
+- **滑块验证码**（阿里云验证码 2.0）：所有关键操作（登录/注册/获取短信/重置密码）均需通过人机验证，有效防止脚本攻击和自动化暴力破解
+- **手机号强制绑定**：注册和游客转正必须认证手机号，未绑定手机号的正式用户自动降级为游客配额
+
+### 配额层
+- **月度免费时长上限**：正式用户 5 小时/月，游客 1 小时/月，每月 1 日自动刷新
+- **分阶段检查**：任务创建时粗略检查（剩余>0），ASR 前进（拿到 duration 后）精确检查
+- **TOP 用户豁免**：TOP 用户无任何限制
+
+### 速率层
+- **三级限流**：单用户每分钟 3 次、每小时 30 次、每天 60 次（均可配置）
+- **短信防刷**：同手机号 60s 限发、同 IP 每小时 5 次、每天 10 次
+
+### 监控层
+- **异常行为检测**：高频任务检测（默认 1 分钟内超过 5 次视为异常）
+- **邮件告警**：通过 SMTP 发送告警邮件，30 分钟内同类异常不重复通知
+- **错误信息脱敏**：系统异常统一返回"处理异常，请稍后重试"，完整堆栈仅记录日志，防止敏感信息泄露
 
 ---
 

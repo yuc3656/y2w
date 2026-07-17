@@ -1,4 +1,11 @@
 from app.models.task import Base, TranscribeTask, TaskStatus
 from app.models.user import SysUser, SysUserSession, UserType, UserStatus
+from app.models.quota import UserQuota
+from app.models.sms_code import SmsCode
+from app.models.anomaly_log import AnomalyLog
 
-__all__ = ["Base", "TranscribeTask", "TaskStatus", "SysUser", "SysUserSession", "UserType", "UserStatus"]
+__all__ = [
+    "Base", "TranscribeTask", "TaskStatus",
+    "SysUser", "SysUserSession", "UserType", "UserStatus",
+    "UserQuota", "SmsCode", "AnomalyLog",
+]

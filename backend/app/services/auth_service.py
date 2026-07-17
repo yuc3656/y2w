@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models.user import SysUser, SysUserSession, UserType, UserStatus
 from app.services.auth_utils import hash_password, verify_password
+from app.exceptions import BusinessException
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +81,7 @@ def register_user(
     # 检查用户名是否已存在
     existing = db.query(SysUser).filter(SysUser.username == username).first()
     if existing:
-        raise ValueError(f"账号 '{username}' 已存在")
+        raise BusinessException(f"账号 '{username}' 已存在")
 
     user_no = _get_next_user_no(db)
     password_hash = hash_password(password)
@@ -117,15 +118,15 @@ def login_user(
     """
     user = db.query(SysUser).filter(SysUser.username == username).first()
     if not user or not verify_password(password, user.password_hash or ""):
-        raise ValueError("账号或密码错误")
+        raise BusinessException("账号或密码错误", 401)
 
     if user.status == UserStatus.DISABLED:
-        raise ValueError("账号已被禁用")
+        raise BusinessException("账号已被禁用", 403)
 
     # TOP 用户仅允许 localhost 登录
     if user.user_type == UserType.TOP:
         if ip and ip not in ("127.0.0.1", "::1", "localhost"):
-            raise ValueError("TOP 用户仅允许本地登录")
+            raise BusinessException("TOP 用户仅允许本地登录", 403)
 
     # TOP 用户单点登录：先踢掉旧会话
     if user.user_type == UserType.TOP:
@@ -174,12 +175,12 @@ def upgrade_guest_to_user(
 ) -> SysUser:
     """游客升级为正式用户"""
     if user.user_type != UserType.GUEST:
-        raise ValueError("仅游客可升级为正式用户")
+        raise BusinessException("仅游客可升级为正式用户")
 
     # 检查用户名是否已被占用
     existing = db.query(SysUser).filter(SysUser.username == username).first()
     if existing and existing.user_no != user.user_no:
-        raise ValueError(f"账号 '{username}' 已存在")
+        raise BusinessException(f"账号 '{username}' 已存在")
 
     user.username = username
     user.display_name = display_name
@@ -202,7 +203,7 @@ def update_display_name(db: Session, user: SysUser, display_name: str) -> SysUse
 def update_password(db: Session, user: SysUser, old_password: str, new_password: str) -> SysUser:
     """修改密码"""
     if not user.password_hash or not verify_password(old_password, user.password_hash):
-        raise ValueError("原密码错误")
+        raise BusinessException("原密码错误")
     user.password_hash = hash_password(new_password)
     db.commit()
     db.refresh(user)

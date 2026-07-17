@@ -45,21 +45,31 @@
       <div class="auth-tabs">
         <button class="auth-tab" :class="{ active: activeTab === 'login' }" @click="activeTab = 'login'">登录</button>
         <button class="auth-tab" :class="{ active: activeTab === 'register' }" @click="activeTab = 'register'">注册</button>
+        <button class="auth-tab" :class="{ active: activeTab === 'reset' }" @click="activeTab = 'reset'">忘记密码</button>
       </div>
 
       <!-- 登录表单 -->
       <div v-if="activeTab === 'login'" class="auth-form">
         <el-input v-model="loginForm.username" placeholder="登录账号" :prefix-icon="User" size="large" />
-        <el-input v-model="loginForm.password" type="password" placeholder="密码" :prefix-icon="Lock" size="large" show-password />
-        <div class="captcha-row">
-          <el-input v-model="loginForm.captchaAnswer" placeholder="验证码答案" size="large" @keyup.enter="handleLogin" />
-          <button class="captcha-btn" @click="refreshCaptcha" :disabled="captchaLoading">
-            <span v-if="captchaLoading">加载中...</span>
-            <span v-else>{{ captchaQuestion || '获取验证码' }}</span>
-          </button>
-        </div>
+        <el-input v-model="loginForm.password" type="password" placeholder="密码" :prefix-icon="Lock" size="large" show-password @keyup.enter="handleLogin" />
         <button class="submit-btn" @click="handleLogin" :disabled="loginLoading">
           {{ loginLoading ? '登录中...' : '登录' }}
+        </button>
+      </div>
+
+      <!-- 忘记密码表单 -->
+      <div v-if="activeTab === 'reset'" class="auth-form">
+        <el-input v-model="resetForm.phone" placeholder="已绑定的手机号" size="large" maxlength="11" />
+        <div class="sms-code-row">
+          <el-input v-model="resetForm.smsCode" placeholder="短信验证码" size="large" maxlength="6" />
+          <button class="captcha-btn sms-btn" @click="handleResetSendSms" :disabled="resetSmsCountdown > 0">
+            <span v-if="resetSmsCountdown > 0">{{ resetSmsCountdown }}s</span>
+            <span v-else>获取验证码</span>
+          </button>
+        </div>
+        <el-input v-model="resetForm.newPassword" type="password" placeholder="新密码（6-20位）" :prefix-icon="Lock" size="large" show-password />
+        <button class="submit-btn" @click="handleResetPassword" :disabled="resetLoading">
+          {{ resetLoading ? '重置中...' : '重置密码' }}
         </button>
       </div>
 
@@ -68,12 +78,15 @@
         <el-input v-model="registerForm.username" placeholder="登录账号（3-20位字母数字下划线）" :prefix-icon="User" size="large" />
         <el-input v-model="registerForm.displayName" placeholder="用户姓名" :prefix-icon="UserFilled" size="large" />
         <el-input v-model="registerForm.password" type="password" placeholder="密码（6-20位）" :prefix-icon="Lock" size="large" show-password />
-        <div class="captcha-row">
-          <el-input v-model="registerForm.captchaAnswer" placeholder="验证码答案" size="large" @keyup.enter="handleRegister" />
-          <button class="captcha-btn" @click="refreshCaptcha" :disabled="captchaLoading">
-            <span v-if="captchaLoading">加载中...</span>
-            <span v-else>{{ captchaQuestion || '获取验证码' }}</span>
-          </button>
+        <div class="sms-row">
+          <el-input v-model="registerForm.phone" placeholder="手机号（11位）" size="large" maxlength="11" />
+          <div class="sms-code-row">
+            <el-input v-model="registerForm.smsCode" placeholder="短信验证码" size="large" maxlength="6" />
+            <button class="captcha-btn sms-btn" @click="handleSendSms" :disabled="smsCountdown > 0">
+              <span v-if="smsCountdown > 0">{{ smsCountdown }}s</span>
+              <span v-else>获取验证码</span>
+            </button>
+          </div>
         </div>
         <button class="submit-btn" @click="handleRegister" :disabled="registerLoading">
           {{ registerLoading ? '注册中...' : '注册' }}
@@ -86,10 +99,11 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { User, Lock, UserFilled } from '@element-plus/icons-vue'
 import api from '../utils/api'
-import { authState, guestLogin, login, register, fetchCurrentUser } from '../utils/auth'
+import { authState, guestLogin, login, register, fetchCurrentUser, sendSmsCode } from '../utils/auth'
+import { showCaptcha } from '../utils/captcha'
 
 const router = useRouter()
 const activeTab = ref('login')
@@ -100,12 +114,16 @@ const captchaLoading = ref(false)
 
 const captchaId = ref('')
 const captchaQuestion = ref('')
+const smsCountdown = ref(0)
 
 const loginForm = ref({ username: '', password: '', captchaAnswer: '' })
-const registerForm = ref({ username: '', displayName: '', password: '', captchaAnswer: '' })
+const registerForm = ref({ username: '', displayName: '', password: '', phone: '', smsCode: '', captchaAnswer: '' })
+const resetForm = ref({ phone: '', smsCode: '', newPassword: '', captchaAnswer: '' })
+const resetLoading = ref(false)
+const resetSmsCountdown = ref(0)
 
 onMounted(() => {
-  refreshCaptcha()
+  // captcha config 由 App.vue 统一加载
 })
 
 async function refreshCaptcha() {
@@ -135,44 +153,115 @@ async function handleGuestLogin() {
 }
 
 async function handleLogin() {
-  if (!loginForm.value.username || !loginForm.value.password || !loginForm.value.captchaAnswer) {
-    ElMessage.warning('请填写完整信息')
+  if (!loginForm.value.username || !loginForm.value.password) {
+    ElMessage.warning('请填写账号和密码')
     return
   }
+  let captchaParam = ''
+  try { captchaParam = await showCaptcha() } catch { return }
   loginLoading.value = true
   try {
-    await login(
-      loginForm.value.username,
-      loginForm.value.password,
-      captchaId.value,
-      loginForm.value.captchaAnswer,
-    )
+    await login(loginForm.value.username, loginForm.value.password, captchaParam)
     ElMessage.success('登录成功')
     router.push('/')
   } catch (e) {
-    refreshCaptcha()
     ElMessage.error(e.message || '登录失败')
   } finally {
     loginLoading.value = false
   }
 }
 
+function startSmsCountdown(duration) {
+  const timer = setInterval(() => {
+    duration.value--
+    if (duration.value <= 0) clearInterval(timer)
+  }, 1000)
+  duration.value = 60
+}
+
+async function handleSendSms() {
+  const phone = registerForm.value.phone
+  if (!phone || !/^1\d{10}$/.test(phone)) {
+    ElMessage.warning('请输入正确的手机号')
+    return
+  }
+  let captchaParam = ''
+  try { captchaParam = await showCaptcha() } catch { return }
+  try {
+    await sendSmsCode(phone, captchaParam)
+    ElMessage.success('验证码已发送')
+    startSmsCountdown(smsCountdown)
+  } catch (e) {
+    if (e.message && e.message.includes('60秒')) {
+      startSmsCountdown(smsCountdown)
+    }
+    ElMessage.error(e.message || '发送失败')
+  }
+}
+
 async function handleRegister() {
   const f = registerForm.value
-  if (!f.username || !f.displayName || !f.password || !f.captchaAnswer) {
+  if (!f.username || !f.displayName || !f.password) {
     ElMessage.warning('请填写完整信息')
     return
   }
+  let captchaParam = ''
+  try { captchaParam = await showCaptcha() } catch { return }
   registerLoading.value = true
   try {
-    await register(f.username, f.displayName, f.password, captchaId.value, f.captchaAnswer)
+    await register(f.username, f.displayName, f.password, f.phone, f.smsCode, captchaParam)
     ElMessage.success('注册成功')
     router.push('/')
   } catch (e) {
-    refreshCaptcha()
     ElMessage.error(e.message || '注册失败')
   } finally {
     registerLoading.value = false
+  }
+}
+
+async function handleResetSendSms() {
+  const phone = resetForm.value.phone
+  if (!phone || !/^1\d{10}$/.test(phone)) {
+    ElMessage.warning('请输入正确的手机号')
+    return
+  }
+  let captchaParam = ''
+  try { captchaParam = await showCaptcha() } catch { return }
+  try {
+    await sendSmsCode(phone, captchaParam)
+    ElMessage.success('验证码已发送')
+    startSmsCountdown(resetSmsCountdown)
+  } catch (e) {
+    if (e.message && e.message.includes('60秒')) {
+      startSmsCountdown(resetSmsCountdown)
+    }
+    ElMessage.error(e.message || '发送失败')
+  }
+}
+
+async function handleResetPassword() {
+  const f = resetForm.value
+  if (!f.phone || !f.smsCode || !f.newPassword) {
+    ElMessage.warning('请填写完整信息')
+    return
+  }
+  let captchaParam = ''
+  try { captchaParam = await showCaptcha() } catch { return }
+  resetLoading.value = true
+  try {
+    await api.post('/auth/reset-password', {
+      phone: f.phone,
+      sms_code: f.smsCode,
+      new_password: f.newPassword,
+      captcha_verify_param: captchaParam,
+    })
+    ElMessage.success('密码重置成功，请返回登录')
+    activeTab.value = 'login'
+    resetForm.value = { phone: '', smsCode: '', newPassword: '' }
+  } catch (e) {
+    ElMessage.error(e.message || '重置失败')
+  } finally {
+    resetLoading.value = false
   }
 }
 </script>
@@ -350,6 +439,11 @@ async function handleRegister() {
 /* 验证码行 */
 .captcha-row { display: flex; gap: 8px; }
 .captcha-row .el-input { flex: 1; }
+/* 短信行 */
+.sms-row { display: flex; flex-direction: column; gap: 8px; }
+.sms-code-row { display: flex; gap: 8px; }
+.sms-code-row .el-input { flex: 1; }
+.sms-btn { min-width: 90px; }
 .captcha-btn {
   white-space: nowrap;
   padding: 0 14px;

@@ -19,6 +19,7 @@ from app.config import settings
 from app.database import SessionLocal
 from app.models.task import TranscribeTask, TaskStatus, TaskType
 from app.models.user import SysUser, UserType
+from app.exceptions import BusinessException
 from app.services.audio_service import (
     extract_audio, is_video_file, get_media_duration,
     split_audio, CHUNK_DURATION,
@@ -29,6 +30,9 @@ from app.services.video_extractor_service import (
     extract_video_from_url, is_supported_url, extract_video_id,
 )
 from app.services.oss_service import download_to_local, delete_object
+from app.services.quota_service import (
+    check_user_quota_for_duration, consume_quota,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -38,8 +42,8 @@ def generate_task_id() -> str:
     return f"y2w_{uuid.uuid4().hex[:16]}"
 
 
-def check_guest_daily_limit(db: Session, user_no: int) -> None:
-    """检查游客每日创建任务数量限制，超限抛出 HTTPException"""
+def check_guest_daily_limit(db: Session, user_no: int, is_guest: bool = True) -> None:
+    """检查游客/未认证用户每日创建任务数量限制，超限抛出 HTTPException"""
     cfg = settings.guest_limits
     if not cfg.enabled:
         return
@@ -50,10 +54,11 @@ def check_guest_daily_limit(db: Session, user_no: int) -> None:
         TranscribeTask.status != TaskStatus.FAILED,
     ).count()
     if count >= cfg.daily_task_limit:
-        raise HTTPException(
-            status_code=403,
-            detail=f"游客每天仅可转写{cfg.daily_task_limit}次，请注册正式账号后继续使用",
-        )
+        if is_guest:
+            detail = f"游客每天仅可转写{cfg.daily_task_limit}次，请注册正式账号后继续使用"
+        else:
+            detail = f"每天仅可转写{cfg.daily_task_limit}次，请认证手机号解锁正式权益"
+        raise HTTPException(status_code=403, detail=detail)
 
 
 def create_task(
@@ -402,17 +407,27 @@ async def process_transcribe_task(task_id: str):
             task.duration = duration
             db.commit()
 
-            # 游客时长限制检查
+            # 时长限制检查（游客 & 未绑定手机号的用户）
             if settings.guest_limits.enabled:
                 user = db.query(SysUser).filter(SysUser.user_no == task.user_no).first()
-                if user and user.user_type == UserType.GUEST:
+                is_guest = user and user.user_type == UserType.GUEST
+                need_phone = user and user.user_type != UserType.TOP and not (user.phone and user.phone_verified)
+                if is_guest or need_phone:
                     max_dur = settings.guest_limits.max_duration_seconds
                     if duration > max_dur:
                         max_min = max_dur // 60
-                        raise ValueError(
-                            f"游客仅可处理{max_min}分钟以内的音视频，当前时长{duration / 60:.1f}分钟，"
-                            f"请注册正式账号后继续使用"
+                        if is_guest:
+                            hint = f"{max_min}分钟，请注册正式账号解锁更长时长"
+                        else:
+                            hint = f"{max_min}分钟，请认证手机号解锁正式权益"
+                        raise BusinessException(
+                            f"当前时长{duration / 60:.1f}分钟，"
+                            f"单次最大可处理{hint}"
                         )
+
+            # 月度配额检查（所有非 TOP 用户）
+            if task.user_no:
+                check_user_quota_for_duration(db, task.user_no, duration)
 
             # 取消检测：ASR 转写前
             db.refresh(task)
@@ -469,20 +484,37 @@ async def process_transcribe_task(task_id: str):
             task.status = TaskStatus.COMPLETED
             db.commit()
 
+            # 扣减配额
+            if task.user_no and task.duration:
+                try:
+                    consume_quota(db, task.user_no, task.duration)
+                except Exception as e:
+                    logger.error(f"[{task_id}] Failed to consume quota (non-critical): {e}")
+
             logger.info(f"[{task_id}] Task completed successfully")
 
-        except Exception as e:
-            logger.error(f"[{task_id}] Task failed: {e}", exc_info=True)
-            # 再次检查是否已被取消（取消状态不应被覆盖）
+        except BusinessException as e:
+            # 业务异常：消息可安全展示给用户
+            logger.warning(f"[{task_id}] Business error: {e.message}")
             db.refresh(task)
             if task.status == TaskStatus.FAILED:
                 logger.info(f"[{task_id}] Task already cancelled, not overwriting")
                 return
             task.status = TaskStatus.FAILED
-            task.error_message = str(e)
+            task.error_message = e.message
+            db.commit()
+        except Exception as e:
+            # 系统异常：日志记录完整堆栈，前端只给通用提示
+            logger.error(f"[{task_id}] Task failed: {type(e).__name__}: {e}", exc_info=True)
+            db.refresh(task)
+            if task.status == TaskStatus.FAILED:
+                logger.info(f"[{task_id}] Task already cancelled, not overwriting")
+                return
+            task.status = TaskStatus.FAILED
+            task.error_message = "处理异常，请稍后重试"
             db.commit()
 
     except Exception as e:
-        logger.error(f"[{task_id}] Unexpected error in task processing: {e}", exc_info=True)
+        logger.error(f"[{task_id}] Unexpected error in task processing: {type(e).__name__}: {e}", exc_info=True)
     finally:
         db.close()

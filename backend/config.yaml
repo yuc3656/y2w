@@ -55,6 +55,41 @@ guest_limits:
   daily_task_limit: ${Y2W_GUEST_DAILY_TASK_LIMIT}
   max_duration_seconds: ${Y2W_GUEST_MAX_DURATION_SECONDS}
 
+user_quota:
+  default_monthly_limit_seconds: ${Y2W_QUOTA_DEFAULT_MONTHLY_LIMIT}
+  guest_monthly_limit_seconds: ${Y2W_QUOTA_GUEST_MONTHLY_LIMIT}
+
+rate_limit:
+  per_minute: ${Y2W_RATE_PER_MINUTE}
+  per_hour: ${Y2W_RATE_PER_HOUR}
+  per_day: ${Y2W_RATE_PER_DAY}
+
+anomaly_detection:
+  rapid_task_threshold: 5
+  rapid_task_window_seconds: 60
+  mass_register_threshold: 10
+  mass_register_window_seconds: 3600
+
+email:
+  enabled: ${Y2W_EMAIL_ENABLED}
+  smtp_host: "${Y2W_EMAIL_SMTP_HOST}"
+  smtp_port: ${Y2W_EMAIL_SMTP_PORT}
+  username: "${Y2W_EMAIL_USERNAME}"
+  password: "${Y2W_EMAIL_PASSWORD}"
+  from_addr: "${Y2W_EMAIL_FROM}"
+  to_addrs: "${Y2W_EMAIL_TO}"
+
+sms:
+  enabled: ${Y2W_SMS_ENABLED}
+  access_key_id: "${Y2W_SMS_ACCESS_KEY_ID}"
+  access_key_secret: "${Y2W_SMS_ACCESS_KEY_SECRET}"
+  sign_name: "${Y2W_SMS_SIGN_NAME}"
+  template_code: "${Y2W_SMS_TEMPLATE_CODE}"
+
+captcha:
+  app_key: "${Y2W_CAPTCHA_APP_KEY}"
+  scene_id: "${Y2W_CAPTCHA_SCENE_ID}"
+
 logging:
   log_dir: "${Y2W_LOG_DIR}"
   level: "${Y2W_LOG_LEVEL}"

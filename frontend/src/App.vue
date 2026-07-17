@@ -34,6 +34,13 @@
               @click="$router.push('/profile')"
             >游客转正</button>
 
+            <!-- 未认证手机号的正式用户：认证按钮 -->
+            <button
+              v-if="showPhoneBadge"
+              class="phone-badge-btn"
+              @click="$router.push('/profile')"
+            >认证手机号</button>
+
             <el-dropdown trigger="click" @command="handleCommand">
               <span class="user-trigger">
                 <span class="user-name">{{ authState.user.display_name }}</span>
@@ -89,6 +96,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, User, SwitchButton } from '@element-plus/icons-vue'
 import { authState, fetchCurrentUser, logout } from './utils/auth'
+import { loadCaptchaConfig } from './utils/captcha'
 
 const router = useRouter()
 const route = useRoute()
@@ -103,6 +111,11 @@ const userTypeLabel = computed(() => {
 const userTagType = computed(() => {
   const map = { guest: 'info', user: '', admin: 'warning', top: 'danger' }
   return map[authState.user?.user_type] || 'info'
+})
+
+const showPhoneBadge = computed(() => {
+  const u = authState.user
+  return u && u.user_type !== 'guest' && u.user_type !== 'top' && !u.phone_verified
 })
 
 function copyShare() {
@@ -148,6 +161,7 @@ async function handleCommand(cmd) {
 
 // 监听 401 事件
 onMounted(() => {
+  loadCaptchaConfig()
   fetchCurrentUser()
 
   window.addEventListener('auth:unauthorized', () => {
@@ -316,6 +330,24 @@ onMounted(() => {
 .upgrade-btn:hover {
   background: rgba(42,219,92,0.25);
   border-color: rgba(42,219,92,0.55);
+  color: #fff;
+}
+
+.phone-badge-btn {
+  background: rgba(245,158,11,0.15);
+  border: 1px solid rgba(245,158,11,0.35);
+  border-radius: var(--y2w-r-sm);
+  color: #f59e0b;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+  white-space: nowrap;
+}
+.phone-badge-btn:hover {
+  background: rgba(245,158,11,0.25);
+  border-color: rgba(245,158,11,0.55);
   color: #fff;
 }
 

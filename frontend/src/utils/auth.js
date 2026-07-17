@@ -38,12 +38,11 @@ export async function guestLogin() {
 /**
  * 账号密码登录
  */
-export async function login(username, password, captchaId, captchaAnswer) {
+export async function login(username, password, captchaVerifyParam) {
   const data = await api.post('/auth/login', {
     username,
     password,
-    captcha_id: captchaId,
-    captcha_answer: captchaAnswer,
+    captcha_verify_param: captchaVerifyParam || '',
   })
   authState.user = data.user
   return data
@@ -52,16 +51,43 @@ export async function login(username, password, captchaId, captchaAnswer) {
 /**
  * 注册
  */
-export async function register(username, displayName, password, captchaId, captchaAnswer) {
+export async function register(username, displayName, password, phone, smsCode, captchaVerifyParam) {
   const data = await api.post('/auth/register', {
     username,
     display_name: displayName,
     password,
-    captcha_id: captchaId,
-    captcha_answer: captchaAnswer,
+    phone: phone || '',
+    sms_code: smsCode || '',
+    captcha_verify_param: captchaVerifyParam || '',
   })
   authState.user = data.user
   return data
+}
+
+/**
+ * 发送短信验证码
+ */
+export async function sendSmsCode(phone, captchaVerifyParam) {
+  return await api.post('/auth/sms/send', {
+    phone,
+    captcha_verify_param: captchaVerifyParam || '',
+  })
+}
+
+/**
+ * 绑定手机号
+ */
+export async function bindPhone(phone, smsCode) {
+  const data = await api.post('/user/phone/bind', { phone, sms_code: smsCode })
+  authState.user = data.user
+  return data
+}
+
+/**
+ * 获取配额信息
+ */
+export async function fetchQuota() {
+  return await api.get('/user/quota')
 }
 
 /**
