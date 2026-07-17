@@ -130,6 +130,7 @@ async def get_captcha():
 class SmsSendRequest(BaseModel):
     phone: str
     captcha_verify_param: str = ""
+    purpose: str = ""  # reset_password / register / bind / upgrade
 
 
 @router.post("/sms/send", summary="发送短信验证码")
@@ -137,7 +138,18 @@ async def sms_send(request: Request, body: SmsSendRequest, db: Session = Depends
     """发送短信验证码（需先过人机验证）"""
     if not verify_captcha(body.captcha_verify_param):
         raise HTTPException(status_code=400, detail="人机验证未通过")
+
     ip = _get_client_ip(request)
+
+    # 忘记密码场景：检查手机号是否已在系统中注册
+    if body.purpose == "reset_password":
+        from app.models.user import SysUser
+        exists = db.query(SysUser).filter(
+            SysUser.phone == body.phone, SysUser.phone_verified == True
+        ).first()
+        if not exists:
+            raise HTTPException(status_code=404, detail="该手机号未注册")
+
     try:
         send_sms_code(db, body.phone, ip)
     except BusinessException as e:

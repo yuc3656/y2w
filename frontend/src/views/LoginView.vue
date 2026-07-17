@@ -230,7 +230,7 @@ async function handleResetSendSms() {
   let captchaParam = ''
   try { captchaParam = await showCaptcha() } catch { return }
   try {
-    await sendSmsCode(phone, captchaParam)
+    await sendSmsCode(phone, captchaParam, 'reset_password')
     ElMessage.success('验证码已发送')
     startSmsCountdown(resetSmsCountdown)
   } catch (e) {

@@ -69,10 +69,11 @@ export async function register(username, displayName, password, phone, smsCode, 
 /**
  * 发送短信验证码
  */
-export async function sendSmsCode(phone, captchaVerifyParam) {
+export async function sendSmsCode(phone, captchaVerifyParam, purpose) {
   return await api.post('/auth/sms/send', {
     phone,
     captcha_verify_param: captchaVerifyParam || '',
+    purpose: purpose || '',
   })
 }
 
