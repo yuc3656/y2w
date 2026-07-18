@@ -1,7 +1,6 @@
 """用户管理 API 路由 — 个人主页、用户管理、修改密码、修改显示名"""
 
 import logging
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel

@@ -31,7 +31,7 @@ const router = createRouter({
 })
 
 // 路由守卫：未登录时跳转到登录页
-router.beforeEach(async (to, from, next) => {
+router.beforeEach(async (to, _from, next) => {
   // 首次加载时尝试获取用户信息
   if (!authState.loaded) {
     await fetchCurrentUser()

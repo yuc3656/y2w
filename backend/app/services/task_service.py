@@ -424,22 +424,12 @@ async def process_transcribe_task(task_id: str):
                 return
 
             file_path = task.file_path
-            if is_video_file(file_path):
-                audio_filename = Path(task.original_filename).stem + ".wav"
-                audio_path = str(settings.storage.dated_audio_dir / task_id / audio_filename)
-                Path(audio_path).parent.mkdir(parents=True, exist_ok=True)
-
-                logger.info(f"[{task_id}] Extracting audio from video...")
-                await extract_audio(file_path, audio_path)
-                task.audio_path = audio_path
-                db.commit()
-            else:
-                audio_filename = Path(task.original_filename).stem + ".wav"
-                audio_path = str(settings.storage.dated_audio_dir / task_id / audio_filename)
-                Path(audio_path).parent.mkdir(parents=True, exist_ok=True)
-                await extract_audio(file_path, audio_path)
-                task.audio_path = audio_path
-                db.commit()
+            audio_filename = sanitize_filename(Path(task.original_filename).stem) + ".wav"
+            audio_path = str(settings.storage.dated_audio_dir / task_id / audio_filename)
+            Path(audio_path).parent.mkdir(parents=True, exist_ok=True)
+            await extract_audio(file_path, audio_path)
+            task.audio_path = audio_path
+            db.commit()
 
             duration = await get_media_duration(task.audio_path)
             task.duration = duration

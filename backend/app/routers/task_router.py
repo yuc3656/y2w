@@ -31,6 +31,30 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/tasks", tags=["转写任务"])
 
 
+def _check_task_ownership(task: TranscribeTask, user: SysUser) -> None:
+    """检查任务归属权限，非所有者且非管理员则拒绝"""
+    if task.user_no != user.user_no and user.user_type not in (UserType.ADMIN, UserType.TOP):
+        raise HTTPException(status_code=403, detail="无权访问该任务")
+
+
+def _enforce_task_limits(db: Session, user: SysUser) -> None:
+    """任务提交前统一检查：速率限制 + 异常检测 + 游客限制 + 配额"""
+    check_rate_limit(db, user.user_no)
+
+    rapid_count = check_rapid_tasks(db, user.user_no)
+    if rapid_count >= settings.anomaly_detection.rapid_task_threshold:
+        detect_and_alert(db, user.user_no, "rapid_task", {
+            "count": rapid_count,
+            "window_seconds": settings.anomaly_detection.rapid_task_window_seconds,
+        })
+        raise BusinessException("操作过于频繁，请稍后再试", 429)
+
+    need_phone = user.user_type != UserType.TOP and not (user.phone and user.phone_verified)
+    if user.user_type == UserType.GUEST or need_phone:
+        check_guest_daily_limit(db, user.user_no, is_guest=user.user_type == UserType.GUEST)
+    check_and_raise_if_quota_exceeded(db, user.user_no)
+
+
 @router.post("/upload/init", summary="初始化上传任务（第一步）")
 async def upload_init(
     filename: str = Query(..., description="原始文件名"),
@@ -60,28 +84,7 @@ async def upload_init(
             detail=f"文件大小 {file_size / 1024 / 1024:.1f}MB 超过限制 {settings.storage.max_file_size_mb}MB",
         )
 
-    # 速率限制（所有用户）
-    check_rate_limit(db, user.user_no)
-
-    # 异常检测：高频任务
-    rapid_count = check_rapid_tasks(db, user.user_no)
-    if rapid_count >= settings.anomaly_detection.rapid_task_threshold:
-        detect_and_alert(db, user.user_no, "rapid_task", {
-            "count": rapid_count,
-            "window_seconds": settings.anomaly_detection.rapid_task_window_seconds,
-        })
-        raise BusinessException("操作过于频繁，请稍后再试", 429)
-
-    # 非 TOP 用户需要绑定手机号，否则降级为游客权益
-    need_phone = user.user_type != UserType.TOP and not (user.phone and user.phone_verified)
-    if user.user_type == UserType.GUEST or need_phone:
-        # 游客/未认证用户每日任务数量限制
-        check_guest_daily_limit(db, user.user_no, is_guest=user.user_type == UserType.GUEST)
-        # 游客/未认证用户月配额限制
-        check_and_raise_if_quota_exceeded(db, user.user_no)
-    else:
-        # 正式用户月配额限制
-        check_and_raise_if_quota_exceeded(db, user.user_no)
+    _enforce_task_limits(db, user)
 
     # 判断是否使用 OSS 直传模式
     if settings.oss.is_configured:
@@ -145,8 +148,7 @@ async def upload_file_content(
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
     if task.status != TaskStatus.UPLOADING:
         raise HTTPException(status_code=400, detail=f"任务状态不正确，当前状态: {task.status.value}，期望: uploading")
-    if task.user_no != user.user_no and user.user_type not in (UserType.ADMIN, UserType.TOP):
-        raise HTTPException(status_code=403, detail="无权操作该任务")
+    _check_task_ownership(task, user)
 
     settings.storage.ensure_dirs()
     safe_filename = f"{task_id}_{task.original_filename}"
@@ -212,8 +214,7 @@ async def finalize_oss(
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
     if task.status != TaskStatus.UPLOADING:
         raise HTTPException(status_code=400, detail=f"任务状态不正确，当前状态: {task.status.value}，期望: uploading")
-    if task.user_no != user.user_no and user.user_type not in (UserType.ADMIN, UserType.TOP):
-        raise HTTPException(status_code=403, detail="无权操作该任务")
+    _check_task_ownership(task, user)
     if task.oss_key != oss_key:
         logger.warning(f"OSS key mismatch for task {task_id}: expected={task.oss_key}, got={oss_key}")
         raise HTTPException(status_code=400, detail="oss_key 不匹配")
@@ -250,8 +251,7 @@ async def cancel_task(
     cancellable_statuses = {TaskStatus.UPLOADING, TaskStatus.PENDING, TaskStatus.PROCESSING}
     if task.status not in cancellable_statuses:
         raise HTTPException(status_code=400, detail=f"只能取消进行中的任务，当前状态: {task.status.value}")
-    if task.user_no != user.user_no and user.user_type not in (UserType.ADMIN, UserType.TOP):
-        raise HTTPException(status_code=403, detail="无权操作该任务")
+    _check_task_ownership(task, user)
 
     # 根据当前状态生成不同的取消原因
     cancel_reasons = {
@@ -297,28 +297,7 @@ async def submit_url(
             detail=f"暂不支持该视频网站，目前支持: Bilibili (bilibili.com, b23.tv)",
         )
 
-    # 速率限制（所有用户）
-    check_rate_limit(db, user.user_no)
-
-    # 异常检测：高频任务
-    rapid_count = check_rapid_tasks(db, user.user_no)
-    if rapid_count >= settings.anomaly_detection.rapid_task_threshold:
-        detect_and_alert(db, user.user_no, "rapid_task", {
-            "count": rapid_count,
-            "window_seconds": settings.anomaly_detection.rapid_task_window_seconds,
-        })
-        raise BusinessException("操作过于频繁，请稍后再试", 429)
-
-    # 非 TOP 用户需要绑定手机号，否则降级为游客权益
-    need_phone = user.user_type != UserType.TOP and not (user.phone and user.phone_verified)
-    if user.user_type == UserType.GUEST or need_phone:
-        # 游客/未认证用户每日任务数量限制
-        check_guest_daily_limit(db, user.user_no, is_guest=user.user_type == UserType.GUEST)
-        # 游客/未认证用户月配额限制
-        check_and_raise_if_quota_exceeded(db, user.user_no)
-    else:
-        # 正式用户月配额限制
-        check_and_raise_if_quota_exceeded(db, user.user_no)
+    _enforce_task_limits(db, user)
 
     # 创建占位任务记录（文件路径待视频提取后更新）
     placeholder_path = str(settings.storage.upload_dir / "pending" / f"url_{asyncio.get_event_loop().time()}")
@@ -404,8 +383,7 @@ async def get_task(
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
 
     # 权限检查：普通用户只能查看自己的任务
-    if user.user_type not in (UserType.ADMIN, UserType.TOP) and task.user_no != user.user_no:
-        raise HTTPException(status_code=403, detail="无权访问该任务")
+    _check_task_ownership(task, user)
 
     result = task.to_dict()
 
@@ -449,8 +427,7 @@ async def download_result(
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
 
     # 权限检查
-    if user.user_type not in (UserType.ADMIN, UserType.TOP) and task.user_no != user.user_no:
-        raise HTTPException(status_code=403, detail="无权访问该任务")
+    _check_task_ownership(task, user)
 
     if task.status != TaskStatus.COMPLETED:
         raise HTTPException(status_code=400, detail="任务未完成，无法下载")
@@ -506,9 +483,7 @@ async def delete_task(
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
 
-    # 权限检查：普通用户只能删除自己的任务，管理员可删除所有任务
-    if user.user_type not in (UserType.ADMIN, UserType.TOP) and task.user_no != user.user_no:
-        raise HTTPException(status_code=403, detail="无权删除该任务")
+    _check_task_ownership(task, user)
 
     # 删除关联文件
     for path_str in [task.file_path, task.audio_path, task.result_path]:

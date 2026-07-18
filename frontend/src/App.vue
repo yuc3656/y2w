@@ -162,7 +162,9 @@ async function handleCommand(cmd) {
 // 监听 401 事件
 onMounted(() => {
   loadCaptchaConfig()
-  fetchCurrentUser()
+  if (!authState.loaded) {
+    fetchCurrentUser()
+  }
 
   window.addEventListener('auth:unauthorized', () => {
     authState.user = null

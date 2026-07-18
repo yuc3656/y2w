@@ -185,11 +185,11 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../utils/api'
 import { authState, fetchCurrentUser, isAdmin as isAdminFn, isTop as isTopFn, sendSmsCode, bindPhone } from '../utils/auth'
-import { loadCaptchaConfig, showCaptcha } from '../utils/captcha'
+import { showCaptcha } from '../utils/captcha'
 
 const user = computed(() => authState.user)
 const isAdmin = computed(() => isAdminFn())

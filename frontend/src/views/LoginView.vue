@@ -121,9 +121,9 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { User, Lock, UserFilled } from '@element-plus/icons-vue'
 import api from '../utils/api'
 import { authState, guestLogin, login, register, fetchCurrentUser, sendSmsCode, phoneLogin } from '../utils/auth'
@@ -134,10 +134,6 @@ const activeTab = ref('login')
 const loading = ref(false)
 const loginLoading = ref(false)
 const registerLoading = ref(false)
-const captchaLoading = ref(false)
-
-const captchaId = ref('')
-const captchaQuestion = ref('')
 const smsCountdown = ref(0)
 
 const loginMode = ref('password')
@@ -150,22 +146,6 @@ const resetForm = ref({ phone: '', smsCode: '', newPassword: '', captchaAnswer: 
 const resetLoading = ref(false)
 const resetSmsCountdown = ref(0)
 
-onMounted(() => {
-  // captcha config 由 App.vue 统一加载
-})
-
-async function refreshCaptcha() {
-  captchaLoading.value = true
-  try {
-    const data = await api.get('/auth/captcha')
-    captchaId.value = data.captcha_id
-    captchaQuestion.value = data.question
-  } catch {
-    ElMessage.error('获取验证码失败')
-  } finally {
-    captchaLoading.value = false
-  }
-}
 
 async function handleGuestLogin() {
   let captchaParam = ''

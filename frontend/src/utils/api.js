@@ -6,12 +6,6 @@ const api = axios.create({
   withCredentials: true,
 })
 
-// 请求拦截器
-api.interceptors.request.use(
-  (config) => config,
-  (error) => Promise.reject(error)
-)
-
 // 响应拦截器
 api.interceptors.response.use(
   (response) => response.data,
