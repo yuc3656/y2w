@@ -12,6 +12,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+from docx import Document
+
+
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
@@ -40,6 +43,15 @@ logger = logging.getLogger(__name__)
 def generate_task_id() -> str:
     """生成任务唯一标识"""
     return f"y2w_{uuid.uuid4().hex[:16]}"
+
+
+_INVALID_FILENAME_CHARS = str.maketrans({'<': '_', '>': '_', ':': '_', '"': '_',
+                                        '/': '_', '\\': '_', '|': '_', '?': '_', '*': '_'})
+
+
+def sanitize_filename(name: str) -> str:
+    """替换 Windows 文件名中的非法字符"""
+    return name.translate(_INVALID_FILENAME_CHARS)
 
 
 def check_guest_daily_limit(db: Session, user_no: int, is_guest: bool = True) -> None:
@@ -284,6 +296,32 @@ def _ms_to_srt_time(ms: int) -> str:
     return f"{hours:02d}:{minutes:02d}:{seconds:02d},{milliseconds:03d}"
 
 
+def _generate_docx(text: str, output_path: str, title: str = "") -> None:
+    """生成 DOCX 文件"""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    doc = Document()
+
+    # 设置中文字体，确保 WPS/Office 正确渲染中文
+    cjk_font = "等线"
+    for style_name in ("Normal", "Heading 1"):
+        style = doc.styles[style_name]
+        rPr = style.element.get_or_add_rPr()
+        rFonts = rPr.find(qn("w:rFonts"))
+        if rFonts is None:
+            rFonts = OxmlElement("w:rFonts")
+            rPr.insert(0, rFonts)
+        rFonts.set(qn("w:eastAsia"), cjk_font)
+
+    if title:
+        doc.add_heading(title, level=1)
+    for paragraph in text.split("\n"):
+        p = doc.add_paragraph()
+        p.add_run(paragraph.strip() or " ")
+    doc.save(output_path)
+
+
 def run_transcribe_task(task_id: str):
     """同步入口，供 BackgroundTasks 调用，内部启动真正的异步任务"""
     import asyncio
@@ -345,7 +383,7 @@ async def process_transcribe_task(task_id: str):
                     prefer_audio=True,
                 )
                 task.file_path = downloaded_path
-                task.original_filename = video_title or Path(downloaded_path).name
+                task.original_filename = sanitize_filename(video_title or Path(downloaded_path).name)
                 task.file_size = Path(downloaded_path).stat().st_size
                 db.commit()
                 logger.info(f"[{task_id}] Video extracted: {downloaded_path}")

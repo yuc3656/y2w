@@ -17,7 +17,7 @@ from app.routers.auth_router import get_current_user_dep
 from app.services.task_service import (
     create_task, run_transcribe_task, init_upload_task,
     finalize_upload, finalize_oss_upload, fail_upload_task,
-    check_guest_daily_limit,
+    check_guest_daily_limit, _generate_docx,
 )
 from app.services.rate_limit_service import check_rate_limit
 from app.services.quota_service import check_and_raise_if_quota_exceeded
@@ -442,7 +442,7 @@ async def download_result(
     """
     下载转写结果文件
 
-    - format: txt / srt / md / json
+    - format: txt (= docx) / optimized (= docx) / srt / md / json
     """
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
@@ -458,8 +458,8 @@ async def download_result(
     result_dir = Path(task.result_path)
 
     format_map = {
-        "txt": ("transcript.txt", "text/plain"),
-        "optimized": ("optimized.txt", "text/plain"),
+        "txt": ("transcript.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        "optimized": ("optimized.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
         "srt": ("transcript.srt", "text/srt"),
         "md": ("transcript.md", "text/markdown"),
         "json": ("utterances.json", "application/json"),
@@ -474,10 +474,20 @@ async def download_result(
     filename, media_type = format_map[format]
     file_path = result_dir / filename
 
+    # 兼容旧任务：如果没有 docx 但有 txt，现场转换并存储
+    if not file_path.exists() and format in ("txt", "optimized"):
+        txt_name = "transcript.txt" if format == "txt" else "optimized.txt"
+        legacy_txt = result_dir / txt_name
+        if legacy_txt.exists():
+            title = task.smart_title or Path(task.original_filename).stem
+            _generate_docx(legacy_txt.read_text(encoding="utf-8"), str(file_path), title=title)
+            logger.info(f"Migrated legacy {txt_name} to {filename} for task {task_id}")
+
     if not file_path.exists():
         raise HTTPException(status_code=404, detail=f"文件不存在: {filename}")
 
-    download_name = f"{Path(task.original_filename).stem}_{filename}"
+    label = "原始转写" if format == "txt" else "优化文本"
+    download_name = f"{Path(task.original_filename).stem}_{label}.docx"
     return FileResponse(
         path=str(file_path),
         media_type=media_type,

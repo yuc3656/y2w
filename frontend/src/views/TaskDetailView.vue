@@ -35,7 +35,7 @@
             <span class="info-summary-value">{{ task.smart_title }}</span>
           </div>
           <div class="info-summary-item">
-            <span class="info-summary-label">文件名</span>
+            <span class="info-summary-label">原始标题</span>
             <span class="info-summary-value">{{ task.original_filename }}</span>
           </div>
         </div>
@@ -262,7 +262,11 @@ async function downloadResult(format) {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = ''
+    const disposition = resp.headers.get('Content-Disposition')
+    if (disposition) {
+      const match = disposition.match(/filename\*?=(?:UTF-8''|")?(.+?)(?:[";]|$)/i)
+      if (match) a.download = decodeURIComponent(match[1])
+    }
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
