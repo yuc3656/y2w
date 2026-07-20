@@ -452,24 +452,3 @@ async def extract_video_from_url(
     return await asyncio.to_thread(
         _run_extract_video, url, output_template, prefer_audio
     )
-
-
-def get_video_title(url: str) -> Optional[str]:
-    """获取视频标题（不下载，仅查询信息）"""
-    try:
-        import yt_dlp
-    except ImportError:
-        return None
-
-    ydl_opts = _build_ydl_opts("%(title)s", prefer_audio=False)
-    ydl_opts["skip_download"] = True
-    ydl_opts["quiet"] = True
-    ydl_opts["no_warnings"] = True
-
-    try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=False)
-            return info.get("title")
-    except Exception as e:
-        logger.warning(f"Failed to get video title: {e}")
-        return None

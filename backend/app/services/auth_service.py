@@ -15,8 +15,6 @@ from app.exceptions import BusinessException
 
 logger = logging.getLogger(__name__)
 
-# Cookie / Token 有效期
-TOKEN_EXPIRE_DAYS = 30
 # 同一用户最大会话数
 MAX_SESSIONS = 8
 

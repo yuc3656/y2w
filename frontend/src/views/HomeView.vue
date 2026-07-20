@@ -265,6 +265,15 @@
                 <el-icon><Close /></el-icon>
                 取消
               </el-button>
+              <el-button
+                v-if="row.status === 'failed'"
+                size="small"
+                @click="handleRetryTask(row.task_id)"
+                class="action-btn action-btn-retry"
+              >
+                <el-icon><RefreshRight /></el-icon>
+                重试
+              </el-button>
               <el-popconfirm
                 title="确定要删除此任务吗？"
                 @confirm="handleDelete(row.task_id)"
@@ -536,6 +545,19 @@ async function handleCancelTask(taskId, status) {
   }
 }
 
+// 重试失败的任务
+async function handleRetryTask(taskId) {
+  try {
+    await api.post(`/tasks/${taskId}/retry`)
+    ElMessage.success('任务已重新提交')
+    notifiedFailures.delete(taskId)
+    loadTasks()
+    startPolling()
+  } catch (e) {
+    ElMessage.error(e.message || '重试失败')
+  }
+}
+
 // 切换模式
 function switchMode(mode) {
   inputMode.value = mode
@@ -690,17 +712,6 @@ function formatDuration(seconds) {
 function formatTime(isoStr) {
   if (!isoStr) return '-'
   return new Date(isoStr).toLocaleString('zh-CN')
-}
-
-function statusType(status) {
-  const map = {
-    uploading: 'warning',
-    pending: 'info',
-    processing: 'warning',
-    completed: 'success',
-    failed: 'danger',
-  }
-  return map[status] || 'info'
 }
 
 function statusLabel(status) {
@@ -1190,6 +1201,17 @@ onUnmounted(() => {
   background: rgba(245,108,108,0.1) !important;
   border-color: rgba(245,108,108,0.25) !important;
   color: #f56c6c !important;
+}
+
+.action-btn-retry {
+  background: rgba(42,219,92,0.08) !important;
+  border-color: rgba(42,219,92,0.2) !important;
+  color: var(--y2w-green) !important;
+}
+.action-btn-retry:hover {
+  background: rgba(42,219,92,0.16) !important;
+  border-color: rgba(42,219,92,0.35) !important;
+  color: var(--y2w-green-light) !important;
 }
 
 /* -- Pagination -- */

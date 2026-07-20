@@ -25,6 +25,8 @@
 - **错误脱敏**：系统异常统一返回通用提示，完整堆栈仅记录日志
 - **异常监控**：高频任务检测 + 邮件告警，30 分钟内同类异常不重复
 - **任务取消**：支持 uploading / pending / processing 三种状态即时取消
+- **任务重试**：失败任务一键重试，URL 任务重新下载视频，上传任务复用已有文件
+- **配额同步**：用户升级（游客转正、绑定手机号）后当月配额自动刷新，无需等到下月
 - **管理员监控**：管理员可在任务列表查看每条任务归属用户
 
 ## 系统架构
@@ -132,7 +134,7 @@ UPLOADING ──► PENDING ──► PROCESSING ──► COMPLETED
     │              │             │
     └──────────────┼─────────────┘
                    ▼
-                FAILED
+                FAILED ────────────► (重试 → PENDING, 重新进入处理链路)
 ```
 
 ### 处理链路
@@ -352,6 +354,7 @@ npm install
 | `POST` | `/api/tasks/url` | 创建网址提取任务 |
 | `POST` | `/api/tasks/upload/{task_id}/finalize-oss` | OSS 直传完成确认 |
 | `POST` | `/api/tasks/{task_id}/cancel` | 取消任务 |
+| `POST` | `/api/tasks/{task_id}/retry` | 重试失败的任务 |
 | `GET` | `/api/tasks/list` | 任务列表（分页 + 筛选 + 权限隔离） |
 | `GET` | `/api/tasks/{task_id}` | 任务详情（含转写文本、时间轴） |
 | `GET` | `/api/tasks/{task_id}/download/{format}` | 下载结果（`txt`/`optimized` → DOCX, `srt`/`md`/`json`） |

@@ -17,7 +17,7 @@ from app.routers.auth_router import get_current_user_dep
 from app.services.task_service import (
     create_task, run_transcribe_task, init_upload_task,
     finalize_upload, finalize_oss_upload, fail_upload_task,
-    check_guest_daily_limit, _generate_docx,
+    reset_task_for_retry, check_guest_daily_limit, _generate_docx,
 )
 from app.services.rate_limit_service import check_rate_limit
 from app.services.quota_service import check_and_raise_if_quota_exceeded
@@ -267,6 +267,41 @@ async def cancel_task(
         "task_id": task_id,
         "status": "failed",
         "message": f"任务已取消（{reason}）",
+    }
+
+
+@router.post("/{task_id}/retry", summary="重试失败的任务")
+async def retry_task(
+    background_tasks: BackgroundTasks,
+    task_id: str,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """
+    重试失败的任务：重置任务状态并重新提交到处理流水线
+
+    - URL 任务：从 source_url 重新下载视频
+    - 上传任务：使用已上传的文件重新处理
+    - 仅支持 status=FAILED 的任务
+    """
+    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+    if not task:
+        raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
+    _check_task_ownership(task, user)
+
+    try:
+        reset_task_for_retry(db, task_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    background_tasks.add_task(run_transcribe_task, task_id)
+
+    logger.info(f"Task retry submitted: {task_id}, type={task.task_type.value}, user={user.username}")
+
+    return {
+        "task_id": task_id,
+        "status": "pending",
+        "message": "任务已重新提交，正在处理中",
     }
 
 

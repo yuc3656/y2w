@@ -199,6 +199,44 @@ def fail_upload_task(db: Session, task_id: str, error_message: str) -> Transcrib
     return task
 
 
+def reset_task_for_retry(db: Session, task_id: str) -> TranscribeTask:
+    """
+    重置 FAILED 任务以便重新提交到处理流水线
+
+    - URL 任务：清除 file_path 以便从 source_url 重新下载
+    - 上传任务：验证 file_path 上的文件仍然存在，不存在则报错
+    - 清除中间产物字段，状态重置为 PENDING
+    """
+    import os as _os
+
+    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+    if not task:
+        raise ValueError(f"任务不存在: {task_id}")
+    if task.status != TaskStatus.FAILED:
+        raise ValueError(f"只能重试失败的任务，当前状态: {task.status.value}")
+
+    if task.task_type == TaskType.URL:
+        if not task.source_url:
+            raise ValueError("该任务缺少视频来源地址，无法重试")
+        task.file_path = str(settings.storage.dated_upload_dir / task_id / f"retry_{task_id}")
+        task.file_size = 0
+    else:
+        if not task.file_path or not _os.path.exists(task.file_path):
+            raise ValueError("原始文件已不存在，请重新上传")
+
+    task.audio_path = None
+    task.result_path = None
+    task.duration = None
+    task.smart_title = None
+    task.error_message = None
+    task.status = TaskStatus.PENDING
+
+    db.commit()
+    db.refresh(task)
+    logger.info(f"Task reset for retry: {task_id}, type={task.task_type.value}")
+    return task
+
+
 def finalize_oss_upload(db: Session, task_id: str) -> TranscribeTask:
     """
     OSS 直传完成：将任务状态从 UPLOADING 更新为 PENDING

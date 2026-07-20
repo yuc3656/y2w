@@ -1,6 +1,5 @@
 """速率限制服务"""
 
-import logging
 from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
@@ -9,8 +8,6 @@ from app.config import settings
 from app.models.task import TranscribeTask
 from app.models.user import SysUser, UserType
 from app.exceptions import BusinessException
-
-logger = logging.getLogger(__name__)
 
 
 def check_rate_limit(db: Session, user_no: int):

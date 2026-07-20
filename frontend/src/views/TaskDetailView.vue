@@ -77,6 +77,15 @@
         </div>
       </el-card>
 
+      <!-- 失败任务重试 -->
+      <div v-if="task.status === 'failed'" class="retry-action-bar anim-fade-up-d1">
+        <button class="retry-btn-primary" @click="handleRetry" :disabled="retrying">
+          <el-icon :size="18"><RefreshRight /></el-icon>
+          <span>{{ retrying ? '重试中...' : '重新转写' }}</span>
+        </button>
+        <p class="retry-hint">将使用{{ task.task_type === 'url' ? '原始视频链接' : '已上传的文件' }}重新处理</p>
+      </div>
+
       <!-- 处理中提示 -->
       <el-card v-if="task.status === 'processing' || task.status === 'pending'" class="progress-card anim-fade-up-d2" shadow="hover">
         <div class="processing-info">
@@ -221,6 +230,19 @@ const viewTabs = [
 ]
 const viewTabIndex = computed(() => viewTabs.findIndex(t => t.value === viewMode.value))
 let pollTimer = null
+const retrying = ref(false)
+
+async function handleRetry() {
+  retrying.value = true
+  try {
+    await api.post(`/tasks/${taskId}/retry`)
+    ElMessage.success('任务已重新提交')
+    await loadTask()
+  } catch (e) {
+    ElMessage.error(e.message || '重试失败')
+    retrying.value = false
+  }
+}
 
 async function loadTask() {
   loading.value = true
@@ -317,11 +339,6 @@ function formatMsToTime(ms) {
   const s = totalSeconds % 60
   if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-}
-
-function statusType(status) {
-  const map = { pending: 'info', processing: 'warning', completed: 'success', failed: 'danger' }
-  return map[status] || 'info'
 }
 
 function statusLabel(status) {
@@ -729,5 +746,43 @@ onUnmounted(stopPolling)
   box-shadow: 0 1px 4px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.04);
   z-index: -1;
   pointer-events: none;
+}
+
+/* -- Retry action bar -- */
+.retry-action-bar {
+  text-align: center;
+  padding: 20px 12px;
+}
+.retry-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 32px;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: var(--y2w-font);
+  color: var(--y2w-green);
+  background: rgba(42,219,92,0.15);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(42,219,92,0.3);
+  border-radius: 20px;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 0 16px rgba(42,219,92,0.06);
+}
+.retry-btn-primary:hover:not(:disabled) {
+  background: rgba(42,219,92,0.25);
+  border-color: rgba(42,219,92,0.45);
+  color: #fff;
+  box-shadow: 0 0 20px rgba(42,219,92,0.15);
+}
+.retry-btn-primary:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.retry-hint {
+  font-size: 12px;
+  color: var(--y2w-text-muted);
+  margin-top: 8px;
 }
 </style>

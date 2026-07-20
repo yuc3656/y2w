@@ -13,6 +13,21 @@ from app.exceptions import BusinessException
 logger = logging.getLogger(__name__)
 
 
+def _sync_quota_limit(quota: UserQuota, user: SysUser | None):
+    """根据当前用户类型同步配额上限，处理用户类型升级场景"""
+    if user and user.user_type == UserType.TOP:
+        quota.unlimited = True
+        quota.monthly_limit_seconds = 0
+    elif user and user.user_type == UserType.GUEST:
+        quota.unlimited = False
+        if quota.monthly_limit_seconds != settings.user_quota.guest_monthly_limit_seconds:
+            quota.monthly_limit_seconds = settings.user_quota.guest_monthly_limit_seconds
+    else:
+        quota.unlimited = False
+        if quota.monthly_limit_seconds != settings.user_quota.default_monthly_limit_seconds:
+            quota.monthly_limit_seconds = settings.user_quota.default_monthly_limit_seconds
+
+
 def get_or_create_quota(db: Session, user_no: int) -> UserQuota:
     """获取当月配额记录，不存在则创建（自动重置旧周期）"""
     now = datetime.now()
@@ -20,7 +35,12 @@ def get_or_create_quota(db: Session, user_no: int) -> UserQuota:
 
     quota = db.query(UserQuota).filter(UserQuota.user_no == user_no).first()
 
+    user = db.query(SysUser).filter(SysUser.user_no == user_no).first()
+
     if quota and quota.period_year == year and quota.period_month == month:
+        # 同周期内用户类型可能已升级（如游客绑定手机号），同步更新限额
+        _sync_quota_limit(quota, user)
+        db.commit()
         return quota
 
     if quota:
@@ -29,25 +49,13 @@ def get_or_create_quota(db: Session, user_no: int) -> UserQuota:
         quota.period_month = month
         quota.used_seconds = 0
     else:
-        user = db.query(SysUser).filter(SysUser.user_no == user_no).first()
-        if user and user.user_type == UserType.TOP:
-            quota = UserQuota(
-                user_no=user_no, period_year=year, period_month=month,
-                used_seconds=0, unlimited=True,
-            )
-        elif user and user.user_type == UserType.GUEST:
-            quota = UserQuota(
-                user_no=user_no, period_year=year, period_month=month,
-                monthly_limit_seconds=settings.user_quota.guest_monthly_limit_seconds,
-                used_seconds=0,
-            )
-        else:
-            quota = UserQuota(
-                user_no=user_no, period_year=year, period_month=month,
-                monthly_limit_seconds=settings.user_quota.default_monthly_limit_seconds,
-                used_seconds=0,
-            )
+        quota = UserQuota(
+            user_no=user_no, period_year=year, period_month=month,
+            used_seconds=0,
+        )
         db.add(quota)
+
+    _sync_quota_limit(quota, user)
 
     db.commit()
     db.refresh(quota)
@@ -116,7 +124,6 @@ def check_user_quota_for_duration(db: Session, user_no: int, duration_seconds: f
     """进入 ASR 前精确检查：当前时长是否超限"""
     if not check_quota(db, user_no, duration_seconds):
         user = db.query(SysUser).filter(SysUser.user_no == user_no).first()
-        need_phone = user and user.user_type != UserType.TOP and not (user.phone and user.phone_verified)
         if user and user.user_type == UserType.GUEST:
             raise BusinessException(
                 f"当前时长{duration_seconds / 60:.1f}分钟超限，"
