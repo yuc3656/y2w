@@ -76,10 +76,16 @@ class StorageConfig(BaseModel):
 
 
 class ASRConfig(BaseModel):
-    """ASR 配置（固定使用豆包录音文件识别模型2.0）"""
+    """豆包 ASR 配置"""
     app_id: str = ""
     access_token: str = ""
     resource_id: str = "volc.seedasr.auc"
+
+
+class SenseVoiceConfig(BaseModel):
+    """SenseVoice ASR 配置（本地部署）"""
+    model_path: str = "iic/SenseVoiceSmall"
+    device: str = "cuda:0"
 
 
 class LLMProviderConfig(BaseModel):
@@ -214,6 +220,7 @@ class AppConfig(BaseModel):
     database: DatabaseConfig = DatabaseConfig()
     storage: StorageConfig = StorageConfig()
     asr: ASRConfig = ASRConfig()
+    sensevoice: SenseVoiceConfig = SenseVoiceConfig()
     llm: LLMConfig = LLMConfig()
     ffmpeg: FFmpegConfig = FFmpegConfig()
     video_extractor: VideoExtractorConfig = VideoExtractorConfig()

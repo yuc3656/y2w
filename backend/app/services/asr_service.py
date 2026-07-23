@@ -1,9 +1,8 @@
-"""火山引擎 ASR 语音识别服务
+"""ASR 语音识别服务
 
-使用豆包录音文件识别模型2.0。
-火山引擎大模型录音文件识别 API v3（HTTP POST 提交 + 轮询查询）。
-
-API 文档: https://www.volcengine.com/docs/6561/1354868
+支持多种 ASR 引擎：
+- 豆包 (Volcengine) ASR：火山引擎大模型录音文件识别 API v3
+- 小米 MIMO ASR：云端 API（OpenAI SDK 兼容）
 """
 
 import asyncio
@@ -12,6 +11,7 @@ import json
 import logging
 import time
 import uuid
+from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Optional
 
@@ -20,10 +20,6 @@ import httpx
 from app.config import settings
 
 logger = logging.getLogger(__name__)
-
-# 火山引擎大模型录音文件识别 API v3 地址
-SUBMIT_URL = "https://openspeech.bytedance.com/api/v3/auc/bigmodel/submit"
-QUERY_URL = "https://openspeech.bytedance.com/api/v3/auc/bigmodel/query"
 
 # 轮询间隔和超时
 POLL_INTERVAL = 5  # 秒
@@ -51,8 +47,26 @@ class ASRResult:
         }
 
 
-class VolcengineASRService:
+class BaseASRService(ABC):
+    """ASR 服务基类"""
+
+    @abstractmethod
+    async def transcribe_local_file(self, file_path: str) -> ASRResult:
+        """识别本地音频文件"""
+        pass
+
+    @abstractmethod
+    async def transcribe_chunks(self, chunk_paths: list) -> ASRResult:
+        """多段音频识别并合并"""
+        pass
+
+
+class VolcengineASRService(BaseASRService):
     """火山引擎大模型录音文件识别服务 (API v3)"""
+
+    # 火山引擎大模型录音文件识别 API v3 地址
+    SUBMIT_URL = "https://openspeech.bytedance.com/api/v3/auc/bigmodel/submit"
+    QUERY_URL = "https://openspeech.bytedance.com/api/v3/auc/bigmodel/query"
 
     def __init__(self):
         self.app_id = settings.asr.app_id
@@ -104,16 +118,7 @@ class VolcengineASRService:
         }
 
     def _parse_submit_response(self, response: httpx.Response, request_id: str) -> str:
-        """
-        解析提交任务响应
-
-        v3 API 的提交结果在 Response Header 中:
-        - X-Api-Status-Code: 20000000 表示成功
-        - X-Api-Message: OK 表示成功
-
-        Returns:
-            request_id（作为后续查询的 task_id）
-        """
+        """解析提交任务响应"""
         status_code = response.headers.get("X-Api-Status-Code", "")
         message = response.headers.get("X-Api-Message", "")
         logid = response.headers.get("X-Tt-Logid", "")
@@ -127,13 +132,7 @@ class VolcengineASRService:
             )
 
     def _parse_query_response(self, response: httpx.Response) -> dict:
-        """
-        解析查询结果响应
-
-        v3 API 的查询结果在 Response Header + Body 中:
-        - Header X-Api-Status-Code: 20000000=成功, 20000001=处理中, 20000002=排队中
-        - Body: 包含识别结果
-        """
+        """解析查询结果响应"""
         status_code = response.headers.get("X-Api-Status-Code", "")
         message = response.headers.get("X-Api-Message", "")
         logid = response.headers.get("X-Tt-Logid", "")
@@ -146,7 +145,6 @@ class VolcengineASRService:
             "data": None,
         }
 
-        # 成功完成
         if status_code == "20000000":
             try:
                 body = response.json()
@@ -156,42 +154,26 @@ class VolcengineASRService:
                 logger.warning(f"ASR query returned success but body parse failed, logid={logid}")
             return result
 
-        # 处理中 / 排队中
         if status_code in ("20000001", "20000002"):
             logger.debug(f"ASR task processing, status_code={status_code}, logid={logid}")
             return result
 
-        # 静音音频（无语音内容）
         if status_code == "20000003":
             result["completed"] = True
             result["data"] = {"result": {"text": "", "utterances": []}, "audio_info": {"duration": 0}}
             return result
 
-        # 错误
         raise RuntimeError(
             f"ASR query failed: status_code={status_code}, message={message}, logid={logid}"
         )
 
     async def submit_task(self, audio_url: str) -> str:
-        """
-        提交录音文件识别任务（通过 URL）
-
-        Args:
-            audio_url: 音频文件的 URL
-
-        Returns:
-            任务 ID (request_id)
-        """
+        """提交录音文件识别任务（通过 URL）"""
         request_id = str(uuid.uuid4())
 
         payload = {
-            "user": {
-                "uid": "y2w_user",
-            },
-            "audio": {
-                "format": "wav",
-                "url": audio_url,
-            },
+            "user": {"uid": "y2w_user"},
+            "audio": {"format": "wav", "url": audio_url},
             "request": {
                 "model_name": "bigmodel",
                 "enable_itn": True,
@@ -201,25 +183,13 @@ class VolcengineASRService:
         }
 
         headers = self._build_headers_submit(request_id)
-
-        response = await self._retry_post(SUBMIT_URL, json_data=payload, headers=headers, timeout=30)
-
+        response = await self._retry_post(self.SUBMIT_URL, json_data=payload, headers=headers, timeout=30)
         return self._parse_submit_response(response, request_id)
 
     async def query_result(self, request_id: str) -> dict:
-        """
-        查询识别结果
-
-        Args:
-            request_id: 提交时使用的 request_id
-
-        Returns:
-            解析后的结果字典
-        """
+        """查询识别结果"""
         headers = self._build_headers_query(request_id)
-
-        response = await self._retry_post(QUERY_URL, json_data={}, headers=headers, timeout=30)
-
+        response = await self._retry_post(self.QUERY_URL, json_data={}, headers=headers, timeout=30)
         return self._parse_query_response(response)
 
     def _extract_result(self, data: dict) -> ASRResult:
@@ -238,61 +208,32 @@ class VolcengineASRService:
         return ASRResult(text=full_text, utterances=utterances)
 
     async def transcribe_file(self, audio_url: str) -> ASRResult:
-        """
-        通过 URL 提交录音文件识别并等待结果
-
-        Args:
-            audio_url: 音频文件 URL
-
-        Returns:
-            ASRResult 识别结果
-        """
+        """通过 URL 提交录音文件识别并等待结果"""
         task_id = await self.submit_task(audio_url)
 
-        # 轮询等待结果
         start_time = time.time()
         while time.time() - start_time < POLL_TIMEOUT:
             result = await self.query_result(task_id)
-
             if result["completed"]:
                 asr_result = self._extract_result(result["data"])
                 logger.info(f"ASR task completed, text length={len(asr_result.text)}")
                 return asr_result
-
-            # 仍在处理中
             await asyncio.sleep(POLL_INTERVAL)
 
         raise TimeoutError(f"ASR task {task_id} timed out after {POLL_TIMEOUT}s")
 
     async def transcribe_local_file(self, file_path: str) -> ASRResult:
-        """
-        识别本地音频文件（通过 base64 编码提交）
-
-        注意：大模型录音文件识别 v3 API 支持通过 audio.data 字段
-        传递 base64 编码的音频数据。
-
-        Args:
-            file_path: 本地音频文件路径
-
-        Returns:
-            ASRResult 识别结果
-        """
+        """识别本地音频文件（通过 base64 编码提交）"""
         file_data = Path(file_path).read_bytes()
         audio_base64 = base64.b64encode(file_data).decode("utf-8")
         request_id = str(uuid.uuid4())
 
-        # 根据文件后缀推断格式
         ext = Path(file_path).suffix.lower().lstrip(".")
         audio_format = ext if ext in ("wav", "mp3", "ogg", "raw") else "wav"
 
         payload = {
-            "user": {
-                "uid": "y2w_user",
-            },
-            "audio": {
-                "format": audio_format,
-                "data": audio_base64,
-            },
+            "user": {"uid": "y2w_user"},
+            "audio": {"format": audio_format, "data": audio_base64},
             "request": {
                 "model_name": "bigmodel",
                 "enable_itn": True,
@@ -302,24 +243,18 @@ class VolcengineASRService:
         }
 
         headers = self._build_headers_submit(request_id)
-
         logger.info(f"Submitting local file: {file_path}, size={len(file_data)} bytes, format={audio_format}")
 
-        response = await self._retry_post(SUBMIT_URL, json_data=payload, headers=headers, timeout=120)
-
+        response = await self._retry_post(self.SUBMIT_URL, json_data=payload, headers=headers, timeout=120)
         task_id = self._parse_submit_response(response, request_id)
 
-        # 轮询等待结果
         start_time = time.time()
         while time.time() - start_time < POLL_TIMEOUT:
             result = await self.query_result(task_id)
-
             if result["completed"]:
                 asr_result = self._extract_result(result["data"])
                 logger.info(f"ASR local file task completed, text length={len(asr_result.text)}")
                 return asr_result
-
-            # 仍在处理中
             await asyncio.sleep(POLL_INTERVAL)
 
         raise TimeoutError(f"ASR task {task_id} timed out after {POLL_TIMEOUT}s")
@@ -359,3 +294,14 @@ class VolcengineASRService:
             f"total text={len(merged_text)} chars, utterances={len(merged_utterances)}"
         )
         return ASRResult(text=merged_text, utterances=merged_utterances)
+
+
+def get_asr_service(model: str = "doubao_v2") -> BaseASRService:
+    """工厂函数：根据模型名称获取对应的 ASR 服务"""
+    if model == "doubao_v2":
+        return VolcengineASRService()
+    elif model == "sensevoice":
+        from app.services.sensevoice_service import SenseVoiceASRService
+        return SenseVoiceASRService()
+    else:
+        raise ValueError(f"Unknown ASR model: {model}")

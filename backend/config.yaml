@@ -21,6 +21,11 @@ asr:
   access_token: "${Y2W_ASR_ACCESS_TOKEN}"
   resource_id: "volc.seedasr.auc"
 
+sensevoice:
+  # SenseVoice 本地 ASR（阿里达摩院）
+  model_path: "${Y2W_SENSEVOICE_MODEL_PATH}"
+  device: "${Y2W_SENSEVOICE_DEVICE}"
+
 llm:
   default_provider: "deepseek"
   providers:

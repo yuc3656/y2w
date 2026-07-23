@@ -164,7 +164,9 @@
                 {{ utt.text }}
               </el-timeline-item>
             </el-timeline>
-            <div v-if="!(task.utterances && task.utterances.length)" class="empty-text">暂无时间轴数据</div>
+            <div v-if="!(task.utterances && task.utterances.length)" class="empty-text">
+              暂无时间轴数据<template v-if="task.asr_model === 'sensevoice'">（y2w asr不支持时间轴生成）</template>
+            </div>
           </div>
         </transition>
       </el-card>

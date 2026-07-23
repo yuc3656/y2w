@@ -29,6 +29,22 @@
               {{ m.label }}
             </button>
           </div>
+          <!-- ASR 模型选择 -->
+          <el-select
+            ref="asrModelSelectRef"
+            v-model="selectedAsrModel"
+            size="small"
+            class="asr-model-select"
+            placeholder="请选择ASR模型"
+            @change="onAsrModelChange"
+          >
+            <el-option
+              v-for="model in asrModels"
+              :key="model.id"
+              :label="model.name"
+              :value="model.id"
+            />
+          </el-select>
         </div>
       </template>
 
@@ -191,6 +207,12 @@
             </span>
           </template>
         </el-table-column>
+        <el-table-column label="ASR" width="70" align="center">
+          <template #default="{ row }">
+            <span v-if="row.asr_model === 'sensevoice'" class="asr-tag asr-y2w">Y2W</span>
+            <span v-else class="asr-tag asr-doubao">豆包</span>
+          </template>
+        </el-table-column>
         <el-table-column label="智能标题" min-width="200" show-overflow-tooltip align="left" header-align="center">
           <template #default="{ row }">
             <span v-if="row.smart_title" class="smart-title">{{ row.smart_title }}</span>
@@ -304,10 +326,10 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '../utils/api.js'
-import { isAdmin } from '../utils/auth'
+import { isAdmin, authState } from '../utils/auth'
 
 const uploadRef = ref(null)
 const selectedFile = ref(null)
@@ -319,6 +341,11 @@ const currentPage = ref(1)
 const pageSize = 20
 const inputMode = ref('url')
 const videoUrl = ref('')
+
+// ASR 模型选择
+const asrModels = ref([])
+const selectedAsrModel = ref(null)
+const asrModelSelectRef = ref(null)
 
 // 上传进度追踪：{ taskId: { progress: 0-100, xhr: XMLHttpRequest } }
 const uploadingTasks = reactive({})
@@ -359,6 +386,7 @@ function isUploadingLocally(taskId) {
 // 两步异步上传：init + XHR 文件上传（支持 OSS 直传和传统上传两种模式）
 async function handleUpload() {
   if (!selectedFile.value) return
+  if (!ensureAsrModelSelected()) return
 
   const file = selectedFile.value
   uploading.value = true
@@ -366,7 +394,7 @@ async function handleUpload() {
   try {
     // Step 1: 初始化上传任务
     const initData = await api.post('/tasks/upload/init', null, {
-      params: { filename: file.name, file_size: file.size },
+      params: { filename: file.name, file_size: file.size, asr_model: selectedAsrModel.value },
       timeout: 10000,
     })
     const taskId = initData.task_id
@@ -577,6 +605,7 @@ function extractUrl(text) {
 
 async function handleUrlSubmit() {
   if (!videoUrl.value) return
+  if (!ensureAsrModelSelected()) return
 
   const url = extractUrl(videoUrl.value.trim())
 
@@ -588,7 +617,7 @@ async function handleUrlSubmit() {
   uploading.value = true
   try {
     const data = await api.post('/tasks/url', null, {
-      params: { url },
+      params: { url, asr_model: selectedAsrModel.value },
       timeout: 30000,
     })
     ElMessage.success(data.message || '视频提取任务已创建')
@@ -738,7 +767,43 @@ function statusClass(status) {
 
 onMounted(() => {
   loadTasks()
+  loadAsrModels()
 })
+
+// 加载 ASR 模型列表
+async function loadAsrModels() {
+  try {
+    const data = await api.get('/asr/models')
+    asrModels.value = data || []
+    // 加载用户已保存的默认模型
+    if (authState.user?.default_asr_model) {
+      selectedAsrModel.value = authState.user.default_asr_model
+    }
+  } catch (e) {
+    console.error('加载 ASR 模型列表失败:', e)
+  }
+}
+
+// 用户切换模型时保存到后端
+async function onAsrModelChange(modelId) {
+  if (!modelId) return
+  try {
+    await api.put('/user/default-asr-model', { asr_model: modelId })
+    if (authState.user) {
+      authState.user.default_asr_model = modelId
+    }
+  } catch (e) {
+    console.error('保存默认模型失败:', e)
+  }
+}
+
+// 检查是否已选择模型，未选择则弹出选择
+function ensureAsrModelSelected() {
+  if (selectedAsrModel.value) return true
+  ElMessage.warning('请先选择ASR模型')
+  nextTick(() => asrModelSelectRef.value?.toggleMenu?.())
+  return false
+}
 
 onUnmounted(() => {
   stopPolling()
@@ -769,6 +834,40 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   color: var(--y2w-green);
+}
+
+/* -- ASR Model Select -- */
+.asr-model-select {
+  margin-left: auto;
+  width: 200px;
+}
+.asr-model-select :deep(.el-input__wrapper) {
+  background: rgba(255, 255, 255, 0.05) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255,255,255,0.08) !important;
+  box-shadow: none !important;
+  border-radius: var(--y2w-r-sm) !important;
+  height: 28px;
+  transition: all 0.2s ease;
+}
+.asr-model-select :deep(.el-input__wrapper:hover),
+.asr-model-select :deep(.el-input__wrapper.is-focus) {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255,255,255,0.15) !important;
+}
+.asr-model-select :deep(.el-input__inner) {
+  color: var(--y2w-text) !important;
+  font-size: 12px;
+}
+.asr-model-select :deep(.el-input__inner::placeholder) {
+  color: var(--y2w-text-muted) !important;
+}
+.asr-model-select :deep(.el-input__suffix) {
+  color: var(--y2w-text-muted);
+}
+.asr-model-select :deep(.el-input__suffix .el-icon) {
+  color: var(--y2w-text-muted);
 }
 
 /* -- Mode Switch -- 滑块式 */
@@ -1127,6 +1226,21 @@ onUnmounted(() => {
   color: var(--y2w-text-muted);
 }
 
+.asr-tag {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-weight: 500;
+}
+.asr-y2w {
+  color: var(--y2w-green);
+  background: rgba(42, 219, 92, 0.1);
+}
+.asr-doubao {
+  color: #e6a23c;
+  background: rgba(230, 162, 60, 0.1);
+}
+
 .error-text {
   color: var(--y2w-text-muted);
   font-size: 12px;
@@ -1220,5 +1334,23 @@ onUnmounted(() => {
   justify-content: center;
   margin-top: 10px;
   padding-top: 10px;
+}
+</style>
+
+<style>
+.el-select-dropdown {
+  background: #1a1f1d !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+.el-select-dropdown__item {
+  color: rgba(255, 255, 255, 0.8);
+}
+.el-select-dropdown__item:hover,
+.el-select-dropdown__item.hover,
+.el-select-dropdown__item.is-hovering {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+.el-select-dropdown__item.selected {
+  color: var(--y2w-green);
 }
 </style>

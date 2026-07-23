@@ -18,6 +18,7 @@ from app.routers.task_router import router as task_router
 from app.routers.auth_router import router as auth_router
 from app.routers.user_router import router as user_router
 from app.routers.document_router import router as document_router
+from app.routers.asr import router as asr_router
 
 # 配置日志（控制台 + 文件持久化）
 log_level = getattr(logging, settings.logging.level.upper(), logging.INFO)
@@ -141,6 +142,7 @@ app.include_router(task_router)
 app.include_router(auth_router)
 app.include_router(user_router)
 app.include_router(document_router)
+app.include_router(asr_router, prefix="/api/asr", tags=["ASR"])
 
 
 @app.get("/robots.txt", response_class=PlainTextResponse)

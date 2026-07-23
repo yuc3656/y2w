@@ -19,65 +19,50 @@ Write-Host "========================================" -ForegroundColor Cyan
 # --- 1. Kill all dev processes and wait for ports to be truly free ---
 Write-Host "[1/4] Cleaning dev ports ($($DevPorts -join ', '))..." -ForegroundColor Yellow
 
-# Step 1a: Kill all processes holding dev ports (by port ownership)
+# Step 1a: Kill processes holding dev ports (by port ownership), with full process tree
+$killedPids = @{}
 foreach ($port in $DevPorts) {
     $conns = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
     foreach ($c in $conns) {
         $procId = $c.OwningProcess
-        if ($procId -eq 0) { continue }
-        $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
-        if ($proc) {
-            cmd /c "taskkill /F /T /PID $procId >nul 2>&1"
-            Write-Host "  Killed PID $procId ($($proc.ProcessName)) port $port" -ForegroundColor Green
-        }
+        if ($procId -eq 0 -or $killedPids.ContainsKey($procId)) { continue }
+        cmd /c "taskkill /F /T /PID $procId >nul 2>&1"
+        Write-Host "  Killed PID $procId (port $port)" -ForegroundColor Green
+        $killedPids[$procId] = $true
     }
 }
 
-# Step 1b: Also kill orphaned uvicorn children that are still on dev ports
-$killedPids = @{}
+# Step 1b: Also kill orphaned uvicorn children listening on dev ports
 $devPortPids = @{}
 foreach ($port in $DevPorts) {
-    $conns = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
-    foreach ($c in $conns) { $devPortPids[$c.OwningProcess] = $true }
+    Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue | ForEach-Object {
+        $devPortPids[$_.OwningProcess] = $true
+    }
 }
 Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='python3.exe'" -ErrorAction SilentlyContinue | ForEach-Object {
-    $cmdLine = $_.CommandLine
-    if ($cmdLine -and $cmdLine -match 'uvicorn') {
-        if (-not $killedPids.ContainsKey($_.ProcessId) -and $devPortPids.ContainsKey($_.ProcessId)) {
-            Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
-            $null = cmd /c "taskkill /F /T /PID $($_.ProcessId) 2>&1"
-            Write-Host "  Killed PID $($_.ProcessId) (dev backend)" -ForegroundColor Green
+    if ($_.CommandLine -and $_.CommandLine -match 'uvicorn' -and $devPortPids.ContainsKey($_.ProcessId)) {
+        if (-not $killedPids.ContainsKey($_.ProcessId)) {
+            cmd /c "taskkill /F /T /PID $($_.ProcessId) >nul 2>&1"
+            Write-Host "  Killed orphan PID $($_.ProcessId) (uvicorn)" -ForegroundColor Green
             $killedPids[$_.ProcessId] = $true
         }
     }
 }
-# Wait for all killed processes to actually exit
 Start-Sleep -Seconds 3
 
-# Step 1c: Wait for ports to be truly free
-function Wait-PortFree($port, $maxRetries = 30, $waitMs = 500) {
-    for ($attempt = 1; $attempt -le $maxRetries; $attempt++) {
-        $conns = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
-        if (-not $conns) { return $true }
-        # Check if remaining sockets are from live processes — kill them too
-        foreach ($c in $conns) {
-            $procId = $c.OwningProcess
-            if ($procId -eq 0) { continue }
-            $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
-            if ($proc) {
-                cmd /c "taskkill /F /T /PID $procId >nul 2>&1"
-                Write-Host "  Killed stray PID $procId on attempt $attempt" -ForegroundColor Green
-            }
+# Step 1c: Wait for ports to be truly free (ignore TIME_WAIT ghost sockets)
+function Wait-PortFree($port, $maxRetries = 20) {
+    for ($i = 1; $i -le $maxRetries; $i++) {
+        $live = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue |
+            Where-Object { $_.OwningProcess -ne 0 -and $_.State -ne 'TimeWait' }
+        if (-not $live) { return }
+        foreach ($c in $live) {
+            cmd /c "taskkill /F /T /PID $($c.OwningProcess) >nul 2>&1"
         }
-        Start-Sleep -Milliseconds $waitMs
+        Start-Sleep -Milliseconds 500
     }
-    Write-Host "  WARNING: Port ${port} may still have ghost sockets" -ForegroundColor Yellow
-    return $true
 }
-
-foreach ($port in $DevPorts) {
-    Wait-PortFree $port | Out-Null
-}
+foreach ($port in $DevPorts) { Wait-PortFree $port }
 
 # --- 2. Start dev backend ---
 Write-Host "[2/4] Starting dev backend (port $DevBackendPort)..." -ForegroundColor Yellow

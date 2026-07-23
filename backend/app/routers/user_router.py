@@ -175,6 +175,22 @@ async def get_my_quota(
     return get_quota_info(db, user.user_no)
 
 
+class SetDefaultAsrModelRequest(BaseModel):
+    asr_model: str
+
+
+@router.put("/default-asr-model", summary="设置默认ASR模型")
+async def set_default_asr_model(
+    body: SetDefaultAsrModelRequest,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """设置用户的默认ASR模型偏好"""
+    user.default_asr_model = body.asr_model
+    db.commit()
+    return {"message": "默认模型已更新", "default_asr_model": body.asr_model}
+
+
 # ========== 管理员 / TOP 用户管理 ==========
 
 @router.get("/list", summary="获取用户列表（管理员/TOP）")

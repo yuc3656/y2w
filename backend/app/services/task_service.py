@@ -27,7 +27,7 @@ from app.services.audio_service import (
     extract_audio, is_video_file, get_media_duration,
     split_audio, CHUNK_DURATION,
 )
-from app.services.asr_service import VolcengineASRService
+from app.services.asr_service import get_asr_service
 from app.services.llm_service import LLMTextService
 from app.services.video_extractor_service import (
     extract_video_from_url, is_supported_url, extract_video_id,
@@ -60,16 +60,18 @@ def check_guest_daily_limit(db: Session, user_no: int, is_guest: bool = True) ->
     if not cfg.enabled:
         return
     today_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    # y2w ASR 任务不计入次数限制
     count = db.query(TranscribeTask).filter(
         TranscribeTask.user_no == user_no,
         TranscribeTask.created_at >= today_start,
         TranscribeTask.status != TaskStatus.FAILED,
+        TranscribeTask.asr_model != "sensevoice",
     ).count()
     if count >= cfg.daily_task_limit:
         if is_guest:
-            detail = f"游客每天仅可转写{cfg.daily_task_limit}次，请注册正式账号后继续使用"
+            detail = f"豆包ASR每天仅可转写{cfg.daily_task_limit}次，请注册正式账号后继续使用，或使用 y2w ASR（不限次数）"
         else:
-            detail = f"每天仅可转写{cfg.daily_task_limit}次，请认证手机号解锁正式权益"
+            detail = f"豆包ASR每天仅可转写{cfg.daily_task_limit}次，请认证手机号解锁正式权益，或使用 y2w ASR（不限次数）"
         raise HTTPException(status_code=403, detail=detail)
 
 
@@ -83,6 +85,7 @@ def create_task(
     user_no: Optional[int] = None,
     status: TaskStatus = TaskStatus.PENDING,
     oss_key: Optional[str] = None,
+    asr_model: str = "doubao_v2",
 ) -> TranscribeTask:
     """
     创建转写任务记录
@@ -97,6 +100,7 @@ def create_task(
         user_no: 用户编号
         status: 初始状态（默认 PENDING，上传流程使用 UPLOADING）
         oss_key: OSS 对象存储 key（OSS 直传模式使用）
+        asr_model: ASR 模型（doubao_v2 / mimo_asr）
 
     Returns:
         TranscribeTask 任务记录
@@ -111,12 +115,12 @@ def create_task(
         file_size=file_size,
         status=status,
         oss_key=oss_key,
-        asr_model="doubao_v2",
+        asr_model=asr_model,
     )
     db.add(task)
     db.commit()
     db.refresh(task)
-    logger.info(f"Task created: {task.task_id}, type={task_type.value}, status={status.value}, file={original_filename}")
+    logger.info(f"Task created: {task.task_id}, type={task_type.value}, status={status.value}, asr={asr_model}, file={original_filename}")
     return task
 
 
@@ -127,6 +131,7 @@ def init_upload_task(
     task_type: TaskType = TaskType.UPLOAD,
     user_no: Optional[int] = None,
     oss_key: Optional[str] = None,
+    asr_model: str = "doubao_v2",
 ) -> TranscribeTask:
     """
     初始化上传任务（状态为 UPLOADING，文件路径为占位符）
@@ -146,6 +151,7 @@ def init_upload_task(
         user_no=user_no,
         status=TaskStatus.UPLOADING,
         oss_key=oss_key,
+        asr_model=asr_model,
     )
 
 
@@ -312,6 +318,10 @@ def _generate_srt(utterances: list) -> str:
     Returns:
         SRT 格式字符串
     """
+    if not utterances:
+        # 降级处理：无时间戳时生成单条提示
+        return "1\n00:00:00,000 --> 00:00:10,000\n[该 ASR 模型不支持时间戳，请查看 transcript.txt 获取完整文本]\n"
+
     lines = []
     for i, utt in enumerate(utterances, 1):
         start_ms = utt.get("start_time", 0)
@@ -474,7 +484,8 @@ async def process_transcribe_task(task_id: str):
             db.commit()
 
             # 时长限制检查（游客 & 未绑定手机号的用户）
-            if settings.guest_limits.enabled:
+            # y2w ASR (sensevoice) 对游客不限制时长
+            if settings.guest_limits.enabled and task.asr_model != "sensevoice":
                 user = db.query(SysUser).filter(SysUser.user_no == task.user_no).first()
                 is_guest = user and user.user_type == UserType.GUEST
                 need_phone = user and user.user_type != UserType.TOP and not (user.phone and user.phone_verified)
@@ -483,17 +494,17 @@ async def process_transcribe_task(task_id: str):
                     if duration > max_dur:
                         max_min = max_dur // 60
                         if is_guest:
-                            hint = f"{max_min}分钟，请注册正式账号解锁更长时长"
+                            hint = f"{max_min}分钟，请注册正式账号解锁更长时长，或使用 y2w ASR（不限时长）"
                         else:
-                            hint = f"{max_min}分钟，请认证手机号解锁正式权益"
+                            hint = f"{max_min}分钟，请认证手机号解锁正式权益，或使用 y2w ASR（不限时长）"
                         raise BusinessException(
                             f"当前时长{duration / 60:.1f}分钟，"
-                            f"单次最大可处理{hint}"
+                            f"豆包ASR单次最大可处理{hint}"
                         )
 
             # 月度配额检查（所有非 TOP 用户）
             if task.user_no:
-                check_user_quota_for_duration(db, task.user_no, duration)
+                check_user_quota_for_duration(db, task.user_no, duration, task.asr_model or "doubao_v2")
 
             # 取消检测：ASR 转写前
             db.refresh(task)
@@ -503,7 +514,7 @@ async def process_transcribe_task(task_id: str):
 
             # Step 2: ASR 语音识别
             logger.info(f"[{task_id}] Starting ASR transcription with model={task.asr_model}...")
-            asr_service = VolcengineASRService()
+            asr_service = get_asr_service(task.asr_model or "doubao_v2")
 
             if task.duration > CHUNK_DURATION:
                 chunk_dir = str(Path(task.audio_path).parent / "chunks")
@@ -513,11 +524,22 @@ async def process_transcribe_task(task_id: str):
             else:
                 asr_result = await asr_service.transcribe_local_file(task.audio_path)
 
+            # Step 2.5: SenseVoice 错字校正（仅本地 ASR）
+            proofread_text = asr_result.text
+            if task.asr_model == "sensevoice":
+                try:
+                    logger.info(f"[{task_id}] Proofreading SenseVoice transcription...")
+                    llm_service = LLMTextService()
+                    proofread_text = await llm_service.proofread_text(asr_result.text)
+                except Exception as e:
+                    logger.warning(f"[{task_id}] Text proofread failed (non-critical), using original: {e}")
+                    proofread_text = asr_result.text
+
             # Step 3: 生成智能标题（非关键步骤）
             try:
                 logger.info(f"[{task_id}] Generating smart title...")
                 llm_service = LLMTextService()
-                smart_title = await llm_service.generate_title(asr_result.text)
+                smart_title = await llm_service.generate_title(proofread_text)
                 if smart_title:
                     task.smart_title = smart_title
                     db.commit()
@@ -529,7 +551,7 @@ async def process_transcribe_task(task_id: str):
             try:
                 logger.info(f"[{task_id}] Starting text optimization...")
                 llm_service = LLMTextService()
-                optimized_text = await llm_service.optimize_text(asr_result.text)
+                optimized_text = await llm_service.optimize_text(proofread_text)
             except Exception as e:
                 logger.warning(f"[{task_id}] Text optimization failed (non-critical): {e}")
 
@@ -550,10 +572,10 @@ async def process_transcribe_task(task_id: str):
             task.status = TaskStatus.COMPLETED
             db.commit()
 
-            # 扣减配额
+            # 扣减配额（根据 ASR 模型倍率计算）
             if task.user_no and task.duration:
                 try:
-                    consume_quota(db, task.user_no, task.duration)
+                    consume_quota(db, task.user_no, task.duration, task.asr_model or "doubao_v2")
                 except Exception as e:
                     logger.error(f"[{task_id}] Failed to consume quota (non-critical): {e}")
 

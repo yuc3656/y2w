@@ -48,6 +48,33 @@
         <!-- 右侧用户菜单 -->
         <div class="header-right">
           <template v-if="authState.user">
+            <!-- 额度电池 -->
+            <el-tooltip
+              v-if="quotaInfo"
+              placement="bottom"
+              :show-after="200"
+            >
+              <template #content>
+                <div class="quota-tooltip">
+                  <template v-if="quotaInfo.unlimited">
+                    <div class="quota-row"><span>额度状态</span><span>无限制</span></div>
+                  </template>
+                  <template v-else>
+                    <div class="quota-row"><span>总额度</span><span>{{ formatDuration(quotaInfo.total_seconds) }}</span></div>
+                    <div class="quota-row"><span>已消耗</span><span>{{ formatDuration(quotaInfo.used_seconds || 0) }}</span></div>
+                    <div class="quota-row quota-remaining"><span>剩余额度</span><span>{{ formatDuration(quotaInfo.remaining_seconds) }}</span></div>
+                  </template>
+                </div>
+              </template>
+              <div class="quota-battery" :class="{ 'quota-critical': quotaPercent < 10, 'quota-low': quotaPercent < 50, 'quota-unlimited': quotaInfo.unlimited }">
+                <div class="battery-body">
+                  <div class="battery-fill" :style="{ width: quotaPercent + '%' }"></div>
+                  <span class="battery-text">{{ quotaInfo.unlimited ? '∞' : quotaPercent + '%' }}</span>
+                </div>
+                <div class="battery-cap"></div>
+              </div>
+            </el-tooltip>
+
             <!-- 游客：游客转正按钮 -->
             <button
               v-if="authState.user.user_type === 'guest'"
@@ -115,16 +142,47 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, User, SwitchButton, Search, Compass, Collection } from '@element-plus/icons-vue'
 import { authState, fetchCurrentUser, logout } from './utils/auth'
 import { loadCaptchaConfig } from './utils/captcha'
+import api from './utils/api'
 
 const router = useRouter()
 const route = useRoute()
 const globalSearch = ref('')
+
+// 额度信息
+const quotaInfo = ref(null)
+const quotaPercent = computed(() => {
+  if (!quotaInfo.value) return 0
+  if (quotaInfo.value.unlimited) return 100
+  if (!quotaInfo.value.total_seconds || quotaInfo.value.total_seconds <= 0) return 100
+  const remaining = quotaInfo.value.total_seconds - (quotaInfo.value.used_seconds || 0)
+  return Math.max(0, Math.min(100, Math.floor((remaining / quotaInfo.value.total_seconds) * 100)))
+})
+
+function formatDuration(seconds) {
+  if (seconds === undefined || seconds === null || seconds < 0) return '无限制'
+  if (seconds === 0) return '0分钟'
+  if (seconds >= 3600) {
+    return (seconds / 3600).toFixed(1) + '小时'
+  }
+  return Math.round(seconds / 60) + '分钟'
+}
+
+async function loadQuota() {
+  try {
+    const data = await api.get('/user/quota')
+    console.log('Quota data:', data)
+    quotaInfo.value = data
+  } catch (e) {
+    console.error('Failed to load quota:', e)
+    quotaInfo.value = null
+  }
+}
 
 function doGlobalSearch() {
   const q = globalSearch.value.trim()
@@ -197,16 +255,32 @@ async function handleCommand(cmd) {
 }
 
 // 监听 401 事件
-onMounted(() => {
+onMounted(async () => {
   loadCaptchaConfig()
+
+  // 等待用户登录完成后再加载额度信息
   if (!authState.loaded) {
-    fetchCurrentUser()
+    await fetchCurrentUser()
+  }
+
+  if (authState.user) {
+    loadQuota()
   }
 
   window.addEventListener('auth:unauthorized', () => {
     authState.user = null
+    quotaInfo.value = null
     router.push('/login')
   })
+})
+
+// 用户登录后自动加载额度（App.vue 不会因路由切换而重新挂载）
+watch(() => authState.user, (newUser) => {
+  if (newUser) {
+    loadQuota()
+  } else {
+    quotaInfo.value = null
+  }
 })
 </script>
 
@@ -443,6 +517,88 @@ onMounted(() => {
   background: rgba(245,158,11,0.25);
   border-color: rgba(245,158,11,0.55);
   color: #fff;
+}
+
+/* 额度电池 */
+.quota-battery {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  cursor: pointer;
+  transition: opacity var(--y2w-duration) var(--y2w-ease);
+}
+.quota-battery:hover {
+  opacity: 0.85;
+}
+
+.battery-body {
+  position: relative;
+  width: 36px;
+  height: 14px;
+  border: 1.5px solid rgba(255,255,255,0.25);
+  border-radius: 3px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.battery-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  background: var(--y2w-green);
+  opacity: 0.6;
+  transition: width 0.3s ease;
+}
+
+.battery-text {
+  position: relative;
+  z-index: 1;
+  font-size: 9px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.9);
+  text-shadow: 0 0 2px rgba(0,0,0,0.5);
+}
+
+.battery-cap {
+  width: 2px;
+  height: 6px;
+  background: rgba(255,255,255,0.25);
+  border-radius: 0 2px 2px 0;
+  margin-left: 1px;
+}
+
+.quota-battery.quota-low .battery-fill {
+  background: #f59e0b;
+}
+
+.quota-battery.quota-critical .battery-fill {
+  background: #ef4444;
+}
+
+.quota-battery.quota-unlimited .battery-fill {
+  background: var(--y2w-green);
+  opacity: 0.4;
+}
+
+.quota-tooltip {
+  padding: 4px 0;
+}
+.quota-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 3px 0;
+  font-size: 12px;
+}
+.quota-remaining {
+  border-top: 1px solid rgba(255,255,255,0.1);
+  margin-top: 4px;
+  padding-top: 6px;
+  color: var(--y2w-green);
+  font-weight: 500;
 }
 
 .dropdown-info {

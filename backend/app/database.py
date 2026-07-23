@@ -199,6 +199,11 @@ def _migrate_sys_user_columns(db_conf):
                 "ALTER TABLE `sys_user` ADD COLUMN `phone_verified` "
                 "TINYINT(1) DEFAULT 0 COMMENT '手机号是否已验证' AFTER `phone`",
             ),
+            (
+                "default_asr_model",
+                "ALTER TABLE `sys_user` ADD COLUMN `default_asr_model` "
+                "VARCHAR(64) DEFAULT NULL COMMENT '默认ASR模型' AFTER `phone_verified`",
+            ),
         ]
 
         for col_name, alter_sql in migrations:

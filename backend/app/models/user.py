@@ -38,6 +38,7 @@ class SysUser(Base):
     )
     phone: Mapped[str | None] = mapped_column(String(20), default=None, comment="手机号")
     phone_verified: Mapped[bool] = mapped_column(default=False, comment="手机号是否已验证")
+    default_asr_model: Mapped[str | None] = mapped_column(String(64), default=None, comment="默认ASR模型")
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, comment="最后登录时间")
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), comment="创建时间"
@@ -66,6 +67,7 @@ class SysUser(Base):
         else:
             result["phone"] = None
         result["phone_verified"] = bool(self.phone_verified)
+        result["default_asr_model"] = self.default_asr_model
         return result
 
 

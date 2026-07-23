@@ -1,6 +1,6 @@
 # Y2W — 音视频转文字工具
 
-基于 FastAPI + Vue 3 的端到端语音转写平台。支持本地文件上传与 Bilibili 视频链接提取，通过火山引擎 ASR + DeepSeek 大模型后处理，生成结构化文字结果。
+基于 FastAPI + Vue 3 的端到端语音转写平台。支持本地文件上传与 Bilibili 视频链接提取，通过豆包 ASR / y2w ASR（本地 SenseVoice）+ DeepSeek 大模型后处理，生成结构化文字结果。
 
 在线试用：[https://www.ai-y2w.com/landing.html](https://www.ai-y2w.com/landing.html)
 
@@ -9,46 +9,50 @@
 - **双模输入**：本地音视频文件（mp4/avi/mkv/mov/mp3/wav/flac/m4a）或 Bilibili 链接，支持分享文案自动提取 URL
 - **OSS 直传**：文件通过浏览器直传阿里云 OSS，绕过 VPS 带宽瓶颈（可选，关闭回退传统上传）
 - **异步处理**：两阶段上传（即时创建 + 后台流式写入），XHR 进度追踪，上传中可取消
-- **ASR 语音识别**：火山引擎豆包录音文件识别模型 2.0，base64 本地文件提交，连接失败自动重试
+- **双 ASR 引擎**：豆包 ASR（火山引擎云端，高质量时间轴）/ y2w ASR（本地 SenseVoice，零成本，额度消耗仅 1/10），用户可自由切换
 - **长音频分段**：超过 50 分钟自动 FFmpeg 切段（50min/段），逐段 ASR 后合并时间戳，最长支持 5 小时
-- **LLM 文本优化**：DeepSeek 大模型修正标点、润色语句、智能分段，非关键路径失败不阻塞
+- **LLM 文本优化**：DeepSeek 大模型修正标点、润色语句、智能分段，y2w ASR 结果额外进行错字校正
 - **智能标题**：转写完成后自动生成 30 字以内中文摘要标题
-- **多格式导出**：原始转写 / 优化文本下载为 DOCX 格式，SRT / JSON 保持不变
+- **多格式导出**：原始转写 / 优化文本下载为 DOCX 格式，SRT / JSON / MD 保持原格式
+- **文档库**：收藏转写结果到个人文档库，支持搜索、分类、公开分享、书签收藏、审核机制
 - **账号体系**：游客自动登录、账号密码 / 手机号验证码登录、HttpOnly Cookie 认证
 - **四级角色**：游客 / 正式用户 / 管理员 / TOP，权限逐级隔离
-- **游客限制**：每日 1 次、单次最长 10 分钟（可配置），失败不计配额，右上角一键转正
+- **游客限制**：每日 1 次、单次最长 10 分钟（可配置），y2w ASR 不计次数，失败不计配额，右上角一键转正
 - **手机号认证**：未绑定手机号的用户降级为游客配额
 - **月度配额**：正式用户 5h/月，游客 1h/月，每月 1 日自动刷新；TOP 无限制
+- **额度电池**：页头三档变色电池（绿/黄/红），实时显示额度使用情况
 - **速率限制**：单用户每分钟 3 次 / 每小时 30 次 / 每天 60 次（可配置）
 - **阿里云验证码 2.0**：登录/注册/获取短信/重置密码均需滑块人机验证
 - **短信验证码**：基于阿里云号码认证（个人开发者可用），注册/转正/绑定/重置密码均需验证
 - **错误脱敏**：系统异常统一返回通用提示，完整堆栈仅记录日志
 - **异常监控**：高频任务检测 + 邮件告警，30 分钟内同类异常不重复
 - **任务取消**：支持 uploading / pending / processing 三种状态即时取消
-- **任务重试**：失败任务一键重试，URL 任务重新下载视频，上传任务复用已有文件
+- **任务重试**：失败任务一键重试，按原始 ASR 模型重试，URL 任务重新下载视频，上传任务复用已有文件
 - **配额同步**：用户升级（游客转正、绑定手机号）后当月配额自动刷新，无需等到下月
 - **管理员监控**：管理员可在任务列表查看每条任务归属用户
 
 ## 系统架构
 
 ```
-                             ┌───────────────────────┐
-                             │    火山引擎 ASR        │
-                             │  豆包录音文件识别 2.0   │
-                             └───────────┬───────────┘
-                                         ▲
-┌──────────────────┐       ┌─────────────┴─────────┐       ┌──────────────────┐
-│   Vue 3 前端      │ ────► │   FastAPI 后端         │ ────► │   DeepSeek       │
-│  Vite + Element   │ ◄──── │   Python 3.14          │ ◄──── │   文本优化+标题   │
-│  (开发 :3001)     │       │   (开发 :8001 / 生产:3000)│     └──────────────────┘
-└────────┬─────────┘       └───────────┬─────────────┘
-         │                             │
-         │ OSS 直传                     │ 内网下载
-         ▼                             ▼
-┌────────────────┐          ┌──────────────────────┐
-│  阿里云 OSS     │          │  本地存储              │
-│  对象存储       │          │  uploads/audio/results│
-└────────────────┘          └──────────────────────┘
+         ┌───────────────────────┐     ┌───────────────────────┐
+         │    火山引擎 ASR        │     │  SenseVoice ASR       │
+         │  豆包录音文件识别 2.0   │     │  本地部署（y2w ASR）   │
+         └───────────┬───────────┘     └───────────┬───────────┘
+                     ▲                             ▲
+┌──────────────────┐ │              ┌──────────────┴────────┐       ┌──────────────────┐
+│   Vue 3 前端      │─┼──── ►       │   FastAPI 后端         │ ────► │   DeepSeek       │
+│  Vite + Element   │─┼──── ◄       │   Python 3.14          │ ◄──── │   文本优化+标题   │
+│  (开发 :3001)     │ │              │   (开发 :8001 / 生产:3000)│     └──────────────────┘
+└────────┬─────────┘ │              └───────────┬─────────────┘
+         │           │                          │
+         │ OSS 直传  │                          │ 内网下载
+         ▼           │                          ▼
+┌────────────────┐   │               ┌──────────────────────┐
+│  阿里云 OSS     │   │               │  本地存储              │
+│  对象存储       │   │               │  uploads/audio/results│
+└────────────────┘   │               └──────────────────────┘
+                     │
+               用户可选引擎
 ```
 
 ### 技术栈
@@ -57,7 +61,8 @@
 |------|----------|------|
 | 前端 | Vue 3 + Vite 6 + Element Plus 2 | Composition API，暗夜绿毛玻璃主题 |
 | 后端 | FastAPI + Uvicorn | 异步 ASGI，内置 Swagger / ReDoc |
-| 语音识别 | 火山引擎 ASR v3 | 豆包模型 2.0，提交 + 轮询模式 |
+| 语音识别（云端） | 火山引擎 ASR v3 | 豆包模型 2.0，提交 + 轮询模式，支持逐句时间轴 |
+| 语音识别（本地） | SenseVoice-Small + FunASR | y2w ASR，本地部署零成本，额度消耗 1/10，LLM 错字校正 |
 | 文本优化 | DeepSeek Chat API | 可切换模型（默认 deepseek-v4-flash） |
 | 音频处理 | FFmpeg 8.x | 视频提取音频（pcm_s16le / 16kHz / 单声道） |
 | 视频提取 | yt-dlp | Bilibili 纯音频下载，三级 Cookie 策略 |
@@ -80,26 +85,31 @@ agent-y2w-py/
 │   │   │   ├── task.py           # TranscribeTask（含 UPLOADING 状态）
 │   │   │   ├── user.py           # SysUser / SysUserSession
 │   │   │   ├── quota.py          # UserQuota 月度配额
+│   │   │   ├── document.py       # DocLibrary / DocBookmark 文档库
 │   │   │   ├── sms_code.py       # SmsCode 短信验证码
 │   │   │   └── anomaly_log.py    # AnomalyLog 异常行为日志
 │   │   ├── routers/
 │   │   │   ├── task_router.py    # 任务 CRUD + 上传 + 下载 + 取消
 │   │   │   ├── auth_router.py    # 登录/注册/游客/短信/验证码/重置密码
-│   │   │   └── user_router.py    # 用户管理/转正/配额
+│   │   │   ├── user_router.py    # 用户管理/转正/配额
+│   │   │   ├── document_router.py # 文档库 CRUD + 分享 + 审核
+│   │   │   └── asr.py            # ASR 模型列表接口
 │   │   └── services/
 │   │       ├── task_service.py       # 核心转写流程编排
 │   │       ├── audio_service.py      # FFmpeg 音频提取/切分
-│   │       ├── asr_service.py        # 火山引擎 ASR（base64 提交 + 5s 轮询）
-│   │       ├── llm_service.py        # DeepSeek 文本优化/标题生成
+│   │       ├── asr_service.py        # 火山引擎 ASR + ASR 工厂（双引擎调度）
+│   │       ├── sensevoice_service.py # SenseVoice 本地 ASR（FunASR）
+│   │       ├── llm_service.py        # DeepSeek 文本优化/标题生成/错字校正
 │   │       ├── auth_service.py       # 认证与会话管理
 │   │       ├── auth_utils.py         # bcrypt 密码哈希
 │   │       ├── captcha_service.py    # 阿里云验证码 2.0 校验
 │   │       ├── sms_service.py        # 阿里云号码认证·短信
-│   │       ├── quota_service.py      # 月度配额管理
+│   │       ├── quota_service.py      # 月度配额管理（含 ASR 倍率）
 │   │       ├── rate_limit_service.py # 速率限制
 │   │       ├── anomaly_service.py    # 异常检测与告警
 │   │       ├── email_service.py      # SMTP 邮件
 │   │       ├── oss_service.py        # 阿里云 OSS 直传
+│   │       ├── document_service.py   # 文档库管理
 │   │       └── video_extractor_service.py  # yt-dlp 提取 + Cookie 策略
 │   ├── config.yaml               # 主配置（敏感值通过 ${...} 引用环境变量）
 │   ├── .env.example              # 环境变量模板
@@ -114,8 +124,10 @@ agent-y2w-py/
 │   │   │   ├── auth.js           # 全局认证状态（reactive）
 │   │   │   └── captcha.js        # 阿里云验证码 2.0 工具
 │   │   └── views/
-│   │       ├── HomeView.vue      # 首页：上传 + 网址提取 + 任务列表
-│   │       ├── TaskDetailView.vue # 详情：结果展示 + 导出 + 复制
+│   │       ├── HomeView.vue      # 首页：上传 + 网址提取 + 任务列表 + ASR 模型选择
+│   │       ├── TaskDetailView.vue # 详情：结果展示 + 导出 + 复制 + 收藏到文档库
+│   │       ├── DocLibraryView.vue # 文档库：搜索/筛选/批量操作
+│   │       ├── DocLibraryDetailView.vue # 文档详情：查看/编辑/分享
 │   │       ├── LoginView.vue     # 登录/注册（全屏独立页面）
 │   │       └── ProfileView.vue   # 个人主页：转正/改密/用户管理
 │   └── package.json
@@ -140,7 +152,7 @@ UPLOADING ──► PENDING ──► PROCESSING ──► COMPLETED
 ### 处理链路
 
 ```
-用户输入（文件 / 网址）
+用户输入（文件 / 网址）+ 选择 ASR 模型
   │
   ├── OSS 直传：浏览器 PUT → OSS → 后端下载处理 → 删除 OSS 文件
   ├── 传统上传：XHR POST 流式写入 → finalize
@@ -150,17 +162,22 @@ UPLOADING ──► PENDING ──► PROCESSING ──► COMPLETED
 FFmpeg 音频提取（pcm_s16le / 16kHz / 单声道）
   │
   ▼
-ffprobe 时长检测 → 游客时长校验
+ffprobe 时长检测 → 游客时长校验（豆包 ASR）/ 跳过（y2w ASR）
   │
   ▼
-≤50min：单文件 ASR 提交 → 5s 轮询 → 结果
+ASR 语音识别（按用户选择的引擎）：
+  ├── 豆包 ASR：云端提交 → 5s 轮询 → 结果（含逐句时间轴）
+  └── y2w ASR：本地 SenseVoice 推理 → 结果 + DeepSeek 错字校正
+  │
+  ▼
+≤50min：单文件 ASR → 结果
 >50min：FFmpeg 切段 → 逐段 ASR → 合并时间戳
   │
   ▼
 DeepSeek 智能标题 → 文本优化（非关键步骤）
   │
   ▼
-保存结果（txt/srt/md/json） → COMPLETED
+保存结果（txt/srt/md/json） → 扣减配额（y2w ASR 按 0.1 倍率） → COMPLETED
 ```
 
 > 转写处理通过 `BackgroundTasks` + `asyncio.ensure_future()` 异步执行。前端每 5 秒静默轮询，行级 diff 更新。关键步骤前检查任务是否被取消（FAILED 状态）。
@@ -235,6 +252,8 @@ npm install
 | `Y2W_STORAGE_BASE_PATH` | 文件存储根目录 | `/data` |
 | `Y2W_ASR_APP_ID` | 火山引擎 APP ID | — |
 | `Y2W_ASR_ACCESS_TOKEN` | 火山引擎 Access Token | — |
+| `Y2W_SENSEVOICE_MODEL_PATH` | SenseVoice 模型路径（y2w ASR） | `iic/SenseVoice-Small` |
+| `Y2W_SENSEVOICE_DEVICE` | SenseVoice 推理设备 | `cpu` / `cuda` |
 | `Y2W_LLM_DEEPSEEK_API_BASE` | DeepSeek API 地址 | `https://api.deepseek.com/v1` |
 | `Y2W_LLM_DEEPSEEK_API_KEY` | DeepSeek API Key | `sk-xxx` |
 | `Y2W_LLM_DEEPSEEK_MODEL` | DeepSeek 模型 | `deepseek-v4-flash` |
@@ -272,10 +291,12 @@ npm install
 ### 关键配置说明
 
 - **端口隔离**：`Y2W_SERVER_PORT` 同时控制监听端口、Cookie 名称（`y2w_token_{port}`）、日志文件名（`app_{port}.log`），开发和生产环境完全隔离。
-- **ASR**：固定使用豆包模型 2.0（`resource_id: volc.seedasr.auc`）。
+- **ASR**：双引擎可选 —— 豆包 ASR（火山引擎云端）和 y2w ASR（本地 SenseSense），用户在首页自由切换，偏好自动保存。
+- **y2w ASR**：本地部署 SenseVoice-Small，零 API 成本，额度消耗仅为豆包的 1/10。游客使用 y2w ASR 不计入每日次数限制。
 - **LLM**：通过 `Y2W_LLM_DEEPSEEK_MODEL` 切换模型，无需改代码。
 - **游客限制**：`guest_limits.enabled: false` 可整体关闭，各项阈值可独立设 0 取消限制。
 - **存储**：文件按 `YYYY/MM/DD/{task_id}/` 层级组织，上传上限 5GB。
+- **文档库**：转写结果可收藏到个人文档库，支持公开分享和书签收藏。
 
 ## 双端口部署
 
@@ -308,13 +329,17 @@ npm install
 
 ### 核心表
 
-**transcribe_task** — `task_id`、`user_no`、`smart_title`、`original_filename`、`status`（ENUM: UPLOADING/PENDING/PROCESSING/COMPLETED/FAILED）、`duration`、`error_message`
+**transcribe_task** — `task_id`、`user_no`、`smart_title`、`original_filename`、`asr_model`、`status`（ENUM: UPLOADING/PENDING/PROCESSING/COMPLETED/FAILED）、`duration`、`error_message`
 
-**sys_user** — `user_no`（10001+）、`username`、`password_hash`（bcrypt）、`phone`、`phone_verified`、`user_type`（guest/user/admin/top）
+**sys_user** — `user_no`（10001+）、`username`、`password_hash`（bcrypt）、`phone`、`phone_verified`、`default_asr_model`、`user_type`（guest/user/admin/top）
 
 **sys_user_session** — `token`（64 位随机）、`ip`、`last_active_at`（每次请求续期）
 
 **user_quota** — `monthly_limit_seconds`、`used_seconds`、`period_year/month`、`unlimited`（TOP 豁免）
+
+**doc_library** — `user_no`、`task_id`、`title`、`is_public`、`review_status`（pending/approved/rejected）、`share_token`
+
+**doc_bookmark** — `user_no`、`library_id`（UNIQUE 约束）
 
 **sms_code** — `phone`、`code`、`expires_at`（5 分钟）、`used`（一次性）
 
@@ -384,10 +409,29 @@ npm install
 | `PUT` | `/api/user/password` | 修改密码 |
 | `POST` | `/api/user/phone/bind` | 绑定手机号 |
 | `GET` | `/api/user/quota` | 查询月度配额 |
+| `PUT` | `/api/user/default-asr-model` | 设置默认 ASR 模型偏好 |
 | `GET` | `/api/user/list` | 用户列表（管理员/TOP） |
 | `PUT` | `/api/user/type` | 设置用户类型（TOP） |
 | `PUT` | `/api/user/status` | 禁用/启用用户 |
 | `PUT` | `/api/user/quota/reset` | 重置用户配额（TOP） |
+
+### ASR
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `GET` | `/api/asr/models` | 获取可用 ASR 模型列表 |
+
+### 文档库
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `POST` | `/api/documents` | 收藏转写结果到文档库 |
+| `GET` | `/api/documents` | 获取文档列表（搜索 + 分页） |
+| `GET` | `/api/documents/{doc_id}` | 获取文档详情 |
+| `PUT` | `/api/documents/{doc_id}` | 更新文档标题/公开状态 |
+| `DELETE` | `/api/documents/{doc_id}` | 删除文档 |
+| `POST` | `/api/documents/{doc_id}/bookmark` | 收藏公开文档到书签 |
+| `GET` | `/api/documents/shared/{token}` | 通过分享链接访问公开文档 |
 
 ## 结果文件与下载
 
@@ -401,7 +445,7 @@ npm install
 | `transcript.md` | Markdown 格式（含原始+优化文本） |
 | `utterances.json` | 带时间戳的逐句数据 |
 
-点击"下载原始转写"或"下载优化文本"时，后端自动将对应 TXT 转换为 DOCX（等线字体），并缓存。后续下载直接返回缓存。下载文件命名规则：`{原始标题}_原始转写.docx` / `{原始标题}_优化文本.docx`。
+点击"下载原始转写"或"下载优化文本"时，后端自动将对应 TXT 转换为 DOCX（等线字体），并缓存。后续下载直接返回缓存。下载文件命名规则：`{原始标题}_原始转写.docx` / `{原始标题}_优化文本.docx` / `{原始标题}_字幕.srt` / `{原始标题}_时间轴.json` / `{原始标题}_转写结果.md`。
 
 > Windows 文件名非法字符（`<>:"/\|?*`）在视频标题中会被自动替换为下划线，避免 FFmpeg/DOCX 写入失败。
 
@@ -440,6 +484,7 @@ Bilibili 链接使用 yt-dlp `bestaudio` 纯音频流下载，三级 Cookie 反�
 | `sqlalchemy` + `pymysql` | ORM + MySQL 驱动 |
 | `python-docx` | DOCX 文档生成（下载时懒转换） |
 | `volcengine-python-sdk` | 火山引擎 ASR SDK |
+| `funasr` + `torch` | SenseVoice 本地 ASR 推理（y2w ASR） |
 | `httpx` | 异步 HTTP 客户端 |
 | `yt-dlp` | 视频网站提取 |
 | `bcrypt` | 密码哈希 |

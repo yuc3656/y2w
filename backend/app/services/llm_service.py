@@ -166,3 +166,34 @@ class LLMTextService:
             title = title[:50]
         logger.info(f"Smart title generated: '{title}', input_len={len(text)}")
         return title
+
+    async def proofread_text(self, raw_text: str) -> str:
+        """
+        对本地 ASR（SenseVoice）转写结果进行错字校正
+
+        仅修正可能的错别字，不改变原文意思，保持原文结构。
+
+        Args:
+            raw_text: SenseVoice 原始转写文本
+
+        Returns:
+            校正后的文本
+        """
+        if not raw_text.strip():
+            return raw_text
+
+        system_prompt = (
+            "你是一个专业的中文校对助手。你的任务是对语音识别（ASR）转写后的文本进行错字校正。\n\n"
+            "严格要求：\n"
+            "1. 只修正明显的错别字（同音字、形近字等），不要改变任何正确的字词\n"
+            "2. 不要添加、删除或重组任何内容\n"
+            "3. 不要修改标点符号\n"
+            "4. 不要改变原文的语气、口语化表达或方言用词\n"
+            "5. 如果某个词可能是正确的（如专有名词、人名、地名），保持原样\n"
+            "6. 输出时保持原文的换行和分段格式完全一致\n"
+            "7. 直接输出校正后的文本，绝对不要加任何说明、解释或前缀"
+        )
+
+        result = await self._chat_completion(system_prompt, raw_text)
+        logger.info(f"Text proofread completed, input_len={len(raw_text)}, output_len={len(result)}")
+        return result

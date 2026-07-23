@@ -67,7 +67,7 @@ def _check_lib_public_access(db: Session, lib_id: int) -> bool:
     return lib is not None
 
 
-def _enforce_task_limits(db: Session, user: SysUser) -> None:
+def _enforce_task_limits(db: Session, user: SysUser, asr_model: str = "doubao_v2") -> None:
     """任务提交前统一检查：速率限制 + 异常检测 + 游客限制 + 配额"""
     check_rate_limit(db, user.user_no)
 
@@ -79,16 +79,18 @@ def _enforce_task_limits(db: Session, user: SysUser) -> None:
         })
         raise BusinessException("操作过于频繁，请稍后再试", 429)
 
+    # 每日次数限制（y2w ASR 任务不计入）
     need_phone = user.user_type != UserType.TOP and not (user.phone and user.phone_verified)
     if user.user_type == UserType.GUEST or need_phone:
         check_guest_daily_limit(db, user.user_no, is_guest=user.user_type == UserType.GUEST)
-    check_and_raise_if_quota_exceeded(db, user.user_no)
+    check_and_raise_if_quota_exceeded(db, user.user_no, asr_model=asr_model)
 
 
 @router.post("/upload/init", summary="初始化上传任务（第一步）")
 async def upload_init(
     filename: str = Query(..., description="原始文件名"),
     file_size: int = Query(..., description="文件大小(字节)"),
+    asr_model: str = Query("doubao_v2", description="ASR 模型: doubao_v2 / mimo_asr"),
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
@@ -114,7 +116,7 @@ async def upload_init(
             detail=f"文件大小 {file_size / 1024 / 1024:.1f}MB 超过限制 {settings.storage.max_file_size_mb}MB",
         )
 
-    _enforce_task_limits(db, user)
+    _enforce_task_limits(db, user, asr_model=asr_model)
 
     # 判断是否使用 OSS 直传模式
     if settings.oss.is_configured:
@@ -126,6 +128,7 @@ async def upload_init(
             file_size=file_size,
             task_type=TaskType.UPLOAD,
             user_no=user.user_no,
+            asr_model=asr_model,
         )
         # 生成 OSS key 和预签名上传 URL
         oss_key = oss_service.generate_object_key(task.task_id, filename)
@@ -149,6 +152,7 @@ async def upload_init(
         file_size=file_size,
         task_type=TaskType.UPLOAD,
         user_no=user.user_no,
+        asr_model=asr_model,
     )
 
     return {
@@ -339,6 +343,7 @@ async def retry_task(
 async def submit_url(
     background_tasks: BackgroundTasks,
     url: str = Query(..., description="视频网页地址，如 Bilibili 视频链接"),
+    asr_model: str = Query("doubao_v2", description="ASR 模型: doubao_v2 / mimo_asr"),
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
@@ -362,7 +367,7 @@ async def submit_url(
             detail=f"暂不支持该视频网站，目前支持: Bilibili (bilibili.com, b23.tv)",
         )
 
-    _enforce_task_limits(db, user)
+    _enforce_task_limits(db, user, asr_model=asr_model)
 
     # 创建占位任务记录（文件路径待视频提取后更新）
     placeholder_path = str(settings.storage.upload_dir / "pending" / f"url_{asyncio.get_event_loop().time()}")
@@ -374,6 +379,7 @@ async def submit_url(
         task_type=TaskType.URL,
         source_url=url,
         user_no=user.user_no,
+        asr_model=asr_model,
     )
 
     # 提交后台任务处理
@@ -540,8 +546,15 @@ async def download_result(
     if not file_path.exists():
         raise HTTPException(status_code=404, detail=f"文件不存在: {filename}")
 
-    label = "原始转写" if format == "txt" else "优化文本"
-    download_name = f"{Path(task.original_filename).stem}_{label}.docx"
+    label_map = {
+        "txt": ("原始转写", ".docx"),
+        "optimized": ("优化文本", ".docx"),
+        "srt": ("字幕", ".srt"),
+        "md": ("转写结果", ".md"),
+        "json": ("时间轴", ".json"),
+    }
+    label, ext = label_map[format]
+    download_name = f"{Path(task.original_filename).stem}_{label}{ext}"
     return FileResponse(
         path=str(file_path),
         media_type=media_type,

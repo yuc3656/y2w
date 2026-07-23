@@ -1,6 +1,7 @@
 """用户月度配额服务"""
 
 import logging
+import math
 from datetime import datetime
 
 from sqlalchemy.orm import Session
@@ -11,6 +12,17 @@ from app.models.user import SysUser, UserType
 from app.exceptions import BusinessException
 
 logger = logging.getLogger(__name__)
+
+# ASR 模型额度倍率
+ASR_QUOTA_MULTIPLIERS = {
+    "doubao_v2": 1.0,      # 豆包 ASR 基准
+    "sensevoice": 0.1,     # y2w ASR 本地部署，几乎免费
+}
+
+
+def get_quota_multiplier(asr_model: str) -> float:
+    """获取 ASR 模型的额度倍率"""
+    return ASR_QUOTA_MULTIPLIERS.get(asr_model, 1.0)
 
 
 def _sync_quota_limit(quota: UserQuota, user: SysUser | None):
@@ -76,15 +88,21 @@ def check_quota(db: Session, user_no: int, duration_seconds: float) -> bool:
     return (quota.used_seconds + int(duration_seconds)) <= quota.monthly_limit_seconds
 
 
-def consume_quota(db: Session, user_no: int, duration_seconds: float):
-    """任务完成后扣减额度"""
+def consume_quota(db: Session, user_no: int, duration_seconds: float, asr_model: str = "doubao_v2"):
+    """任务完成后扣减额度（根据 ASR 模型倍率计算）"""
     if duration_seconds <= 0:
         return
     quota = get_or_create_quota(db, user_no)
     if quota.unlimited:
         return
-    quota.used_seconds += int(duration_seconds)
+
+    # 根据 ASR 模型计算实际消耗
+    multiplier = get_quota_multiplier(asr_model)
+    actual_seconds = max(1, math.ceil(duration_seconds * multiplier))
+
+    quota.used_seconds += actual_seconds
     db.commit()
+    logger.info(f"Quota consumed: {duration_seconds}s × {multiplier} = {actual_seconds}s (user={user_no}, asr={asr_model})")
 
 
 def get_quota_info(db: Session, user_no: int) -> dict:
@@ -105,7 +123,7 @@ def get_quota_info(db: Session, user_no: int) -> dict:
     }
 
 
-def check_and_raise_if_quota_exceeded(db: Session, user_no: int):
+def check_and_raise_if_quota_exceeded(db: Session, user_no: int, asr_model: str = "doubao_v2"):
     """任务创建时粗略检查：剩余额度<=0 则拒绝"""
     user = db.query(SysUser).filter(SysUser.user_no == user_no).first()
     if user and user.user_type == UserType.TOP:
@@ -122,19 +140,22 @@ def check_and_raise_if_quota_exceeded(db: Session, user_no: int):
         )
 
 
-def check_user_quota_for_duration(db: Session, user_no: int, duration_seconds: float):
+def check_user_quota_for_duration(db: Session, user_no: int, duration_seconds: float, asr_model: str = "doubao_v2"):
     """进入 ASR 前精确检查：当前时长是否超限"""
-    if not check_quota(db, user_no, duration_seconds):
+    # 计算考虑倍率后的实际额度消耗
+    multiplier = get_quota_multiplier(asr_model)
+    actual_duration = duration_seconds * multiplier
+
+    if not check_quota(db, user_no, actual_duration):
         user = db.query(SysUser).filter(SysUser.user_no == user_no).first()
         if user and user.user_type == UserType.GUEST:
             raise BusinessException(
                 f"当前时长{duration_seconds / 60:.1f}分钟超限，"
-                f"游客每月仅可转写{settings.user_quota.guest_monthly_limit_seconds // 3600}小时，"
-                f"请注册正式账号后继续使用",
+                f"游客每月仅可转写{settings.user_quota.guest_monthly_limit_seconds // 3600}小时",
                 403,
             )
         raise BusinessException(
             f"当前时长{duration_seconds / 60:.1f}分钟超限，"
-            f"本月剩余额度不足，请下月再试或联系管理员重置",
+            f"本月剩余额度不足",
             403,
         )

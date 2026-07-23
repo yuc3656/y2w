@@ -222,7 +222,7 @@
               <span class="mono-text">{{ formatDate(row.last_login_at) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" :width="isTopUser ? 240 : 130" fixed="right" header-align="center">
+          <el-table-column label="操作" :width="isTopUser ? 240 : 145" fixed="right" header-align="center">
             <template #default="{ row }">
               <template v-if="row.user_type !== 'top'">
                 <div class="action-btns">
