@@ -1,0 +1,356 @@
+"""文档库 API 路由"""
+
+import logging
+from pathlib import Path
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models.user import SysUser, UserType
+from app.routers.auth_router import get_current_user_dep
+from app.services.document_service import (
+    create_library, update_library, soft_delete_library,
+    get_library_detail, list_my_libraries, list_shared_libraries,
+    pin_library, update_library_sort,
+    add_item, list_items, update_item, delete_item,
+    pin_item, update_item_sort,
+    bookmark_library, remove_bookmark, list_bookmarks,
+    list_my_reviews, list_pending_reviews, approve_review, reject_review,
+    search_completed_tasks, search_libraries,
+)
+from app.services.captcha_service import verify_captcha
+
+from fastapi.responses import FileResponse
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api/documents", tags=["文档库"])
+
+
+@router.get("/covers/{year}/{month}/{filename}")
+def serve_cover(year: str, month: str, filename: str):
+    """提供封面图片"""
+    from app.config import settings
+    path = settings.storage.covers_dir / year / month / filename
+    if not path.exists():
+        raise HTTPException(status_code=404)
+    return FileResponse(str(path))
+
+
+def _check_not_guest(user: SysUser):
+    if user.user_type == UserType.GUEST:
+        raise HTTPException(status_code=403, detail="请注册正式账号后使用文档库功能")
+
+
+def _check_admin_or_top(user: SysUser):
+    if user.user_type not in (UserType.ADMIN, UserType.TOP):
+        raise HTTPException(status_code=403, detail="仅管理员可操作")
+
+
+# ---------- Library ----------
+
+@router.post("/libraries", summary="创建文档库")
+async def create_library_endpoint(
+    title: str = Form(...),
+    description: str = Form(""),
+    is_public: bool = Form(False),
+    captcha_verify_param: str = Form(""),
+    cover: UploadFile | None = File(None),
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    _check_not_guest(user)
+    if not verify_captcha(captcha_verify_param):
+        raise HTTPException(status_code=400, detail="人机验证未通过")
+    cover_data = await cover.read() if cover else None
+    ext = Path(cover.filename).suffix if cover and cover.filename else ""
+    lib = create_library(db, user.user_no, title, description, is_public, cover_data, ext)
+    if lib.review_status.value == "pending":
+        return {
+            "library": lib.to_dict(),
+            "review_pending": True,
+            "message": "文档库已创建，正在等待内容审核（审核期间仅自己可见）",
+        }
+    return {"library": lib.to_dict(), "message": "文档库创建成功"}
+
+
+@router.put("/libraries/{lib_id}", summary="编辑文档库")
+async def update_library_endpoint(
+    lib_id: int,
+    title: str | None = Form(None),
+    description: str | None = Form(None),
+    is_public: bool | None = Form(None),
+    captcha_verify_param: str = Form(""),
+    cover: UploadFile | None = File(None),
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    if not verify_captcha(captcha_verify_param):
+        raise HTTPException(status_code=400, detail="人机验证未通过")
+    kwargs = {}
+    if title is not None:
+        kwargs["title"] = title
+    if description is not None:
+        kwargs["description"] = description
+    if is_public is not None:
+        kwargs["is_public"] = is_public
+    if cover:
+        kwargs["cover_data"] = await cover.read()
+        kwargs["cover_ext"] = Path(cover.filename).suffix if cover.filename else ""
+    lib = update_library(db, lib_id, user.user_no, **kwargs)
+    return {"library": lib.to_dict(), "message": "文档库已更新"}
+
+
+@router.get("/libraries", summary="我的文档库列表")
+async def my_libraries(
+    page: int = 1, page_size: int = 20,
+    sort_by: str = Query("created", description="created/title/doc_count/custom"),
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    return list_my_libraries(db, user.user_no, page, page_size, sort_by)
+
+
+@router.get("/libraries/shared", summary="共享文档库列表")
+async def shared_libraries(
+    page: int = 1, page_size: int = 20,
+    sort_by: str = Query("created", description="created/title/doc_count"),
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    return list_shared_libraries(db, page, page_size, sort_by)
+
+
+@router.get("/libraries/search", summary="搜索共享文档库")
+async def search_shared(
+    keyword: str = Query(..., description="搜索关键词"),
+    page: int = 1, page_size: int = 20,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    return search_libraries(db, keyword, page, page_size)
+
+
+@router.get("/libraries/{lib_id}", summary="文档库详情")
+async def library_detail(
+    lib_id: int,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    return get_library_detail(db, lib_id, user.user_no)
+
+
+@router.delete("/libraries/{lib_id}", summary="删除文档库")
+async def delete_library(
+    lib_id: int,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    soft_delete_library(db, lib_id, user.user_no)
+    return {"message": "文档库已删除"}
+
+
+@router.post("/libraries/{lib_id}/pin", summary="置顶/取消置顶文档库")
+async def pin_library_endpoint(
+    lib_id: int,
+    pinned: bool = Query(True),
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    pin_library(db, lib_id, user.user_no, pinned)
+    return {"message": "已置顶" if pinned else "已取消置顶"}
+
+
+@router.put("/libraries/{lib_id}/sort", summary="更新文档库排序")
+async def sort_library(
+    lib_id: int,
+    sort_order: int = Query(...),
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    update_library_sort(db, lib_id, user.user_no, sort_order)
+    return {"message": "排序已更新"}
+
+
+# ---------- Item ----------
+
+@router.post("/libraries/{lib_id}/items", summary="从转写任务添加文档")
+async def add_item_endpoint(
+    lib_id: int,
+    task_id: str = Form(...),
+    title_type: str = Form("smart"),
+    custom_title: str = Form(""),
+    description: str = Form(""),
+    captcha_verify_param: str = Form(""),
+    cover: UploadFile | None = File(None),
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    if not verify_captcha(captcha_verify_param):
+        raise HTTPException(status_code=400, detail="人机验证未通过")
+    cover_data = await cover.read() if cover else None
+    ext = Path(cover.filename).suffix if cover and cover.filename else ""
+    item = add_item(db, lib_id, user.user_no, task_id, title_type, custom_title, description, cover_data, ext)
+    return {"item": item.to_dict(), "message": "文档已添加"}
+
+
+@router.get("/libraries/{lib_id}/items", summary="文档库内文档列表")
+async def item_list(
+    lib_id: int,
+    page: int = 1, page_size: int = 50,
+    sort_by: str = Query("created", description="created/title/custom"),
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    return list_items(db, lib_id, user.user_no, page, page_size, sort_by)
+
+
+@router.put("/items/{item_id}", summary="编辑文档元数据")
+async def edit_item(
+    item_id: int,
+    title: str | None = Form(None),
+    title_type: str | None = Form(None),
+    description: str | None = Form(None),
+    captcha_verify_param: str = Form(""),
+    cover: UploadFile | None = File(None),
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    if not verify_captcha(captcha_verify_param):
+        raise HTTPException(status_code=400, detail="人机验证未通过")
+    kwargs = {}
+    if title is not None and title != '':
+        kwargs["title"] = title
+    if title_type is not None and title_type != '':
+        kwargs["title_type"] = title_type
+    if description is not None and description != '':
+        kwargs["description"] = description
+    if cover:
+        kwargs["cover_data"] = await cover.read()
+        kwargs["cover_ext"] = Path(cover.filename).suffix if cover.filename else ""
+    item = update_item(db, item_id, user.user_no, **kwargs)
+    return {"item": item.to_dict(), "message": "文档已更新"}
+
+
+@router.delete("/items/{item_id}", summary="从文档库移除文档")
+async def remove_item(
+    item_id: int,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    result = delete_item(db, item_id, user.user_no)
+    return {"message": "文档已移除", **result}
+
+
+@router.post("/items/{item_id}/pin", summary="置顶/取消置顶文档")
+async def pin_item_endpoint(
+    item_id: int,
+    pinned: bool = Query(True),
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    pin_item(db, item_id, user.user_no, pinned)
+    return {"message": "已置顶" if pinned else "已取消置顶"}
+
+
+@router.put("/items/{item_id}/sort", summary="更新文档排序")
+async def sort_item(
+    item_id: int,
+    sort_order: int = Query(...),
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    update_item_sort(db, item_id, user.user_no, sort_order)
+    return {"message": "排序已更新"}
+
+
+# ---------- Bookmark ----------
+
+@router.post("/libraries/{lib_id}/bookmark", summary="收藏文档库")
+async def add_bookmark(
+    lib_id: int,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    _check_not_guest(user)
+    bookmark_library(db, lib_id, user.user_no)
+    return {"message": "已收藏"}
+
+
+@router.delete("/libraries/{lib_id}/bookmark", summary="取消收藏")
+async def del_bookmark(
+    lib_id: int,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    remove_bookmark(db, lib_id, user.user_no)
+    return {"message": "已取消收藏"}
+
+
+@router.get("/bookmarks", summary="我的收藏列表")
+async def my_bookmarks(
+    page: int = 1, page_size: int = 20,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    return list_bookmarks(db, user.user_no, page, page_size)
+
+
+# ---------- Review ----------
+
+@router.get("/reviews/my", summary="我发起的审核")
+async def my_reviews(
+    page: int = 1, page_size: int = 20,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    return list_my_reviews(db, user.user_no, page, page_size)
+
+
+@router.get("/reviews/pending", summary="待我审批（管理员）")
+async def pending_reviews(
+    page: int = 1, page_size: int = 20,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    _check_admin_or_top(user)
+    return list_pending_reviews(db, page, page_size)
+
+
+@router.post("/reviews/{review_id}/approve", summary="审核通过")
+async def do_approve(
+    review_id: int,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    _check_admin_or_top(user)
+    approve_review(db, review_id, user.user_no)
+    return {"message": "已审核通过"}
+
+
+@router.post("/reviews/{review_id}/reject", summary="审核驳回")
+async def do_reject(
+    review_id: int,
+    reason: str = Query(..., description="驳回原因"),
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    _check_admin_or_top(user)
+    reject_review(db, review_id, user.user_no, reason)
+    return {"message": "已驳回"}
+
+
+# ---------- Task search ----------
+
+@router.get("/tasks/search", summary="搜索已完成转写任务")
+async def search_tasks(
+    keyword: str = Query(""),
+    date_from: str = Query(""),
+    date_to: str = Query(""),
+    page: int = 1, page_size: int = 20,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    return search_completed_tasks(db, user.user_no, keyword, date_from, date_to, page, page_size)

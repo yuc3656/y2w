@@ -46,7 +46,7 @@ class SysUser(Base):
         DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间"
     )
 
-    def to_dict(self) -> dict:
+    def to_dict(self, mask_phone: bool = True) -> dict:
         result = {
             "id": self.id,
             "user_no": self.user_no,
@@ -57,10 +57,12 @@ class SysUser(Base):
             "last_login_at": self.last_login_at.isoformat() if self.last_login_at else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
-        # 手机号脱敏显示
         if self.phone and self.phone_verified:
-            p = self.phone
-            result["phone"] = p[:3] + "****" + p[-4:] if len(p) >= 7 else "***"
+            if mask_phone:
+                p = self.phone
+                result["phone"] = p[:3] + "****" + p[-4:] if len(p) >= 7 else "***"
+            else:
+                result["phone"] = self.phone
         else:
             result["phone"] = None
         result["phone_verified"] = bool(self.phone_verified)

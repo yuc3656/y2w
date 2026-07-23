@@ -160,6 +160,8 @@ def _ensure_columns_exist():
 
         # sys_user 表列迁移
         _migrate_sys_user_columns(db_conf)
+        # user_quota 表列迁移
+        _migrate_user_quota_columns(db_conf)
     except Exception as e:
         logger.error(f"数据库列迁移失败: {e}")
         # 迁移失败不阻止启动，让后续查询报更明确的错误
@@ -208,6 +210,46 @@ def _migrate_sys_user_columns(db_conf):
         conn.close()
     except Exception as e:
         logger.error(f"sys_user 列迁移失败: {e}")
+
+
+def _migrate_user_quota_columns(db_conf):
+    """检查并补充 user_quota 表中的缺失列"""
+    try:
+        conn = pymysql.connect(
+            host=db_conf.host,
+            port=db_conf.port,
+            user=db_conf.username,
+            password=db_conf.password,
+            database=db_conf.database,
+            charset="utf8mb4",
+        )
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS "
+            "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = %s",
+            (db_conf.database, "user_quota"),
+        )
+        existing = {row[0] for row in cursor.fetchall()}
+
+        migrations = [
+            (
+                "limit_manually_set",
+                "ALTER TABLE `user_quota` ADD COLUMN `limit_manually_set` "
+                "TINYINT(1) DEFAULT 0 COMMENT '是否管理员手动设置限额' AFTER `unlimited`",
+            ),
+        ]
+
+        for col_name, alter_sql in migrations:
+            if col_name not in existing:
+                logger.info(f"Migrating: adding column `{col_name}` to `user_quota`")
+                cursor.execute(alter_sql)
+                conn.commit()
+                logger.info(f"Column `{col_name}` added successfully")
+
+        cursor.close()
+        conn.close()
+    except Exception as e:
+        logger.error(f"user_quota 列迁移失败: {e}")
 
 
 def _init_top_account():

@@ -119,10 +119,10 @@ agent-y2w-py/
 │   │       ├── LoginView.vue     # 登录/注册（全屏独立页面）
 │   │       └── ProfileView.vue   # 个人主页：转正/改密/用户管理
 │   └── package.json
-├── deploy.ps1                    # 生产部署（构建前端 + 启动后端）
-├── dev-backend.ps1               # 开发后端（端口 8001，--reload）
-├── dev-frontend.ps1              # 开发前端（端口 3001，HMR）
-└── 更新公告.md                    # 版本更新记录
+├── restart-dev.ps1                # 开发环境重启（8001 后端 + 3001 前端，含端口清理）
+├── restart-prod.ps1               # 生产环境重启（从冻结包启动，端口 3000）
+├── release.ps1                    # 发布（构建前端 + 冻结 + 重启生产）
+└── start-services.bat             # 开机自启入口（WSL MySQL + nginx + frpc + y2w）
 ```
 
 ## 核心流程
@@ -201,12 +201,14 @@ npm install
 ### 3. 启动
 
 ```powershell
-# 开发环境（两个终端，热重载）
-.\dev-backend.ps1       # localhost:8001
-.\dev-frontend.ps1      # localhost:3001
+# 开发环境（一键启动，自动清理旧端口进程）
+.\restart-dev.ps1       # localhost:3001（前端） + localhost:8001（后端）
 
-# 生产环境（单端口一键部署）
-.\deploy.ps1            # localhost:3000
+# 生产环境（从冻结包启动，端口 3000）
+.\restart-prod.ps1      # localhost:3000
+
+# 发布 + 部署（构建前端 + 冻结 + 重启生产）
+.\release.ps1           # localhost:3000
 ```
 
 ### 4. 访问

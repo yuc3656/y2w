@@ -226,6 +226,36 @@ a:hover { color: var(--y2w-green-light); }
 .el-button--text.el-button--danger { color: #f56c6c !important; }
 .el-button--text.el-button--danger:hover { color: #f78989 !important; }
 
+/* -- Table Cell Mono Text -- */
+.mono-text { font-family: var(--y2w-font-mono); font-size: 12px; color: var(--y2w-text); }
+
+/* -- Table Action Buttons -- */
+.action-btns { display: flex; gap: 4px; }
+.action-btn { font-size: 12px !important; font-weight: 500 !important; padding: 3px 8px !important; min-height: auto !important; }
+.action-btn:hover { color: #303133 !important; }
+.action-btn-cancel,
+.action-btn-delete {
+  background: rgba(255,255,255,0.06) !important;
+  border-color: rgba(255,255,255,0.1) !important;
+  color: var(--y2w-text-muted) !important;
+}
+.action-btn-cancel:hover,
+.action-btn-delete:hover {
+  background: rgba(245,108,108,0.1) !important;
+  border-color: rgba(245,108,108,0.25) !important;
+  color: #f56c6c !important;
+}
+.action-btn-retry {
+  background: rgba(42,219,92,0.08) !important;
+  border-color: rgba(42,219,92,0.2) !important;
+  color: var(--y2w-green) !important;
+}
+.action-btn-retry:hover {
+  background: rgba(42,219,92,0.16) !important;
+  border-color: rgba(42,219,92,0.35) !important;
+  color: var(--y2w-green-light) !important;
+}
+
 /* -- Tag -- */
 .el-tag {
   border-radius: var(--y2w-r-sm) !important;
@@ -283,6 +313,18 @@ a:hover { color: var(--y2w-green-light); }
 .el-input__wrapper.is-focus { border-color: var(--y2w-green) !important; box-shadow: none !important; }
 .el-input__inner { color: var(--y2w-text-h) !important; }
 .el-input__inner::placeholder { color: var(--y2w-text-muted) !important; }
+.el-textarea__inner {
+  background: var(--y2w-bg-input) !important; border-color: var(--y2w-border) !important;
+  color: var(--y2w-text-h) !important; box-shadow: none !important;
+  border-radius: var(--y2w-r-sm) !important; resize: none;
+}
+.el-textarea__inner:hover { border-color: var(--y2w-border-light) !important; }
+.el-textarea__inner:focus { border-color: var(--y2w-green) !important; box-shadow: none !important; }
+.el-textarea__inner::placeholder { color: var(--y2w-text-muted) !important; }
+.doc-dialog .el-switch .el-switch__core { background-color: #555 !important; border-color: #555 !important; }
+.doc-dialog .el-switch.is-checked .el-switch__core { border-color: rgba(42,219,92,0.3) !important; background-color: rgba(42,219,92,0.15) !important; }
+.doc-dialog .el-switch { --el-switch-width: 52px; --el-switch-height: 26px; }
+.doc-dialog .el-switch__inline-prompt { font-size: 12px; }
 
 /* -- Upload -- */
 .el-upload-dragger { background: var(--y2w-bg-input) !important; border: 2px dashed var(--y2w-border) !important; border-radius: var(--y2w-r-lg) !important; color: var(--y2w-text-muted) !important; transition: all var(--y2w-duration) var(--y2w-ease) !important; }
@@ -317,6 +359,9 @@ a:hover { color: var(--y2w-green-light); }
 .el-page-header__left .el-page-header__back { color: var(--y2w-green) !important; font-weight: 600 !important; transition: color var(--y2w-duration) var(--y2w-ease) !important; }
 .el-page-header__left .el-page-header__back:hover { color: var(--y2w-green-light) !important; }
 .el-page-header__content { color: var(--y2w-text-h) !important; }
+
+/* -- Page Title -- */
+.page-title { font-size: 18px !important; font-weight: 700 !important; color: var(--y2w-text-h) !important; letter-spacing: 0.02em !important; }
 
 /* -- Upload File List (选中文件) -- */
 .el-upload-list { background: transparent !important; }

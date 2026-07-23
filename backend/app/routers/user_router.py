@@ -57,7 +57,8 @@ class PhoneBindRequest(BaseModel):
 
 class SetQuotaRequest(BaseModel):
     user_no: int
-    monthly_limit_seconds: int  # 设为 -1 表示重置已用额度
+    monthly_limit_seconds: int  # 月度总额度（秒）
+    used_seconds: int  # 当月已用额度（秒）
 
 
 # ========== 个人主页 ==========
@@ -183,18 +184,50 @@ async def list_users(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    """获取用户列表，仅管理员和 TOP 可访问"""
+    """获取用户列表，仅管理员和 TOP 可访问。排序: TOP→管理员→正式→游客，组内按编号升序。"""
     if user.user_type not in (UserType.ADMIN, UserType.TOP):
         raise HTTPException(status_code=403, detail="无权限")
 
-    query = db.query(SysUser).order_by(SysUser.user_no.asc())
+    from sqlalchemy import case
+    from app.models.quota import UserQuota
+
+    type_order = case(
+        (SysUser.user_type == UserType.TOP, 0),
+        (SysUser.user_type == UserType.ADMIN, 1),
+        (SysUser.user_type == UserType.USER, 2),
+        else_=3,
+    )
+
+    query = db.query(SysUser).order_by(type_order, SysUser.user_no.asc())
     total = query.count()
     users = query.offset((page - 1) * page_size).limit(page_size).all()
+
+    # 批量查询配额信息
+    user_nos = [u.user_no for u in users]
+    quotas = {}
+    if user_nos:
+        quota_records = db.query(UserQuota).filter(UserQuota.user_no.in_(user_nos)).all()
+        quotas = {q.user_no: q for q in quota_records}
+
+    items = []
+    for u in users:
+        item = u.to_dict(mask_phone=False)
+        q = quotas.get(u.user_no)
+        if q:
+            item["monthly_limit_seconds"] = q.monthly_limit_seconds
+            item["used_seconds"] = q.used_seconds
+            item["quota_unlimited"] = q.unlimited
+        else:
+            item["monthly_limit_seconds"] = None
+            item["used_seconds"] = None
+            item["quota_unlimited"] = False
+        items.append(item)
+
     return {
         "total": total,
         "page": page,
         "page_size": page_size,
-        "items": [u.to_dict() for u in users],
+        "items": items,
     }
 
 
@@ -263,23 +296,26 @@ async def set_user_status(
     return {"message": "用户状态已更新", "user": target.to_dict()}
 
 
-@router.put("/quota/reset", summary="重置用户月度配额（仅 TOP）")
+@router.put("/quota/reset", summary="编辑用户月度配额（管理员/TOP）")
 async def reset_user_quota(
     body: SetQuotaRequest,
     current_user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    """重置用户当月已用额度，仅 TOP 可操作"""
-    if current_user.user_type != UserType.TOP:
-        raise HTTPException(status_code=403, detail="仅 TOP 用户可操作")
+    """编辑用户月度配额，管理员和 TOP 可操作"""
+    if current_user.user_type not in (UserType.ADMIN, UserType.TOP):
+        raise HTTPException(status_code=403, detail="无权限")
 
     from app.models.quota import UserQuota
     quota = db.query(UserQuota).filter(UserQuota.user_no == body.user_no).first()
     if not quota:
         raise HTTPException(status_code=404, detail="该用户暂无配额记录")
-    if body.monthly_limit_seconds == -1:
-        quota.used_seconds = 0
-    else:
-        quota.monthly_limit_seconds = body.monthly_limit_seconds
+    if body.monthly_limit_seconds < 0:
+        raise HTTPException(status_code=400, detail="总额度不能为负数")
+    if body.used_seconds < 0:
+        raise HTTPException(status_code=400, detail="已使用额度不能为负数")
+    quota.monthly_limit_seconds = body.monthly_limit_seconds
+    quota.used_seconds = body.used_seconds
+    quota.limit_manually_set = True
     db.commit()
     return {"message": "配额已更新"}

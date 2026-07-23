@@ -37,6 +37,36 @@ def _check_task_ownership(task: TranscribeTask, user: SysUser) -> None:
         raise HTTPException(status_code=403, detail="无权访问该任务")
 
 
+def _check_task_in_shared_library(task: TranscribeTask, db: Session) -> bool:
+    """检查任务是否在公开且审核通过的文档库中（共享库中的任务允许其他用户只读访问）"""
+    from app.models.document import DocItem, DocLibrary, ReviewStatus
+
+    items = db.query(DocItem).filter(DocItem.task_id == task.task_id).all()
+    if not items:
+        return False
+
+    lib_ids = list({i.library_id for i in items})
+    approved = db.query(DocLibrary).filter(
+        DocLibrary.id.in_(lib_ids),
+        DocLibrary.is_public == True,
+        DocLibrary.review_status == ReviewStatus.APPROVED,
+        DocLibrary.is_deleted == False,
+    ).first()
+    return approved is not None
+
+
+def _check_lib_public_access(db: Session, lib_id: int) -> bool:
+    """检查指定文档库是否为公开且审核通过的（允许非归属人只读访问）"""
+    from app.models.document import DocLibrary, ReviewStatus
+    lib = db.query(DocLibrary).filter(
+        DocLibrary.id == lib_id,
+        DocLibrary.is_public == True,
+        DocLibrary.review_status == ReviewStatus.APPROVED,
+        DocLibrary.is_deleted == False,
+    ).first()
+    return lib is not None
+
+
 def _enforce_task_limits(db: Session, user: SysUser) -> None:
     """任务提交前统一检查：速率限制 + 异常检测 + 游客限制 + 配额"""
     check_rate_limit(db, user.user_no)
@@ -409,6 +439,7 @@ async def list_tasks(
 @router.get("/{task_id}", summary="获取转写任务详情")
 async def get_task(
     task_id: str,
+    lib_id: Optional[int] = Query(None, description="文档库ID（从公共库访问时传入）"),
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
@@ -417,8 +448,13 @@ async def get_task(
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
 
-    # 权限检查：普通用户只能查看自己的任务
-    _check_task_ownership(task, user)
+    # 权限：所有者/管理员可访问，或在公开共享库中也可访问
+    if lib_id and _check_lib_public_access(db, lib_id):
+        pass  # 通过公共库链接访问，放行
+    elif _check_task_in_shared_library(task, db):
+        pass  # 任务关联了公共库，放行
+    else:
+        _check_task_ownership(task, user)
 
     result = task.to_dict()
 
@@ -449,6 +485,7 @@ async def get_task(
 async def download_result(
     task_id: str,
     format: str,
+    lib_id: Optional[int] = Query(None, description="文档库ID（从公共库访问时传入）"),
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
@@ -461,8 +498,13 @@ async def download_result(
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
 
-    # 权限检查
-    _check_task_ownership(task, user)
+    # 权限：所有者/管理员可访问，或在公开共享库中也可访问
+    if lib_id and _check_lib_public_access(db, lib_id):
+        pass
+    elif _check_task_in_shared_library(task, db):
+        pass
+    else:
+        _check_task_ownership(task, user)
 
     if task.status != TaskStatus.COMPLETED:
         raise HTTPException(status_code=400, detail="任务未完成，无法下载")
@@ -519,6 +561,26 @@ async def delete_task(
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
 
     _check_task_ownership(task, user)
+
+    # 删除关联的文档库条目（如果存在）
+    from app.models.document import DocItem, DocLibrary
+    doc_items = db.query(DocItem).filter(DocItem.task_id == task_id).all()
+    for di in doc_items:
+        # 清理 Meilisearch 索引 + 封面文件
+        from app.services.document_service import _sync_meili
+        _sync_meili(di, "delete")
+        if di.cover_path:
+            import os as _os
+            if _os.path.exists(di.cover_path):
+                try:
+                    _os.remove(di.cover_path)
+                except OSError:
+                    pass
+        # 更新文档库的 doc_count
+        lib = db.query(DocLibrary).filter(DocLibrary.id == di.library_id).first()
+        if lib:
+            lib.doc_count = max(0, (lib.doc_count or 1) - 1)
+        db.delete(di)
 
     # 删除关联文件
     for path_str in [task.file_path, task.audio_path, task.result_path]:

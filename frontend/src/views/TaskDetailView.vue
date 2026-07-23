@@ -1,6 +1,6 @@
 <template>
   <div class="task-detail-view" v-loading="loading">
-    <el-page-header @back="$router.push('/')" class="anim-fade-up">
+    <el-page-header @back="router.back()" class="anim-fade-up">
       <template #content>
         <span class="page-title">任务详情</span>
       </template>
@@ -212,12 +212,14 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '../utils/api.js'
 
 const route = useRoute()
+const router = useRouter()
 const taskId = route.params.taskId
+const libId = route.query.lib_id
 
 const task = ref(null)
 const loading = ref(false)
@@ -247,7 +249,9 @@ async function handleRetry() {
 async function loadTask() {
   loading.value = true
   try {
-    task.value = await api.get(`/tasks/${taskId}`)
+    const params = {}
+    if (libId) params.lib_id = libId
+    task.value = await api.get(`/tasks/${taskId}`, { params })
     // 如果正在处理，继续轮询
     if (task.value.status === 'pending' || task.value.status === 'processing') {
       startPolling()
@@ -255,7 +259,7 @@ async function loadTask() {
       stopPolling()
     }
   } catch (e) {
-    ElMessage.error('加载任务详情失败')
+    ElMessage.error(e.message || '加载任务详情失败')
   } finally {
     loading.value = false
   }
@@ -275,7 +279,8 @@ function stopPolling() {
 
 async function downloadResult(format) {
   try {
-    const resp = await fetch(`/api/tasks/${taskId}/download/${format}`)
+    const qs = libId ? `?lib_id=${libId}` : ''
+    const resp = await fetch(`/api/tasks/${taskId}/download/${format}${qs}`)
     if (!resp.ok) {
       ElMessage.error('下载失败，文件不存在')
       return
@@ -356,8 +361,8 @@ onUnmounted(stopPolling)
 }
 
 .page-title {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 18px;
+  font-weight: 700;
   color: var(--y2w-text-h);
   letter-spacing: 0.02em;
 }

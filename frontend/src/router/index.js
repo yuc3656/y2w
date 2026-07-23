@@ -23,6 +23,21 @@ const routes = [
     name: 'Profile',
     component: () => import('../views/ProfileView.vue'),
   },
+  {
+    path: '/library',
+    name: 'DocLibrary',
+    component: () => import('../views/DocLibraryView.vue'),
+  },
+  {
+    path: '/library/:id',
+    name: 'DocLibraryDetail',
+    component: () => import('../views/DocLibraryDetailView.vue'),
+  },
+  {
+    path: '/reviews',
+    name: 'Reviews',
+    component: () => import('../views/ReviewView.vue'),
+  },
 ]
 
 const router = createRouter({

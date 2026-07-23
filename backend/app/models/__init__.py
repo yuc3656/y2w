@@ -3,9 +3,11 @@ from app.models.user import SysUser, SysUserSession, UserType, UserStatus
 from app.models.quota import UserQuota
 from app.models.sms_code import SmsCode
 from app.models.anomaly_log import AnomalyLog
+from app.models.document import DocLibrary, DocItem, DocBookmark, DocReview
 
 __all__ = [
     "Base", "TranscribeTask", "TaskStatus",
     "SysUser", "SysUserSession", "UserType", "UserStatus",
     "UserQuota", "SmsCode", "AnomalyLog",
+    "DocLibrary", "DocItem", "DocBookmark", "DocReview",
 ]

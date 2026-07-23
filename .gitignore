@@ -2,6 +2,10 @@
 .env
 *.env.local
 
+# ===== 二进制/中间件 =====
+meilisearch
+data.ms/
+
 # ===== Python =====
 __pycache__/
 *.py[cod]
@@ -26,6 +30,9 @@ Thumbs.db
 frontend/node_modules/
 frontend/dist/
 
+# ===== 发布包 =====
+release/
+
 # ===== 数据目录 =====
 data/
 
@@ -33,3 +40,4 @@ data/
 pri_doc/
 CLAUDE.md
 start-services.bat
+data.ms

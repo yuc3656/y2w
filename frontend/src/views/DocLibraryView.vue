@@ -1,0 +1,520 @@
+<template>
+  <div class="doc-library-view" v-loading="loading">
+
+    <div class="library-content">
+      <!-- Tab 切换 -->
+      <div class="tab-bar anim-fade-up-d1">
+        <button
+          v-for="t in tabs" :key="t.key"
+          :class="['tab-btn', { 'tab-btn--active': activeTab === t.key }]"
+          @click="activeTab = t.key; page = 1; loadData()"
+        >{{ t.label }}</button>
+
+        <div class="tab-bar-right">
+          <el-button
+            v-if="activeTab === 'my'"
+            class="create-btn"
+            @click="openCreate"
+          >
+            <el-icon :size="16"><Plus /></el-icon>创建文档库
+          </el-button>
+          <el-dropdown v-if="activeTab === 'shared'" @command="sortBy = $event; loadData()">
+            <el-button size="small" class="sort-btn">排序</el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="created">按时间</el-dropdown-item>
+                <el-dropdown-item command="title">按标题</el-dropdown-item>
+                <el-dropdown-item command="doc_count">按文档数</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
+      </div>
+
+      <!-- 卡片网格 -->
+      <div v-if="libraries.length" class="library-grid">
+        <div
+          v-for="lib in libraries" :key="lib.id"
+          :class="['library-card', { 'library-card--deleted': lib.deleted }]"
+          @click="goLibrary(lib)"
+        >
+          <div class="card-cover">
+            <img v-if="lib.cover_path" :src="lib.cover_path" class="cover-img" />
+            <div v-else class="cover-default">
+              <svg viewBox="0 0 32 32" width="32" height="32" fill="none">
+                <rect x="4" y="2" width="24" height="28" rx="2" stroke="currentColor" stroke-width="1.5" fill="none" opacity="0.5"/>
+                <line x1="10" y1="10" x2="22" y2="10" stroke="currentColor" stroke-width="1.5" opacity="0.4"/>
+                <line x1="10" y1="15" x2="18" y2="15" stroke="currentColor" stroke-width="1.5" opacity="0.3"/>
+              </svg>
+            </div>
+            <span v-if="lib.doc_count" class="card-count">{{ lib.doc_count }}篇</span>
+            <div v-if="activeTab === 'my' && !lib.deleted" class="card-actions">
+              <button class="card-action-btn" @click="openEdit(lib, $event)" title="编辑">
+                <el-icon :size="14"><Edit /></el-icon>
+              </button>
+              <el-popconfirm title="确定删除此文档库？" @confirm="handleDelete(lib.id)" @click.stop>
+                <template #reference>
+                  <button class="card-action-btn card-action-btn--del" @click.stop title="删除">
+                    <el-icon :size="14"><Delete /></el-icon>
+                  </button>
+                </template>
+              </el-popconfirm>
+            </div>
+          </div>
+          <div class="card-body">
+            <p class="card-title">{{ lib.title }}</p>
+            <p class="card-desc">{{ lib.description || '暂无描述' }}</p>
+          </div>
+          <div v-if="lib.deleted" class="card-deleted-overlay">
+            <span>已删除</span>
+          </div>
+          <div v-if="lib.review_status === 'rejected' && !lib.deleted" class="card-review-tag rejected">审核未通过</div>
+          <div v-if="lib.review_status === 'pending' && !lib.deleted" class="card-review-tag pending">审核中</div>
+        </div>
+      </div>
+
+      <div v-else-if="!loading" class="empty-state anim-fade-up-d2">
+        <p>{{ activeTab === 'my' ? '还没有创建任何文档库' : '暂无可浏览的共享文档库' }}</p>
+        <el-button v-if="activeTab === 'my'" type="primary" class="create-btn" @click="openCreate">
+          创建第一个文档库
+        </el-button>
+      </div>
+
+      <!-- 分页 -->
+      <div class="pagination" v-if="total > pageSize">
+        <el-pagination layout="prev, pager, next" :total="total" :page-size="pageSize" v-model:current-page="page" @current-change="loadData" />
+      </div>
+    </div>
+
+    <!-- 创建/编辑弹窗 -->
+    <el-dialog v-model="showFormDialog" :title="editingLib ? '编辑文档库' : '创建文档库'" width="520" class="doc-dialog" :show-close="false" :close-on-click-modal="false" @closed="resetForm">
+      <!-- AI审核蒙版 -->
+      <div v-if="submitting && form.is_public" class="review-overlay">
+        <div class="review-overlay-content">
+          <svg class="review-vortex" viewBox="0 0 32 32" width="40" height="40">
+            <defs><path id="rp" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
+            <g transform="rotate(-20,16,16)">
+              <use href="#rp" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
+              <use href="#rp" fill="#555" opacity="0.55" transform="rotate(300,16,16)"/>
+              <use href="#rp" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
+              <use href="#rp" fill="#444" opacity="0.35" transform="rotate(120,16,16)"/>
+            </g>
+            <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
+          </svg>
+          <p class="review-overlay-text">AI审核中，请稍候...</p>
+        </div>
+      </div>
+      <el-form label-position="top" class="doc-form">
+        <el-form-item label="封面" class="doc-form-item">
+          <div class="cover-upload">
+            <label class="cover-upload-label">
+              <input type="file" accept="image/*" @change="onCoverChange" ref="coverInput" hidden />
+              <div class="cover-preview" v-if="coverPreview">
+                <img :src="coverPreview" class="cover-preview-img" />
+              </div>
+              <div class="cover-placeholder" v-else>
+                <div class="cover-placeholder-inner">
+                  <svg viewBox="0 0 32 32" class="cover-placeholder-icon" fill="none">
+                    <rect x="4" y="2" width="24" height="28" rx="2" stroke="currentColor" stroke-width="1.5" fill="none" opacity="0.5"/>
+                    <line x1="10" y1="10" x2="22" y2="10" stroke="currentColor" stroke-width="1.5" opacity="0.4"/>
+                    <line x1="10" y1="15" x2="18" y2="15" stroke="currentColor" stroke-width="1.5" opacity="0.3"/>
+                  </svg>
+                  <span>上传封面（可选）</span>
+                </div>
+              </div>
+            </label>
+            <span v-if="coverPreview" class="cover-clear" @click="clearCover">清除</span>
+          </div>
+        </el-form-item>
+        <el-form-item label="标题" class="doc-form-item">
+          <el-input v-model="form.title" maxlength="64" placeholder="输入文档库名称" />
+        </el-form-item>
+        <el-form-item label="描述" class="doc-form-item">
+          <el-input v-model="form.description" type="textarea" :rows="3" maxlength="256" placeholder="简短介绍（选填）" class="doc-textarea" />
+        </el-form-item>
+        <el-form-item label="权限" class="doc-form-item doc-form-item--switch">
+          <div class="switch-row">
+            <el-switch v-model="form.is_public" inline-prompt active-text="公开" inactive-text="私有" />
+          </div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="doc-dialog-footer">
+          <el-button class="cancel-btn" @click="showFormDialog = false">取消</el-button>
+          <el-button type="primary" class="create-btn" @click="handleSubmit" :loading="submitting" :disabled="submitting">
+            <template v-if="submitting && form.is_public">AI审核中，请稍候...</template>
+            <template v-else>{{ submitting ? (editingLib ? '保存中...' : '创建中...') : (editingLib ? '保存' : '创建') }}</template>
+          </el-button>
+        </div>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted, watch } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { Search } from '@element-plus/icons-vue'
+import api from '../utils/api.js'
+import { showCaptcha } from '../utils/captcha.js'
+
+const router = useRouter()
+const route = useRoute()
+const loading = ref(false)
+const submitting = ref(false)
+const libraries = ref([])
+const total = ref(0)
+const page = ref(1)
+const pageSize = 20
+const sortBy = ref('created')
+const activeTab = ref('my')
+const searchKeyword = ref('')
+const searching = ref(false)
+const showFormDialog = ref(false)
+const editingLib = ref(null)
+const coverInput = ref(null)
+const coverFile = ref(null)
+const coverPreview = ref('')
+
+const tabs = [
+  { key: 'my', label: '我的文档库' },
+  { key: 'shared', label: '共享文档库' },
+]
+
+const form = reactive({ title: '', description: '', is_public: false })
+
+function resetForm() {
+  form.title = ''
+  form.description = ''
+  form.is_public = false
+  coverFile.value = null
+  coverPreview.value = ''
+  editingLib.value = null
+  if (coverInput.value) coverInput.value.value = ''
+}
+
+function openCreate() {
+  resetForm()
+  showFormDialog.value = true
+}
+
+function openEdit(lib, e) {
+  e.stopPropagation()
+  editingLib.value = lib
+  form.title = lib.title
+  form.description = lib.description || ''
+  form.is_public = lib.is_public
+  coverPreview.value = lib.cover_path || ''
+  coverFile.value = null
+  showFormDialog.value = true
+}
+
+function onCoverChange(e) {
+  const f = e.target.files[0]
+  if (!f) return
+  if (f.size > 20 * 1024 * 1024) { ElMessage.warning('封面大小不能超过20MB'); return }
+  coverFile.value = f
+  const r = new FileReader()
+  r.onload = () => { coverPreview.value = r.result }
+  r.readAsDataURL(f)
+}
+
+function clearCover() {
+  coverFile.value = null
+  coverPreview.value = ''
+  if (coverInput.value) coverInput.value.value = ''
+}
+
+async function loadData() {
+  loading.value = true
+  try {
+    const path = activeTab.value === 'my' ? '/documents/libraries' : '/documents/libraries/shared'
+    const data = await api.get(path, { params: { page: page.value, page_size: pageSize, sort_by: sortBy.value } })
+    libraries.value = data.items || []
+    total.value = data.total || 0
+  } catch (e) {
+    ElMessage.error(e.message || '加载失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function doSearch() {
+  if (!searchKeyword.value.trim()) { loadData(); return }
+  searching.value = true
+  try {
+    const data = await api.get('/documents/libraries/search', { params: { keyword: searchKeyword.value, page: 1, page_size: pageSize } })
+    if (data.items?.length) {
+      libraries.value = data.items
+      total.value = data.total || 0
+    } else {
+      ElMessage.info('未找到匹配的文档库，展示全部共享内容')
+      activeTab.value = 'shared'
+      loadData()
+    }
+  } catch (e) {
+    ElMessage.error(e.message || '搜索失败')
+  } finally {
+    searching.value = false
+  }
+}
+
+async function handleSubmit() {
+  if (!form.title.trim()) { ElMessage.warning('请输入标题'); return }
+  let captchaParam = ''
+  try { captchaParam = await showCaptcha() } catch { return }
+  submitting.value = true
+  try {
+    const params = {
+      title: form.title, description: form.description,
+      is_public: form.is_public, captcha_verify_param: captchaParam,
+    }
+    const formData = new FormData()
+    Object.entries(params).forEach(([k, v]) => formData.append(k, v))
+    if (coverFile.value) formData.append('cover', coverFile.value)
+
+    if (editingLib.value) {
+      const res = await api.put(`/documents/libraries/${editingLib.value.id}`, formData)
+      ElMessage.success(res.message || '文档库已更新')
+    } else {
+      const res = await api.post('/documents/libraries', formData)
+      if (res.review_pending) {
+        ElMessage.info('AI审核中，审核通过后将公开可见')
+      } else {
+        ElMessage.success(res.message || '文档库已创建')
+      }
+    }
+    showFormDialog.value = false
+    resetForm()
+    loadData()
+  } catch (e) {
+    ElMessage.error(e.message || (editingLib.value ? '更新失败' : '创建失败'))
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function handleDelete(libId) {
+  try {
+    await api.delete(`/documents/libraries/${libId}`)
+    ElMessage.success('文档库已删除')
+    loadData()
+  } catch (e) {
+    ElMessage.error(e.message || '删除失败')
+  }
+}
+
+function goLibrary(lib) {
+  if (lib.deleted) return
+  router.push(`/library/${lib.id}`)
+}
+
+onMounted(() => {
+  const sq = route.query.search
+  if (sq) { searchKeyword.value = sq; activeTab.value = 'shared'; doSearch() }
+  else loadData()
+})
+
+watch(() => route.query.search, (val) => {
+  if (val) { searchKeyword.value = val; activeTab.value = 'shared'; doSearch() }
+  else { searchKeyword.value = ''; loadData() }
+})
+</script>
+
+<style scoped>
+.doc-library-view {
+  margin: 0 auto;
+}
+/* unused: page-title 已从模板移除 */
+
+.tab-bar { display: flex; align-items: center; gap: 4px; margin: 5px 0 16px; }
+.tab-btn {
+  padding: 7px 20px; font-size: 13px; font-weight: 500; font-family: var(--y2w-font);
+  color: var(--y2w-text-muted); background: transparent; border: 1px solid transparent;
+  border-radius: 16px; cursor: pointer; transition: all 0.25s ease;
+}
+.tab-btn:hover { color: rgba(255,255,255,0.85); background: rgba(255,255,255,0.05); }
+.tab-btn--active { color: var(--y2w-green); background: rgba(42,219,92,0.1); border-color: rgba(42,219,92,0.2); }
+.tab-bar-right { margin-left: auto; display: flex; gap: 8px; }
+
+.create-btn {
+  background: rgba(42,219,92,0.12) !important; border: 1px solid rgba(42,219,92,0.25) !important;
+  color: var(--y2w-green) !important; font-weight: 600;
+}
+.create-btn:hover { background: rgba(42,219,92,0.2) !important; }
+
+.sort-btn {
+  background: rgba(255,255,255,0.06) !important; border-color: rgba(255,255,255,0.1) !important;
+  color: var(--y2w-text-muted) !important;
+}
+
+.search-bar { display: flex; gap: 8px; margin-bottom: 16px; align-items: center; }
+.search-input { flex: 1; }
+.search-btn { flex-shrink: 0; }
+
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+@media (max-width: 1000px) { .library-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 680px) { .library-grid { grid-template-columns: repeat(2, 1fr); } }
+
+.library-card {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(255,255,255,0.04);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255,255,255,0.08);
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4,0,0.2,1);
+}
+.library-card:hover { border-color: rgba(42,219,92,0.25); box-shadow: 0 0 20px rgba(42,219,92,0.06); transform: translateY(-2px); }
+.library-card--deleted { cursor: default; opacity: 0.5; filter: grayscale(0.6); }
+.library-card--deleted:hover { transform: none; border-color: rgba(255,255,255,0.08); box-shadow: none; }
+
+.card-cover {
+  position: relative; aspect-ratio: 16/9; overflow: hidden;
+  background: linear-gradient(135deg, rgba(42,219,92,0.06) 0%, rgba(0,0,0,0.3) 100%);
+}
+.cover-img { width: 100%; height: 100%; object-fit: cover; }
+.cover-default {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 100%; color: var(--y2w-green); opacity: 0.3;
+}
+.card-count {
+  position: absolute; bottom: 6px; right: 8px;
+  font-size: 11px; color: rgba(255,255,255,0.7);
+  background: rgba(0,0,0,0.5); padding: 1px 8px; border-radius: 8px;
+}
+
+.card-body { padding: 10px 12px 12px; }
+.card-title { font-size: 13px; font-weight: 600; color: var(--y2w-text-primary); font-family: var(--y2w-font); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-desc { font-size: 11px; color: var(--y2w-text-muted); margin-top: 3px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.card-deleted-overlay {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.5); color: rgba(255,255,255,0.5); font-size: 14px; font-weight: 600;
+}
+.card-review-tag {
+  position: absolute; top: 6px; left: 6px; font-size: 10px; padding: 1px 8px; border-radius: 8px;
+  background: rgba(0,0,0,0.55); color: rgba(255,255,255,0.7);
+}
+.card-review-tag.rejected { color: #f56c6c; }
+.card-review-tag.pending { color: #e6a23c; }
+
+.card-actions {
+  position: absolute; top: 8px; right: 8px;
+  display: flex; gap: 4px; opacity: 0;
+  transition: opacity 0.2s;
+}
+.library-card:hover .card-actions { opacity: 1; }
+.card-action-btn {
+  width: 28px; height: 28px; border-radius: 6px;
+  background: rgba(0,0,0,0.55); border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  color: rgba(255,255,255,0.7); transition: all 0.2s;
+}
+.card-action-btn:hover { background: rgba(0,0,0,0.75); color: var(--y2w-green); }
+.card-action-btn--del:hover { color: #f56c6c; }
+
+/* 封面上传 */
+.cover-upload { display: flex; flex-direction: column; gap: 6px; width: 65%; }
+.cover-upload-label { cursor: pointer; display: block; width: 100%; }
+.cover-preview { width: 100%; aspect-ratio: 16/9; border-radius: 6px; overflow: hidden; }
+.cover-preview-img { width: 100%; height: 100%; object-fit: cover; }
+.cover-placeholder {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; aspect-ratio: 16/9; border-radius: 6px;
+  background: linear-gradient(135deg, rgba(42,219,92,0.06), rgba(0,0,0,0.3));
+  border: 1px dashed rgba(255,255,255,0.12);
+  transition: all 0.2s;
+}
+.cover-placeholder:hover { border-color: rgba(42,219,92,0.3); }
+.cover-placeholder-inner {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  color: var(--y2w-green); opacity: 0.4; font-size: 13px;
+}
+.cover-placeholder-icon { width: 48px; height: 48px; }
+.cover-clear { font-size: 11px; color: #f56c6c; cursor: pointer; }
+.cover-clear:hover { text-decoration: underline; }
+
+.empty-state { text-align: center; padding: 60px 20px; color: var(--y2w-text-muted); }
+.pagination { display: flex; justify-content: center; margin-top: 24px; }
+
+/* AI审核蒙版 */
+.review-overlay {
+  position: absolute; inset: 0; z-index: 10;
+  background: rgba(0,0,0,0.7); backdrop-filter: blur(8px);
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 12px;
+}
+.review-overlay-content { text-align: center; }
+.review-vortex { animation: review-spin 2s linear infinite; margin-bottom: 12px; }
+.review-overlay-text { font-size: 14px; font-weight: 600; color: var(--y2w-green); font-family: var(--y2w-font); }
+@keyframes review-spin { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }
+
+/* 弹窗表单 */
+.doc-form { padding: 32px 0 0; }
+.doc-form-item { margin-bottom: 24px; }
+.doc-form-item--switch { margin-bottom: 4px; }
+.switch-row { display: flex; align-items: center; gap: 4px; }
+.doc-form-item--switch :deep(.el-switch__label) { color: #e6a23c !important; font-weight: 500; }
+.doc-form-item--switch :deep(.el-switch__label.is-active) { color: #e6a23c !important; }
+
+.doc-form-item :deep(.el-form-item__label) {
+  font-size: 12px; font-weight: 500;
+  color: var(--y2w-text-muted);
+  margin-bottom: 8px; padding-bottom: 0; line-height: 1.4;
+}
+.doc-form-item :deep(.el-input__wrapper) {
+  background: rgba(255,255,255,0.06) !important;
+  border-color: rgba(255,255,255,0.1) !important;
+  box-shadow: none !important;
+}
+.doc-form-item :deep(.el-input__wrapper:hover) {
+  border-color: rgba(255,255,255,0.18) !important;
+}
+.doc-form-item :deep(.el-input__wrapper.is-focus) {
+  border-color: rgba(42,219,92,0.35) !important;
+}
+.doc-form-item :deep(.el-input__inner) {
+  color: var(--y2w-text-primary);
+}
+
+/* 描述 textarea 暗色 */
+.doc-textarea :deep(textarea) {
+  background: rgba(255,255,255,0.06) !important;
+  color: var(--y2w-text-primary) !important;
+  border-color: rgba(255,255,255,0.1) !important;
+  resize: none;
+}
+.doc-textarea :deep(textarea):hover {
+  border-color: rgba(255,255,255,0.18) !important;
+}
+.doc-textarea :deep(textarea):focus {
+  border-color: rgba(42,219,92,0.35) !important;
+}
+
+.doc-dialog-footer {
+  display: flex; justify-content: flex-end; gap: 8px;
+}
+.doc-dialog-footer .cancel-btn {
+  background: rgba(255,255,255,0.06) !important;
+  border-color: rgba(255,255,255,0.1) !important;
+  color: var(--y2w-text-muted) !important;
+}
+.doc-dialog-footer .cancel-btn:hover {
+  background: rgba(255,255,255,0.1) !important; color: #fff !important;
+}
+.doc-dialog-footer .create-btn {
+  background: rgba(42,219,92,0.15) !important;
+  border-color: rgba(42,219,92,0.3) !important;
+  color: var(--y2w-green) !important; font-weight: 600;
+}
+.doc-dialog-footer .create-btn:hover {
+  background: rgba(42,219,92,0.25) !important; color: #fff !important;
+}
+</style>

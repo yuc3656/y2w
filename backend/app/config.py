@@ -65,9 +65,13 @@ class StorageConfig(BaseModel):
     def dated_result_dir(self) -> Path:
         return self._today_path(self.result_dir)
 
+    @property
+    def covers_dir(self) -> Path:
+        return Path(self.base_path) / "documents" / "covers"
+
     def ensure_dirs(self):
         """确保所有存储目录存在"""
-        for d in [self.upload_dir, self.audio_dir, self.result_dir]:
+        for d in [self.upload_dir, self.audio_dir, self.result_dir, self.covers_dir]:
             d.mkdir(parents=True, exist_ok=True)
 
 

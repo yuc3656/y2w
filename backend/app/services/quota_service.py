@@ -14,17 +14,18 @@ logger = logging.getLogger(__name__)
 
 
 def _sync_quota_limit(quota: UserQuota, user: SysUser | None):
-    """根据当前用户类型同步配额上限，处理用户类型升级场景"""
+    """根据当前用户类型同步配额上限，处理用户类型升级场景。
+    如果配额由管理员手动设置(limit_manually_set=True)，则跳过 monthly_limit_seconds 同步。"""
     if user and user.user_type == UserType.TOP:
         quota.unlimited = True
         quota.monthly_limit_seconds = 0
     elif user and user.user_type == UserType.GUEST:
         quota.unlimited = False
-        if quota.monthly_limit_seconds != settings.user_quota.guest_monthly_limit_seconds:
+        if not quota.limit_manually_set and quota.monthly_limit_seconds != settings.user_quota.guest_monthly_limit_seconds:
             quota.monthly_limit_seconds = settings.user_quota.guest_monthly_limit_seconds
     else:
         quota.unlimited = False
-        if quota.monthly_limit_seconds != settings.user_quota.default_monthly_limit_seconds:
+        if not quota.limit_manually_set and quota.monthly_limit_seconds != settings.user_quota.default_monthly_limit_seconds:
             quota.monthly_limit_seconds = settings.user_quota.default_monthly_limit_seconds
 
 
@@ -48,6 +49,7 @@ def get_or_create_quota(db: Session, user_no: int) -> UserQuota:
         quota.period_year = year
         quota.period_month = month
         quota.used_seconds = 0
+        quota.limit_manually_set = False
     else:
         quota = UserQuota(
             user_no=user_no, period_year=year, period_month=month,

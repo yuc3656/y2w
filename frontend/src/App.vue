@@ -3,25 +3,40 @@
     <!-- Header（登录页不显示） -->
     <header v-if="showHeader" class="app-header">
       <div class="header-content">
-        <div class="logo anim-fade-up" @click="$router.push('/')">
-          <!-- 漩涡图标 -->
-          <svg class="logo-vortex" viewBox="0 0 32 32" width="26" height="26">
-            <defs>
-              <path id="petal" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" />
-            </defs>
-            <g transform="rotate(-20,16,16)">
-              <use href="#petal" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)" />
-              <use href="#petal" fill="#555555" opacity="0.55" transform="rotate(300,16,16)" />
-              <use href="#petal" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)" />
-              <use href="#petal" fill="#444444" opacity="0.35" transform="rotate(120,16,16)" />
-            </g>
-            <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9" />
-          </svg>
-          <span class="title">
-            <span class="title-char title-y" data-char="y">y</span>
-            <span class="title-char title-2" data-char="2">2</span>
-            <span class="title-char title-w" data-char="w">w</span>
-          </span>
+        <div class="header-left">
+          <div class="logo anim-fade-up" @click="$router.push('/')">
+            <!-- 漩涡图标 -->
+            <svg class="logo-vortex" viewBox="0 0 32 32" width="26" height="26">
+              <defs>
+                <path id="petal" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" />
+              </defs>
+              <g transform="rotate(-20,16,16)">
+                <use href="#petal" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)" />
+                <use href="#petal" fill="#555555" opacity="0.55" transform="rotate(300,16,16)" />
+                <use href="#petal" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)" />
+                <use href="#petal" fill="#444444" opacity="0.35" transform="rotate(120,16,16)" />
+              </g>
+              <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9" />
+            </svg>
+            <span class="title">
+              <span class="title-char title-y" data-char="y">y</span>
+              <span class="title-char title-2" data-char="2">2</span>
+              <span class="title-char title-w" data-char="w">w</span>
+            </span>
+          </div>
+
+          <!-- 导航菜单 -->
+          <nav class="header-nav">
+            <router-link to="/" class="nav-link" active-class="nav-link--active">转文字</router-link>
+            <router-link to="/library" class="nav-link" active-class="nav-link--active">文档库</router-link>
+          </nav>
+        </div>
+
+        <!-- 全局搜索（文档库页面可见） -->
+        <div class="header-search">
+          <el-input v-model="globalSearch" placeholder="搜索文档库..." size="small" clearable class="header-search-input" @keyup.enter="doGlobalSearch">
+            <template #prefix><el-icon :size="14"><Search /></el-icon></template>
+          </el-input>
         </div>
 
         <!-- 右侧用户菜单 -->
@@ -61,6 +76,9 @@
                   <el-dropdown-item divided command="profile">
                     <el-icon><User /></el-icon>个人主页
                   </el-dropdown-item>
+                  <el-dropdown-item command="reviews">
+                    <el-icon><DocumentChecked /></el-icon>我的审核
+                  </el-dropdown-item>
                   <el-dropdown-item command="logout">
                     <el-icon><SwitchButton /></el-icon>退出登录
                   </el-dropdown-item>
@@ -91,15 +109,26 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, User, SwitchButton } from '@element-plus/icons-vue'
+import { ArrowDown, User, SwitchButton, Search } from '@element-plus/icons-vue'
 import { authState, fetchCurrentUser, logout } from './utils/auth'
 import { loadCaptchaConfig } from './utils/captcha'
 
 const router = useRouter()
 const route = useRoute()
+const globalSearch = ref('')
+
+function doGlobalSearch() {
+  const q = globalSearch.value.trim()
+  if (!q) return
+  if (route.path.startsWith('/library')) {
+    router.replace({ path: '/library', query: { search: q } })
+  } else {
+    router.push({ path: '/library', query: { search: q } })
+  }
+}
 
 const showHeader = computed(() => route.name !== 'Login')
 
@@ -143,6 +172,8 @@ function copyShare() {
 async function handleCommand(cmd) {
   if (cmd === 'profile') {
     router.push('/profile')
+  } else if (cmd === 'reviews') {
+    router.push('/reviews')
   } else if (cmd === 'logout') {
     try {
       await ElMessageBox.confirm('确定要退出登录吗？', '退出确认', {
@@ -264,6 +295,59 @@ onMounted(() => {
 .logo:hover .title-w {
   opacity: 0.85;
   color: var(--y2w-green-light);
+}
+
+/* 左侧区域：Logo + 导航 */
+.header-left {
+  display: flex;
+  align-items: center;
+}
+
+/* 全局搜索 */
+.header-search { width: 180px; flex-shrink: 0; margin-left: auto; margin-right: 16px; }
+.header-search-input :deep(.el-input__wrapper) {
+  background: rgba(255,255,255,0.06) !important; border-color: rgba(255,255,255,0.1) !important;
+  box-shadow: none !important; border-radius: 20px !important;
+}
+.header-search-input :deep(.el-input__wrapper:hover) { border-color: rgba(255,255,255,0.2) !important; }
+.header-search-input :deep(.el-input__inner) { color: var(--y2w-text-primary) !important; }
+
+/* 导航菜单 */
+.header-nav {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-left: 36px;
+}
+.nav-link {
+  position: relative;
+  padding: 6px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: var(--y2w-font);
+  color: var(--y2w-text-muted);
+  text-decoration: none;
+  border-radius: 6px;
+  transition: all 0.25s ease;
+  background: transparent;
+}
+.nav-link:hover {
+  color: rgba(255,255,255,0.92);
+  background: rgba(255,255,255,0.04);
+}
+.nav-link--active {
+  color: rgba(255,255,255,0.95);
+  background: transparent;
+}
+.nav-link--active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 16px;
+  right: 16px;
+  height: 1.5px;
+  background: var(--y2w-green);
+  border-radius: 1px;
 }
 
 /* 右侧用户菜单 */

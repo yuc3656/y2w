@@ -15,3 +15,5 @@ python-docx
 oss2
 alibabacloud_dypnsapi20170525>=4.0.0
 alibabacloud_tea_openapi>=0.4.0
+Pillow
+meilisearch

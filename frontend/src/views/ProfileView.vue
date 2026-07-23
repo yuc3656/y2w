@@ -1,11 +1,22 @@
 <template>
   <div class="profile-page anim-fade-up">
-    <el-page-header @back="$router.push('/')" title="返回" content="个人主页" />
+    <el-page-header @back="$router.push('/')" class="anim-fade-up">
+      <template #content>
+        <span class="page-title">个人主页</span>
+      </template>
+    </el-page-header>
 
     <div class="profile-content">
       <!-- 基本信息卡片 -->
-      <div class="info-card">
-        <h3 class="card-title">基本信息</h3>
+      <el-card class="profile-card anim-fade-up">
+        <template #header>
+          <div class="card-header">
+            <div class="card-header-icon">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="2"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </div>
+            <span>基本信息</span>
+          </div>
+        </template>
         <div class="info-grid">
           <div class="info-item">
             <span class="info-label">编号</span>
@@ -32,11 +43,18 @@
             <span class="info-value">{{ formatDate(user?.created_at) }}</span>
           </div>
         </div>
-      </div>
+      </el-card>
 
       <!-- 配额信息 -->
-      <div class="info-card">
-        <h3 class="card-title">本月额度</h3>
+      <el-card class="profile-card anim-fade-up">
+        <template #header>
+          <div class="card-header">
+            <div class="card-header-icon">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none"><rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/><path d="M3 9h18" stroke="currentColor" stroke-width="2"/><path d="M8 15h.01M12 15h.01M16 15h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </div>
+            <span>本月额度</span>
+          </div>
+        </template>
         <div v-if="quotaInfo?.unlimited" class="quota-row">
           <div class="quota-item">
             <span class="quota-val" style="color: var(--y2w-green)">无限制</span>
@@ -56,11 +74,18 @@
             <span class="quota-val" style="color: var(--y2w-green)">{{ formatDuration(quotaInfo?.remaining_seconds || 0) }}</span>
           </div>
         </div>
-      </div>
+      </el-card>
 
       <!-- 游客转正 -->
-      <div v-if="user?.user_type === 'guest'" class="info-card">
-        <h3 class="card-title">游客转正</h3>
+      <el-card v-if="user?.user_type === 'guest'" class="profile-card anim-fade-up">
+        <template #header>
+          <div class="card-header">
+            <div class="card-header-icon">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="M7 17l5-5-5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 7h4v10h-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <span>游客转正</span>
+          </div>
+        </template>
         <p class="card-desc">设置登录账号、姓名、密码并绑定手机号后，您将升级为正式账号，可以通过账号密码登录。</p>
         <div class="form-grid">
           <el-input v-model="upgradeForm.username" placeholder="登录账号（3-20位字母数字下划线）" size="large" />
@@ -74,15 +99,22 @@
               <span v-else>获取验证码</span>
             </button>
           </div>
-          <button class="action-btn" @click="handleUpgrade" :disabled="upgradeLoading">
+          <button class="form-submit-btn" @click="handleUpgrade" :disabled="upgradeLoading">
             {{ upgradeLoading ? '提交中...' : '确认转正' }}
           </button>
         </div>
-      </div>
+      </el-card>
 
       <!-- 绑定手机号 -->
-      <div v-if="showPhoneBinding" class="info-card">
-        <h3 class="card-title">绑定手机号</h3>
+      <el-card v-if="showPhoneBinding" class="profile-card anim-fade-up">
+        <template #header>
+          <div class="card-header">
+            <div class="card-header-icon">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none"><rect x="6" y="2" width="12" height="20" rx="2" stroke="currentColor" stroke-width="2"/><path d="M12 18h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </div>
+            <span>绑定手机号</span>
+          </div>
+        </template>
         <p class="card-desc">近期因有恶意攻击消耗 ASR 额度，为保障正常用户的权益，需要绑定手机号后才能解锁正式用户权益（每月5小时免费时长）。未绑定期间，您的账号将按游客标准限制（每月1小时）。</p>
         <div class="form-grid">
           <el-input v-model="phoneForm.phone" placeholder="手机号（11位）" size="large" maxlength="11" />
@@ -93,78 +125,124 @@
               <span v-else>获取验证码</span>
             </button>
           </div>
-          <button class="action-btn" @click="handleBindPhone" :disabled="phoneBindLoading">
+          <button class="form-submit-btn" @click="handleBindPhone" :disabled="phoneBindLoading">
             {{ phoneBindLoading ? '绑定中...' : '确认绑定' }}
           </button>
         </div>
-      </div>
+      </el-card>
 
       <!-- 修改显示名 -->
-      <div v-if="user?.user_type !== 'guest'" class="info-card">
-        <h3 class="card-title">修改显示名</h3>
+      <el-card v-if="user?.user_type !== 'guest'" class="profile-card anim-fade-up">
+        <template #header>
+          <div class="card-header">
+            <div class="card-header-icon">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <span>修改显示名</span>
+          </div>
+        </template>
         <div class="form-grid">
           <el-input v-model="displayNameForm.display_name" placeholder="新的显示名" size="large" />
-          <button class="action-btn" @click="handleChangeDisplayName" :disabled="dnLoading">
+          <button class="form-submit-btn" @click="handleChangeDisplayName" :disabled="dnLoading">
             {{ dnLoading ? '修改中...' : '修改' }}
           </button>
         </div>
-      </div>
+      </el-card>
 
       <!-- 修改密码 -->
-      <div v-if="user?.user_type !== 'guest'" class="info-card">
-        <h3 class="card-title">修改密码</h3>
+      <el-card v-if="user?.user_type !== 'guest'" class="profile-card anim-fade-up">
+        <template #header>
+          <div class="card-header">
+            <div class="card-header-icon">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none"><rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 11V7a4 4 0 118 0v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16" r="1" fill="currentColor"/></svg>
+            </div>
+            <span>修改密码</span>
+          </div>
+        </template>
         <div class="form-grid">
           <el-input v-model="passwordForm.old_password" type="password" placeholder="原密码" size="large" show-password />
           <el-input v-model="passwordForm.new_password" type="password" placeholder="新密码（6-20位）" size="large" show-password />
-          <button class="action-btn" @click="handleChangePassword" :disabled="pwLoading">
+          <button class="form-submit-btn" @click="handleChangePassword" :disabled="pwLoading">
             {{ pwLoading ? '修改中...' : '修改密码' }}
           </button>
         </div>
-      </div>
+      </el-card>
 
       <!-- 管理员/TOP: 用户管理 Tab -->
-      <div v-if="isAdmin" class="info-card">
-        <h3 class="card-title">用户管理</h3>
-        <el-table :data="userList" stripe size="small" v-loading="userListLoading">
-          <el-table-column prop="user_no" label="编号" width="80" />
-          <el-table-column prop="display_name" label="姓名" width="120">
+      <el-card v-if="isAdmin" class="profile-card anim-fade-up">
+        <template #header>
+          <div class="card-header">
+            <div class="card-header-icon">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none"><circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2"/><path d="M3 20c0-3.3 2.7-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="17" cy="9" r="3" stroke="currentColor" stroke-width="2"/><path d="M13 17c0-2.8 2.2-5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </div>
+            <span>用户管理</span>
+          </div>
+        </template>
+        <el-table :data="userList" stripe v-loading="userListLoading" class="dark-table" row-key="user_no" style="width: 100%">
+          <el-table-column prop="user_no" label="编号" width="70" align="center" header-align="center" />
+          <el-table-column prop="display_name" label="姓名" min-width="90" align="center" header-align="center" show-overflow-tooltip>
             <template #default="{ row }">
-              <span>{{ row.display_name || '-' }}</span>
+              <span class="cell-text">{{ row.display_name || '-' }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="username" label="账号" width="140" />
-          <el-table-column prop="user_type" label="类型" width="90">
+          <el-table-column prop="username" label="账号" min-width="100" align="center" header-align="center" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="cell-text">{{ row.username }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="phone" label="手机号" min-width="120" align="center" header-align="center">
+            <template #default="{ row }">
+              <span class="cell-text">{{ row.phone || '-' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="user_type" label="类型" width="80" align="center" header-align="center">
             <template #default="{ row }">
               <el-tag :type="getUserTagType(row.user_type)" size="small" effect="dark" round>
                 {{ getUserTypeLabel(row.user_type) }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="status" label="状态" width="80">
+          <el-table-column prop="status" label="状态" width="65" align="center" header-align="center">
             <template #default="{ row }">
-              <span class="status-text">{{ row.status === 'active' ? '正常' : '禁用' }}</span>
+              <span class="cell-text">{{ row.status === 'active' ? '正常' : '禁用' }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="last_login_at" label="最后登录" width="160">
+          <el-table-column label="总额度" width="95" align="center" header-align="center">
             <template #default="{ row }">
-              <span>{{ formatDate(row.last_login_at) }}</span>
+              <span class="mono-text">{{ row.quota_unlimited ? '无限制' : formatDuration(row.monthly_limit_seconds) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="180">
+          <el-table-column label="已使用" width="95" align="center" header-align="center">
+            <template #default="{ row }">
+              <span class="mono-text">{{ row.quota_unlimited ? '-' : formatDuration(row.used_seconds) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="last_login_at" label="最后登录" min-width="150" align="center" header-align="center" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="mono-text">{{ formatDate(row.last_login_at) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="130" fixed="right" header-align="center">
             <template #default="{ row }">
               <template v-if="row.user_type !== 'top'">
-                <el-button
-                  size="small"
-                  class="tbl-action-btn"
-                  :class="row.status === 'active' ? 'tbl-action-btn-danger' : 'tbl-action-btn-default'"
-                  @click="handleToggleStatus(row)"
-                >{{ row.status === 'active' ? '禁用' : '启用' }}</el-button>
-                <el-button
-                  v-if="isTopUser"
-                  size="small"
-                  class="tbl-action-btn tbl-action-btn-default"
-                  @click="handleToggleAdmin(row)"
-                >{{ row.user_type === 'admin' ? '取消管理员' : '设为管理员' }}</el-button>
+                <div class="action-btns">
+                  <el-button
+                    size="small"
+                    class="action-btn action-btn-cancel"
+                    @click="handleToggleStatus(row)"
+                  >{{ row.status === 'active' ? '禁用' : '启用' }}</el-button>
+                  <el-button
+                    v-if="isTopUser"
+                    size="small"
+                    class="action-btn"
+                    @click="handleToggleAdmin(row)"
+                  >{{ row.user_type === 'admin' ? '取消管理员' : '设为管理员' }}</el-button>
+                  <el-button
+                    size="small"
+                    class="action-btn"
+                    @click="openQuotaDialog(row, $event)"
+                  >编辑额度</el-button>
+                </div>
               </template>
             </template>
           </el-table-column>
@@ -179,7 +257,54 @@
             @current-change="loadUserList"
           />
         </div>
-      </div>
+
+        <!-- 编辑额度弹窗（从按钮位置呼出） -->
+        <el-popover
+          :visible="quotaDialogVisible"
+          trigger="manual"
+          :virtual-ref="popoverTriggerRef"
+          virtual-triggering
+          placement="left"
+          :width="240"
+          title="编辑额度"
+          :popper-style="{ padding: '10px 12px' }"
+          @hide="quotaDialogVisible = false"
+        >
+          <div class="quota-dialog-content">
+            <div class="quota-dialog-user">
+              {{ quotaForm.display_name }}（{{ quotaForm.user_no }}）
+            </div>
+            <div class="quota-dialog-field">
+              <label>总额度（分钟）</label>
+              <el-input-number
+                v-model="quotaForm.monthly_limit_minutes"
+                :min="0"
+                :step="30"
+                size="small"
+                controls-position="right"
+                style="width: 100%"
+              />
+              <span class="quota-hint">{{ formatDuration(quotaForm.monthly_limit_minutes * 60) }}</span>
+            </div>
+            <div class="quota-dialog-field">
+              <label>已使用（分钟）</label>
+              <el-input-number
+                v-model="quotaForm.used_minutes"
+                :min="0"
+                :step="1"
+                size="small"
+                controls-position="right"
+                style="width: 100%"
+              />
+              <span class="quota-hint">{{ formatDuration(quotaForm.used_minutes * 60) }}</span>
+            </div>
+            <div class="quota-dialog-footer">
+              <el-button class="action-btn action-btn-cancel" size="small" @click="quotaDialogVisible = false">取消</el-button>
+              <el-button class="action-btn action-btn-retry" size="small" @click="submitQuota" :loading="quotaSubmitting">确认</el-button>
+            </div>
+          </div>
+        </el-popover>
+      </el-card>
     </div>
   </div>
 </template>
@@ -436,6 +561,46 @@ async function handleToggleAdmin(row) {
   }
 }
 
+// === 编辑额度 ===
+const quotaDialogVisible = ref(false)
+const quotaSubmitting = ref(false)
+const popoverTriggerRef = ref(null)
+const quotaForm = ref({
+  user_no: 0,
+  display_name: '',
+  monthly_limit_minutes: 0,
+  used_minutes: 0,
+})
+
+function openQuotaDialog(row, event) {
+  popoverTriggerRef.value = event.currentTarget
+  quotaForm.value = {
+    user_no: row.user_no,
+    display_name: row.display_name || row.username,
+    monthly_limit_minutes: row.monthly_limit_seconds ? Math.round(row.monthly_limit_seconds / 60) : 0,
+    used_minutes: row.used_seconds ? Math.round(row.used_seconds / 60) : 0,
+  }
+  quotaDialogVisible.value = true
+}
+
+async function submitQuota() {
+  quotaSubmitting.value = true
+  try {
+    await api.put('/user/quota/reset', {
+      user_no: quotaForm.value.user_no,
+      monthly_limit_seconds: quotaForm.value.monthly_limit_minutes * 60,
+      used_seconds: quotaForm.value.used_minutes * 60,
+    })
+    ElMessage.success('配额已更新')
+    quotaDialogVisible.value = false
+    loadUserList()
+  } catch (e) {
+    ElMessage.error(e.message || '更新失败')
+  } finally {
+    quotaSubmitting.value = false
+  }
+}
+
 onMounted(() => {
   loadQuota()
   if (isAdmin.value) {
@@ -446,9 +611,10 @@ onMounted(() => {
 
 <style scoped>
 .profile-page {
-  max-width: 900px;
   margin: 0 auto;
 }
+
+.page-title { font-size: 18px; font-weight: 700; color: var(--y2w-text-h); letter-spacing: 0.02em; }
 
 .profile-content {
   margin-top: 20px;
@@ -457,21 +623,23 @@ onMounted(() => {
   gap: 16px;
 }
 
-.info-card {
-  background: rgba(30,30,30,0.45);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255,255,255,0.08);
-  border-radius: var(--y2w-r-md);
-  padding: 20px;
-  box-shadow: 0 4px 24px rgba(0,0,0,0.15);
-}
-
-.card-title {
-  font-size: 15px;
+.card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--y2w-text-h);
-  margin-bottom: 14px;
+  letter-spacing: 0.02em;
+}
+
+.card-header-icon {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--y2w-green);
 }
 
 .card-desc {
@@ -507,7 +675,7 @@ onMounted(() => {
   max-width: 400px;
 }
 
-.action-btn {
+.form-submit-btn {
   width: 100%;
   height: 38px;
   background: rgba(42,219,92,0.2);
@@ -522,43 +690,20 @@ onMounted(() => {
   transition: all var(--y2w-duration) var(--y2w-ease);
   box-shadow: 0 0 12px rgba(42,219,92,0.06);
 }
-.action-btn:hover:not(:disabled) {
+.form-submit-btn:hover:not(:disabled) {
   background: rgba(42,219,92,0.32);
   border-color: rgba(42,219,92,0.5);
   color: #fff;
   box-shadow: 0 0 16px rgba(42,219,92,0.12);
 }
-.action-btn:disabled {
+.form-submit-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-.status-text {
-  color: var(--y2w-text);
 }
 
 /* 类型标签 - 收缩到文字宽度 */
 .info-item .el-tag {
   width: fit-content !important;
-}
-
-/* 表格操作按钮 - 与HomeView删除按钮一致 */
-.tbl-action-btn {
-  font-size: 12px !important;
-  font-weight: 500 !important;
-  background: rgba(255,255,255,0.06) !important;
-  border-color: rgba(255,255,255,0.1) !important;
-  color: var(--y2w-text-muted) !important;
-}
-.tbl-action-btn:hover {
-  background: rgba(255,255,255,0.1) !important;
-  border-color: rgba(255,255,255,0.15) !important;
-  color: var(--y2w-text) !important;
-}
-.tbl-action-btn-danger:hover {
-  background: rgba(245,108,108,0.1) !important;
-  border-color: rgba(245,108,108,0.25) !important;
-  color: #f56c6c !important;
 }
 
 .pagination-row {
@@ -567,8 +712,10 @@ onMounted(() => {
   margin-top: 14px;
 }
 
+.cell-text { font-size: 13px; color: var(--y2w-text); }
+
 /* 配额 */
-.quota-row { display: flex; gap: 24px; }
+.quota-row { display: flex; justify-content: space-between; max-width: 500px; }
 .quota-item { display: flex; flex-direction: column; gap: 2px; }
 .quota-label { font-size: 12px; color: var(--y2w-text-muted); }
 .quota-val { font-size: 16px; font-weight: 600; color: var(--y2w-text-h); }
@@ -593,4 +740,55 @@ onMounted(() => {
 }
 .captcha-btn-2:hover:not(:disabled) { border-color: rgba(42,219,92,0.3); background: rgba(42,219,92,0.08); }
 .captcha-btn-2:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* 编辑额度弹窗 */
+.quota-dialog-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.quota-dialog-user {
+  font-size: 12px;
+  color: var(--y2w-text-muted);
+}
+.quota-dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.quota-dialog-field label {
+  font-size: 12px;
+  color: var(--y2w-text-muted);
+}
+.quota-hint {
+  font-size: 11px;
+  color: var(--y2w-text-muted);
+}
+.quota-dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
+</style>
+
+<!-- 非 scoped: el-popover teleport 到 body 后 scoped 样式无法穿透 -->
+<style>
+.quota-dialog-content .el-input-number__increase,
+.quota-dialog-content .el-input-number__decrease {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(255, 255, 255, 0.06) !important;
+  color: var(--y2w-text-muted, #999) !important;
+}
+.quota-dialog-content .el-input-number__increase {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.3) !important;
+}
+.quota-dialog-content .el-input-number__decrease {
+  border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+.quota-dialog-content .el-input-number__increase:hover,
+.quota-dialog-content .el-input-number__decrease:hover {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #e0e0e0 !important;
+}
 </style>

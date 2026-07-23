@@ -25,6 +25,9 @@ class UserQuota(Base):
     unlimited: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False, comment="是否无限制(仅TOP)"
     )
+    limit_manually_set: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, comment="是否管理员手动设置限额"
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间"
     )

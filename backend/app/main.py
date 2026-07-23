@@ -17,6 +17,7 @@ from app.exceptions import BusinessException
 from app.routers.task_router import router as task_router
 from app.routers.auth_router import router as auth_router
 from app.routers.user_router import router as user_router
+from app.routers.document_router import router as document_router
 
 # 配置日志（控制台 + 文件持久化）
 log_level = getattr(logging, settings.logging.level.upper(), logging.INFO)
@@ -42,7 +43,34 @@ logging.basicConfig(
     handlers=handlers,
 )
 logger = logging.getLogger(__name__)
+
+# 启动横幅 - 醒目标记每次重启
+_banner = [
+    "╔══════════════════════════════════════════════╗",
+    "║            Y2W  AI 工具站 启动               ║",
+    "║                                             ║",
+    "╚══════════════════════════════════════════════╝",
+]
+for line in _banner:
+    logger.info(line)
+
 logger.info(f"日志文件: {log_file}")
+
+# 检测运行模式：cwd 为 release/packages/<version>/backend 则是生产版本包
+_release_version = None
+_cwd_parts = Path.cwd().parts
+if "packages" in _cwd_parts and "release" in _cwd_parts:
+    try:
+        _pkg_idx = _cwd_parts.index("packages")
+        if _pkg_idx + 1 < len(_cwd_parts):
+            _release_version = _cwd_parts[_pkg_idx + 1]
+    except (ValueError, IndexError):
+        pass
+
+if _release_version:
+    logger.info(f"运行模式: 生产环境（发布版本: {_release_version}）")
+else:
+    logger.info("运行模式: 开发环境（从源码运行）")
 
 
 @asynccontextmanager
@@ -112,6 +140,7 @@ async def general_exception_handler(request: Request, exc: Exception):
 app.include_router(task_router)
 app.include_router(auth_router)
 app.include_router(user_router)
+app.include_router(document_router)
 
 
 @app.get("/robots.txt", response_class=PlainTextResponse)
