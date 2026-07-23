@@ -100,12 +100,6 @@ def get_current_user_dep(
     db: Session = Depends(get_db),
 ) -> SysUser:
     """FastAPI 依赖注入：获取当前登录用户，未登录返回 401"""
-    # 本地访问 + TOP 用户免登录（方便开发调试）
-    ip = _get_client_ip(request)
-    if ip in ("127.0.0.1", "::1"):
-        top_user = db.query(SysUser).filter(SysUser.user_type == UserType.TOP).first()
-        if top_user:
-            return top_user
     token = request.cookies.get(TOKEN_COOKIE)
     if not token:
         raise HTTPException(status_code=401, detail="未登录")
@@ -147,9 +141,13 @@ class SmsSendRequest(BaseModel):
 
 @router.post("/sms/send", summary="发送短信验证码")
 async def sms_send(request: Request, body: SmsSendRequest, db: Session = Depends(get_db)):
-    """发送短信验证码（需先过人机验证）"""
-    if not verify_captcha(body.captcha_verify_param):
-        raise HTTPException(status_code=400, detail="人机验证未通过")
+    """发送短信验证码（需先过人机验证，TOP用户免验证）"""
+    # 通过手机号查询用户，TOP用户免人机验证
+    phone_user = db.query(SysUser).filter(SysUser.phone == body.phone).first()
+    if not phone_user or phone_user.user_type != UserType.TOP:
+        # 非TOP用户需要人机验证
+        if not verify_captcha(body.captcha_verify_param):
+            raise HTTPException(status_code=400, detail="人机验证未通过")
 
     ip = _get_client_ip(request)
 
@@ -187,8 +185,12 @@ async def guest_login(
 @router.post("/login", summary="用户登录")
 async def login(request: Request, response: Response, body: LoginRequest, db: Session = Depends(get_db)):
     """账号密码登录"""
-    if not verify_captcha(body.captcha_verify_param):
-        raise HTTPException(status_code=400, detail="人机验证未通过")
+    # 先查询用户，TOP用户免人机验证
+    target_user = db.query(SysUser).filter(SysUser.username == body.username).first()
+    if not target_user or target_user.user_type != UserType.TOP:
+        # 非TOP用户需要人机验证
+        if not verify_captcha(body.captcha_verify_param):
+            raise HTTPException(status_code=400, detail="人机验证未通过")
 
     ip = _get_client_ip(request)
     try:

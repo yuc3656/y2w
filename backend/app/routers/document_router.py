@@ -62,7 +62,7 @@ async def create_library_endpoint(
     db: Session = Depends(get_db),
 ):
     _check_not_guest(user)
-    if not verify_captcha(captcha_verify_param):
+    if user.user_type != UserType.TOP and not verify_captcha(captcha_verify_param):
         raise HTTPException(status_code=400, detail="人机验证未通过")
     cover_data = await cover.read() if cover else None
     ext = Path(cover.filename).suffix if cover and cover.filename else ""
@@ -87,7 +87,7 @@ async def update_library_endpoint(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    if not verify_captcha(captcha_verify_param):
+    if user.user_type != UserType.TOP and not verify_captcha(captcha_verify_param):
         raise HTTPException(status_code=400, detail="人机验证未通过")
     kwargs = {}
     if title is not None:
@@ -189,7 +189,7 @@ async def add_item_endpoint(
     db: Session = Depends(get_db),
 ):
     _check_not_guest(user)
-    if not verify_captcha(captcha_verify_param):
+    if user.user_type != UserType.TOP and not verify_captcha(captcha_verify_param):
         raise HTTPException(status_code=400, detail="人机验证未通过")
     cover_data = await cover.read() if cover else None
     ext = Path(cover.filename).suffix if cover and cover.filename else ""
@@ -220,7 +220,7 @@ async def edit_item(
     db: Session = Depends(get_db),
 ):
     _check_not_guest(user)
-    if not verify_captcha(captcha_verify_param):
+    if user.user_type != UserType.TOP and not verify_captcha(captcha_verify_param):
         raise HTTPException(status_code=400, detail="人机验证未通过")
     kwargs = {}
     if title is not None and title != '':
