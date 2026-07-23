@@ -27,8 +27,14 @@
 
           <!-- 导航菜单 -->
           <nav class="header-nav">
-            <router-link to="/" class="nav-link" active-class="nav-link--active">转文字</router-link>
-            <router-link to="/library" class="nav-link" active-class="nav-link--active">文档库</router-link>
+            <router-link to="/" class="nav-link" active-class="nav-link--active">
+              <el-icon class="nav-icon"><Compass /></el-icon>
+              <span class="nav-text">转文字</span>
+            </router-link>
+            <router-link to="/library" class="nav-link" active-class="nav-link--active">
+              <el-icon class="nav-icon"><Collection /></el-icon>
+              <span class="nav-text">文档库</span>
+            </router-link>
           </nav>
         </div>
 
@@ -112,7 +118,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, User, SwitchButton, Search } from '@element-plus/icons-vue'
+import { ArrowDown, User, SwitchButton, Search, Compass, Collection } from '@element-plus/icons-vue'
 import { authState, fetchCurrentUser, logout } from './utils/auth'
 import { loadCaptchaConfig } from './utils/captcha'
 
@@ -349,6 +355,8 @@ onMounted(() => {
   background: var(--y2w-green);
   border-radius: 1px;
 }
+.nav-icon { display: none; }
+.nav-text { display: inline; }
 
 /* 右侧用户菜单 */
 .header-right {
@@ -484,5 +492,19 @@ onMounted(() => {
 .app-main--full {
   max-width: 100%;
   padding: 0;
+}
+
+/* ---- Mobile: <= 640px ---- */
+@media (max-width: 640px) {
+  .nav-icon { display: inline-flex; font-size: 18px; }
+  .nav-text { display: none; }
+  .nav-link { padding: 6px 10px; }
+  .nav-link--active::after { left: 10px; right: 10px; }
+  .header-nav { margin-left: 16px; }
+  .header-search { width: 120px; margin-right: 8px; }
+  .app-header { padding: 0 10px; }
+  .user-name { max-width: 60px; }
+  .user-type-tag { display: none; }
+  .app-main { padding: 12px 10px 24px; }
 }
 </style>
