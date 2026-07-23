@@ -54,13 +54,16 @@ def sanitize_filename(name: str) -> str:
     return name.translate(_INVALID_FILENAME_CHARS)
 
 
-def check_guest_daily_limit(db: Session, user_no: int, is_guest: bool = True) -> None:
-    """检查游客/未认证用户每日创建任务数量限制，超限抛出 HTTPException"""
+def check_guest_daily_limit(db: Session, user_no: int, is_guest: bool = True, asr_model: str = "doubao_v2") -> None:
+    """检查游客/未认证用户每日创建任务数量限制，超限抛出 HTTPException。
+    y2w ASR 任务不计入次数限制，各模型独立计数。"""
     cfg = settings.guest_limits
     if not cfg.enabled:
         return
+    # y2w ASR 不计入次数
+    if asr_model == "sensevoice":
+        return
     today_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
-    # y2w ASR 任务不计入次数限制
     count = db.query(TranscribeTask).filter(
         TranscribeTask.user_no == user_no,
         TranscribeTask.created_at >= today_start,

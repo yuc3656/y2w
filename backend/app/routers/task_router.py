@@ -82,7 +82,7 @@ def _enforce_task_limits(db: Session, user: SysUser, asr_model: str = "doubao_v2
     # 每日次数限制（y2w ASR 任务不计入）
     need_phone = user.user_type != UserType.TOP and not (user.phone and user.phone_verified)
     if user.user_type == UserType.GUEST or need_phone:
-        check_guest_daily_limit(db, user.user_no, is_guest=user.user_type == UserType.GUEST)
+        check_guest_daily_limit(db, user.user_no, is_guest=user.user_type == UserType.GUEST, asr_model=asr_model)
     check_and_raise_if_quota_exceeded(db, user.user_no, asr_model=asr_model)
 
 
