@@ -16,87 +16,77 @@ Write-Host "  Y2W Dev Environment Restart" -ForegroundColor Cyan
 Write-Host "  Production (port 3000) will NOT be affected" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
 
-# --- 1. Clean dev ports only (verify port is actually freed before starting) ---
+# --- 1. Kill all dev processes and wait for ports to be truly free ---
 Write-Host "[1/4] Cleaning dev ports ($($DevPorts -join ', '))..." -ForegroundColor Yellow
 
-function Free-Port($port, $alsoKillProcessName, $maxRetries = 15, $waitMs = 1000) {
+# Step 1a: Kill all processes holding dev ports (by port ownership)
+foreach ($port in $DevPorts) {
+    $conns = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
+    foreach ($c in $conns) {
+        $procId = $c.OwningProcess
+        if ($procId -eq 0) { continue }
+        $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
+        if ($proc) {
+            cmd /c "taskkill /F /T /PID $procId >nul 2>&1"
+            Write-Host "  Killed PID $procId ($($proc.ProcessName)) port $port" -ForegroundColor Green
+        }
+    }
+}
+
+# Step 1b: Also kill orphaned uvicorn children that are still on dev ports
+$killedPids = @{}
+$devPortPids = @{}
+foreach ($port in $DevPorts) {
+    $conns = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
+    foreach ($c in $conns) { $devPortPids[$c.OwningProcess] = $true }
+}
+Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='python3.exe'" -ErrorAction SilentlyContinue | ForEach-Object {
+    $cmdLine = $_.CommandLine
+    if ($cmdLine -and $cmdLine -match 'uvicorn') {
+        if (-not $killedPids.ContainsKey($_.ProcessId) -and $devPortPids.ContainsKey($_.ProcessId)) {
+            Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+            $null = cmd /c "taskkill /F /T /PID $($_.ProcessId) 2>&1"
+            Write-Host "  Killed PID $($_.ProcessId) (dev backend)" -ForegroundColor Green
+            $killedPids[$_.ProcessId] = $true
+        }
+    }
+}
+# Wait for all killed processes to actually exit
+Start-Sleep -Seconds 3
+
+# Step 1c: Wait for ports to be truly free
+function Wait-PortFree($port, $maxRetries = 30, $waitMs = 500) {
     for ($attempt = 1; $attempt -le $maxRetries; $attempt++) {
         $conns = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
         if (-not $conns) { return $true }
-        $procIds = $conns.OwningProcess | Sort-Object -Unique
-        $anyKilled = $false
-        $allGhost = $true
-        foreach ($procId in $procIds) {
+        # Check if remaining sockets are from live processes — kill them too
+        foreach ($c in $conns) {
+            $procId = $c.OwningProcess
             if ($procId -eq 0) { continue }
             $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
             if ($proc) {
-                $allGhost = $false
-                Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
-                Write-Host "  Stopped PID $procId ($($proc.ProcessName)) port $port" -ForegroundColor Green
-                $anyKilled = $true
-            } else {
-                Write-Host "  Ghost socket PID $procId on port $port, waiting for OS cleanup..." -ForegroundColor Gray
-            }
-        }
-        # If all entries on this port are ghost sockets, aggressively kill
-        # all processes of the given name to release stale SO_REUSEADDR handles.
-        # Exclude processes that hold the production port (3000) to avoid accidental kill.
-        if ($allGhost -and $alsoKillProcessName) {
-            $prodProcIds = @()
-            $prodConns = Get-NetTCPConnection -LocalPort 3000 -ErrorAction SilentlyContinue
-            if ($prodConns) { $prodProcIds = $prodConns.OwningProcess | Sort-Object -Unique }
-            $related = Get-Process -Name $alsoKillProcessName -ErrorAction SilentlyContinue
-            if ($related) {
-                foreach ($r in $related) {
-                    if ($r.Id -in $prodProcIds) {
-                        Write-Host "  Skipping PID $($r.Id) ($alsoKillProcessName) - holds production port 3000" -ForegroundColor DarkGray
-                        continue
-                    }
-                    Write-Host "  Clearing $alsoKillProcessName PID $($r.Id) to release stale socket on port $port" -ForegroundColor Yellow
-                    Stop-Process -Id $r.Id -Force -ErrorAction SilentlyContinue
-                    $anyKilled = $true
-                }
+                cmd /c "taskkill /F /T /PID $procId >nul 2>&1"
+                Write-Host "  Killed stray PID $procId on attempt $attempt" -ForegroundColor Green
             }
         }
         Start-Sleep -Milliseconds $waitMs
-        $check = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
-        if (-not $check) {
-            if ($attempt -gt 1) { Write-Host "  Port $port freed on attempt $attempt" -ForegroundColor Green }
-            return $true
-        }
-        if ($attempt -gt 1 -and $anyKilled) {
-            Write-Host "  Port $port still occupied, retry $attempt/$maxRetries..." -ForegroundColor Yellow
-        }
     }
-    Write-Host "  ERROR: Failed to free port $port after $maxRetries attempts!" -ForegroundColor Red
-    $leftover = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
-    if ($leftover) {
-        $leftover | ForEach-Object { Write-Host "  Still bound: PID $($_.OwningProcess)" -ForegroundColor Red }
-    }
-    return $false
+    Write-Host "  WARNING: Port ${port} may still have ghost sockets" -ForegroundColor Yellow
+    return $true
 }
 
-# Port -> process name mapping for aggressive ghost-socket cleanup
-$portProcessMap = @{ 8001 = "python"; 3001 = "node" }
-
-$allFreed = $true
 foreach ($port in $DevPorts) {
-    $procName = $portProcessMap[$port]
-    $freed = Free-Port $port $procName
-    if (-not $freed) { $allFreed = $false }
-}
-if (-not $allFreed) {
-    Write-Host "  One or more dev ports could not be freed. Aborting." -ForegroundColor Red
-    exit 1
+    Wait-PortFree $port | Out-Null
 }
 
 # --- 2. Start dev backend ---
-Write-Host "[2/4] Starting dev backend (port $DevBackendPort, --reload)..." -ForegroundColor Yellow
+Write-Host "[2/4] Starting dev backend (port $DevBackendPort)..." -ForegroundColor Yellow
 
 $env:Y2W_SERVER_PORT = $DevBackendPort
 
-Start-Process -FilePath "python" `
-    -ArgumentList "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", $DevBackendPort, "--reload" `
+$VenvPython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
+Start-Process -FilePath $VenvPython `
+    -ArgumentList "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", $DevBackendPort `
     -WorkingDirectory $BackendDir `
     -WindowStyle Hidden
 

@@ -188,6 +188,7 @@ async def add_item_endpoint(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    _check_not_guest(user)
     if not verify_captcha(captcha_verify_param):
         raise HTTPException(status_code=400, detail="人机验证未通过")
     cover_data = await cover.read() if cover else None
@@ -218,6 +219,7 @@ async def edit_item(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    _check_not_guest(user)
     if not verify_captcha(captcha_verify_param):
         raise HTTPException(status_code=400, detail="人机验证未通过")
     kwargs = {}
@@ -240,6 +242,7 @@ async def remove_item(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    _check_not_guest(user)
     result = delete_item(db, item_id, user.user_no)
     return {"message": "文档已移除", **result}
 

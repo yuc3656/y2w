@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy import (
-    BigInteger, Boolean, DateTime, Enum, Integer, JSON, String, Text, func
+    BigInteger, Boolean, DateTime, Enum, Integer, JSON, String, Text, UniqueConstraint, func
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -139,6 +139,7 @@ class DocItem(Base):
 class DocBookmark(Base):
     """收藏"""
     __tablename__ = "doc_bookmark"
+    __table_args__ = (UniqueConstraint("user_no", "library_id", name="uq_bookmark_user_lib"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_no: Mapped[int] = mapped_column(Integer, nullable=False, comment="收藏者")

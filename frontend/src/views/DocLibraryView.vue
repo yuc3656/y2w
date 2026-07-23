@@ -62,8 +62,17 @@
             </div>
           </div>
           <div class="card-body">
-            <p class="card-title">{{ lib.title }}</p>
-            <p class="card-desc">{{ lib.description || '暂无描述' }}</p>
+            <el-tooltip :content="lib.title" placement="top" :show-after="500" :disabled="lib.title.length <= 10">
+              <p class="card-title">{{ lib.title }}</p>
+            </el-tooltip>
+            <div class="card-desc-row">
+              <el-tooltip :content="lib.description || '暂无描述'" placement="top" :show-after="500" :disabled="!lib.description || lib.description.length <= 20">
+                <span class="card-desc">{{ lib.description || '暂无描述' }}</span>
+              </el-tooltip>
+              <el-tooltip v-if="lib.owner_name" :content="lib.owner_name" placement="top" :show-after="500" :disabled="lib.owner_name.length <= 6">
+                <span class="card-owner">{{ lib.owner_name }}</span>
+              </el-tooltip>
+            </div>
           </div>
           <div v-if="lib.deleted" class="card-deleted-overlay">
             <span>已删除</span>
@@ -307,10 +316,11 @@ async function handleDelete(libId) {
 
 function goLibrary(lib) {
   if (lib.deleted) return
-  router.push(`/library/${lib.id}`)
+  router.push({ path: `/library/${lib.id}`, query: activeTab.value === 'shared' ? { tab: 'shared' } : {} })
 }
 
 onMounted(() => {
+  if (route.query.tab === 'shared') activeTab.value = 'shared'
   const sq = route.query.search
   if (sq) { searchKeyword.value = sq; activeTab.value = 'shared'; doSearch() }
   else loadData()
@@ -392,7 +402,9 @@ watch(() => route.query.search, (val) => {
 
 .card-body { padding: 10px 12px 12px; }
 .card-title { font-size: 13px; font-weight: 600; color: var(--y2w-text-primary); font-family: var(--y2w-font); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card-desc { font-size: 11px; color: var(--y2w-text-muted); margin-top: 3px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card-desc-row { display: flex; align-items: baseline; gap: 8px; margin-top: 3px; }
+.card-desc { font-size: 11px; color: var(--y2w-text-muted); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.card-owner { font-size: 10px; color: rgba(255,255,255,0.3); white-space: nowrap; flex-shrink: 0; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
 
 .card-deleted-overlay {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
@@ -441,7 +453,7 @@ watch(() => route.query.search, (val) => {
 .cover-clear { font-size: 11px; color: #f56c6c; cursor: pointer; }
 .cover-clear:hover { text-decoration: underline; }
 
-.empty-state { text-align: center; padding: 60px 20px; color: var(--y2w-text-muted); }
+.empty-state { text-align: center; color: var(--y2w-text-muted); min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
 .pagination { display: flex; justify-content: center; margin-top: 24px; }
 
 /* AI审核蒙版 */

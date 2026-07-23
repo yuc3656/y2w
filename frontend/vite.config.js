@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
 // API 代理目标端口：开发环境默认 8001，可通过环境变量 VITE_API_PORT 覆盖
-const apiPort = process.env.VITE_API_PORT || 8001
+const apiPort = process.env.VITE_API_PORT || 8002
 // 开发服务端口：默认 3001（避免与生产端口 3000 冲突），可通过环境变量 VITE_DEV_PORT 覆盖
 const devPort = parseInt(process.env.VITE_DEV_PORT) || 3001
 

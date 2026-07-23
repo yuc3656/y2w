@@ -162,6 +162,8 @@ def _ensure_columns_exist():
         _migrate_sys_user_columns(db_conf)
         # user_quota 表列迁移
         _migrate_user_quota_columns(db_conf)
+        # doc_bookmark 唯一约束迁移
+        _migrate_bookmark_unique(db_conf)
     except Exception as e:
         logger.error(f"数据库列迁移失败: {e}")
         # 迁移失败不阻止启动，让后续查询报更明确的错误
@@ -250,6 +252,37 @@ def _migrate_user_quota_columns(db_conf):
         conn.close()
     except Exception as e:
         logger.error(f"user_quota 列迁移失败: {e}")
+
+
+def _migrate_bookmark_unique(db_conf):
+    """为 doc_bookmark 表添加 UNIQUE(user_no, library_id) 约束"""
+    try:
+        conn = pymysql.connect(
+            host=db_conf.host,
+            port=db_conf.port,
+            user=db_conf.username,
+            password=db_conf.password,
+            database=db_conf.database,
+            charset="utf8mb4",
+        )
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS "
+            "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'doc_bookmark' AND CONSTRAINT_TYPE = 'UNIQUE'",
+            (db_conf.database,),
+        )
+        if not cursor.fetchone():
+            logger.info("Migrating: adding UNIQUE constraint to doc_bookmark")
+            cursor.execute(
+                "ALTER TABLE `doc_bookmark` ADD CONSTRAINT `uq_bookmark_user_lib` "
+                "UNIQUE (`user_no`, `library_id`)"
+            )
+            conn.commit()
+            logger.info("UNIQUE constraint added to doc_bookmark")
+        cursor.close()
+        conn.close()
+    except Exception as e:
+        logger.error(f"doc_bookmark 唯一约束迁移失败: {e}")
 
 
 def _init_top_account():

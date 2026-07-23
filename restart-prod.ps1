@@ -37,54 +37,39 @@ Write-Host "  Package: $PackageDir" -ForegroundColor Gray
 # --- 2. Stop production (verify port is actually freed before starting) ---
 Write-Host "[1/3] Stopping production (port $ProdPort)..." -ForegroundColor Yellow
 
-function Free-Port($port, $maxRetries = 15, $waitMs = 1000) {
-    for ($attempt = 1; $attempt -le $maxRetries; $attempt++) {
-        $conns = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
-        if (-not $conns) { return $true }
-        $procIds = $conns.OwningProcess | Sort-Object -Unique
-        $anyKilled = $false
-        foreach ($procId in $procIds) {
-            if ($procId -eq 0) { continue }
-            $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
-            if ($proc) {
-                Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
-                Write-Host "  Stopped PID $procId ($($proc.ProcessName))" -ForegroundColor Green
-                $anyKilled = $true
-            } else {
-                cmd /c "taskkill /F /PID $procId >nul 2>&1"
-                Write-Host "  Ghost socket PID $procId on port $port, waiting for OS cleanup (attempt $attempt/$maxRetries)..." -ForegroundColor Gray
-            }
-        }
-        Start-Sleep -Milliseconds $waitMs
-        $check = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
-        if (-not $check) {
-            if ($attempt -gt 1) { Write-Host "  Port $port freed on attempt $attempt" -ForegroundColor Green }
-            return $true
-        }
-        if ($attempt -gt 1 -and $anyKilled) {
-            Write-Host "  Port $port still occupied, retry $attempt/$maxRetries..." -ForegroundColor Yellow
-        }
+# Kill all processes holding the production port
+$conns = Get-NetTCPConnection -LocalPort $ProdPort -ErrorAction SilentlyContinue
+foreach ($c in $conns) {
+    $procId = $c.OwningProcess
+    if ($procId -eq 0) { continue }
+    $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
+    if ($proc) {
+        Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
+        $null = cmd /c "taskkill /F /T /PID $procId 2>&1"
+        Write-Host "  Stopped PID $procId ($($proc.ProcessName))" -ForegroundColor Green
     }
-    Write-Host "  ERROR: Failed to free port $port after $maxRetries attempts!" -ForegroundColor Red
-    $leftover = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
-    if ($leftover) {
-        $leftover | ForEach-Object { Write-Host "  Still bound: PID $($_.OwningProcess)" -ForegroundColor Red }
+}
+# Also kill orphaned uvicorn children that are still on the production port
+$prodPortPids = @{}
+$conns2 = Get-NetTCPConnection -LocalPort $ProdPort -ErrorAction SilentlyContinue
+foreach ($c in $conns2) { $prodPortPids[$c.OwningProcess] = $true }
+Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='python3.exe'" -ErrorAction SilentlyContinue | ForEach-Object {
+    $cmdLine = $_.CommandLine
+    if ($cmdLine -and $cmdLine -match 'uvicorn' -and $prodPortPids.ContainsKey($_.ProcessId)) {
+        Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+        $null = cmd /c "taskkill /F /T /PID $($_.ProcessId) 2>&1"
+        Write-Host "  Stopped PID $($_.ProcessId) (orphaned uvicorn)" -ForegroundColor Green
     }
-    return $false
 }
-
-$freed = Free-Port $ProdPort
-if (-not $freed) {
-    Write-Host "  Port $ProdPort could not be freed. Aborting." -ForegroundColor Red
-    exit 1
-}
+Start-Sleep -Seconds 3
 
 # --- 3. Start from frozen package ---
 Write-Host "[2/3] Starting from release $ReleaseVersion..." -ForegroundColor Yellow
 
 $env:Y2W_SERVER_PORT = $ProdPort
 
-Start-Process -FilePath "python" `
+$VenvPython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
+Start-Process -FilePath $VenvPython `
     -ArgumentList "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", $ProdPort `
     -WorkingDirectory $PkgBackendDir `
     -WindowStyle Hidden

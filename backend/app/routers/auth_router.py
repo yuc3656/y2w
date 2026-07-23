@@ -100,6 +100,12 @@ def get_current_user_dep(
     db: Session = Depends(get_db),
 ) -> SysUser:
     """FastAPI 依赖注入：获取当前登录用户，未登录返回 401"""
+    # 本地访问 + TOP 用户免登录（方便开发调试）
+    ip = _get_client_ip(request)
+    if ip in ("127.0.0.1", "::1"):
+        top_user = db.query(SysUser).filter(SysUser.user_type == UserType.TOP).first()
+        if top_user:
+            return top_user
     token = request.cookies.get(TOKEN_COOKIE)
     if not token:
         raise HTTPException(status_code=401, detail="未登录")

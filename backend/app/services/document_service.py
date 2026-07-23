@@ -99,7 +99,7 @@ def search_libraries(db: Session, keyword: str, page: int = 1, page_size: int = 
                 ).order_by(DocLibrary.created_at.desc()).offset((page - 1) * page_size).limit(page_size).all()
                 return {
                     "total": total, "page": page, "page_size": page_size,
-                    "items": [l.to_dict() for l in libs],
+                    "items": _attach_owner_names(db, libs),
                 }
         except Exception as e:
             logger.warning(f"Meilisearch search failed, falling back: {e}")
@@ -118,7 +118,7 @@ def search_libraries(db: Session, keyword: str, page: int = 1, page_size: int = 
     items = query.offset((page - 1) * page_size).limit(page_size).all()
     return {
         "total": total, "page": page, "page_size": page_size,
-        "items": [l.to_dict() for l in items],
+        "items": _attach_owner_names(db, items),
     }
 
 
@@ -239,6 +239,21 @@ def get_library_detail(db: Session, lib_id: int, viewer_no: Optional[int] = None
     return result
 
 
+def _attach_owner_names(db: Session, items: list) -> list:
+    """批量查询文档库列表中每个文档库的创建者显示名"""
+    user_nos = list({i.user_no for i in items})
+    if not user_nos:
+        return [i.to_dict() for i in items]
+    users = db.query(SysUser).filter(SysUser.user_no.in_(user_nos)).all()
+    name_map = {u.user_no: u.display_name or u.username for u in users}
+    result = []
+    for i in items:
+        d = i.to_dict()
+        d["owner_name"] = name_map.get(i.user_no, "")
+        result.append(d)
+    return result
+
+
 def list_my_libraries(db: Session, user_no: int, page: int = 1, page_size: int = 20,
                       sort_by: str = "created") -> dict:
     query = db.query(DocLibrary).filter(
@@ -250,7 +265,7 @@ def list_my_libraries(db: Session, user_no: int, page: int = 1, page_size: int =
     items = query.offset((page - 1) * page_size).limit(page_size).all()
     return {
         "total": total, "page": page, "page_size": page_size,
-        "items": [i.to_dict() for i in items],
+        "items": _attach_owner_names(db, items),
     }
 
 
@@ -267,7 +282,7 @@ def list_shared_libraries(db: Session, page: int = 1, page_size: int = 20,
     items = query.offset((page - 1) * page_size).limit(page_size).all()
     return {
         "total": total, "page": page, "page_size": page_size,
-        "items": [i.to_dict() for i in items],
+        "items": _attach_owner_names(db, items),
     }
 
 

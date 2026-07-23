@@ -1,6 +1,6 @@
 <template>
   <div class="doc-detail-view" v-loading="loading">
-    <el-page-header @back="$router.push('/library')" class="anim-fade-up">
+    <el-page-header @back="$router.push($route.query.tab === 'shared' ? '/library?tab=shared' : '/library')" class="anim-fade-up">
       <template #content>
         <span class="page-title">{{ library.title }}</span>
       </template>
@@ -14,11 +14,11 @@
     <template v-if="!deleted">
       <!-- 工具栏 -->
       <div class="toolbar anim-fade-up-d1">
-        <el-button class="add-btn" @click="openAddDialog">
+        <el-button v-if="isOwner" class="add-btn" @click="openAddDialog">
           <el-icon :size="16"><Plus /></el-icon>添加文档
         </el-button>
         <div class="toolbar-spacer"></div>
-        <el-dropdown @command="sortBy = $event; loadItems()">
+        <el-dropdown v-if="isOwner" @command="sortBy = $event; loadItems()">
           <el-button size="small" class="sort-btn">排序</el-button>
           <template #dropdown>
             <el-dropdown-menu>
@@ -46,7 +46,7 @@
             <p class="item-desc" v-if="it.description">{{ it.description }}</p>
             <p class="item-meta">{{ it.created_at?.slice(0, 10) }}</p>
           </div>
-          <div class="item-actions">
+          <div v-if="isOwner" class="item-actions">
             <el-dropdown trigger="click" @command="(cmd) => handlePinCmd(it, cmd)">
               <el-button size="small" :class="['action-btn', { 'action-btn--active': it.is_pinned }]" title="置顶">
                 <svg v-if="it.is_pinned" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>
