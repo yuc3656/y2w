@@ -38,11 +38,23 @@
           </nav>
         </div>
 
-        <!-- 全局搜索（文档库页面可见） -->
-        <div class="header-search">
-          <el-input v-model="globalSearch" placeholder="搜索文档库..." size="small" clearable class="header-search-input" @keyup.enter="doGlobalSearch">
-            <template #prefix><el-icon :size="14"><Search /></el-icon></template>
-          </el-input>
+        <!-- 搜索区域：按钮 + 搜索框，整体右对齐 -->
+        <div class="header-search-area">
+          <button
+            v-if="authState.user && authState.user.user_type === 'guest'"
+            class="upgrade-btn"
+            @click="$router.push('/profile')"
+          >游客转正</button>
+          <button
+            v-if="showPhoneBadge"
+            class="phone-badge-btn"
+            @click="$router.push('/profile')"
+          >认证手机号</button>
+          <div class="header-search" :class="{ 'hide-on-mobile': hideSearchOnMobile }">
+            <el-input v-model="globalSearch" placeholder="搜索文档库..." size="small" clearable class="header-search-input" @keyup.enter="doGlobalSearch">
+              <template #prefix><el-icon :size="14"><Search /></el-icon></template>
+            </el-input>
+          </div>
         </div>
 
         <!-- 右侧用户菜单 -->
@@ -74,20 +86,6 @@
                 <div class="battery-cap"></div>
               </div>
             </el-tooltip>
-
-            <!-- 游客：游客转正按钮 -->
-            <button
-              v-if="authState.user.user_type === 'guest'"
-              class="upgrade-btn"
-              @click="$router.push('/profile')"
-            >游客转正</button>
-
-            <!-- 未认证手机号的正式用户：认证按钮 -->
-            <button
-              v-if="showPhoneBadge"
-              class="phone-badge-btn"
-              @click="$router.push('/profile')"
-            >认证手机号</button>
 
             <el-dropdown trigger="click" @command="handleCommand">
               <span class="user-trigger">
@@ -209,6 +207,12 @@ const userTagType = computed(() => {
 const showPhoneBadge = computed(() => {
   const u = authState.user
   return u && u.user_type !== 'guest' && u.user_type !== 'top' && !u.phone_verified
+})
+
+const hideSearchOnMobile = computed(() => {
+  const u = authState.user
+  if (!u) return false
+  return u.user_type === 'guest' || (u.user_type !== 'top' && !u.phone_verified)
 })
 
 function copyShare() {
@@ -384,7 +388,15 @@ watch(() => authState.user, (newUser) => {
 }
 
 /* 全局搜索 */
-.header-search { width: 180px; flex-shrink: 0; margin-left: auto; margin-right: 16px; }
+.header-search-area {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  margin-right: 16px;
+  flex-shrink: 0;
+}
+.header-search { width: 180px; flex-shrink: 0; }
 .header-search-input :deep(.el-input__wrapper) {
   background: rgba(255,255,255,0.06) !important; border-color: rgba(255,255,255,0.1) !important;
   box-shadow: none !important; border-radius: 20px !important;
@@ -657,7 +669,9 @@ watch(() => authState.user, (newUser) => {
   .nav-link { padding: 6px 10px; }
   .nav-link--active::after { left: 10px; right: 10px; }
   .header-nav { margin-left: 16px; }
-  .header-search { width: 120px; margin-right: 8px; }
+  .header-search-area { gap: 6px; margin-right: 6px; }
+  .header-search { width: 120px; }
+  .hide-on-mobile { display: none !important; }
   .app-header { padding: 0 10px; }
   .user-name { max-width: 60px; }
   .user-type-tag { display: none; }
