@@ -383,12 +383,28 @@ def list_items(db: Session, library_id: int, viewer_no: Optional[int] = None,
 
 def update_item(db: Session, item_id: int, user_no: int, **kwargs) -> DocItem:
     item = _get_item(db, item_id, user_no)
-    for key in ("title", "title_type", "description"):
+    for key in ("title_type", "description"):
         if key in kwargs and kwargs[key] is not None and kwargs[key] != '':
             if key == "title_type":
                 setattr(item, key, TitleType(kwargs[key]))
             else:
                 setattr(item, key, kwargs[key])
+
+    # 根据 title_type 解析实际标题
+    title_type = kwargs.get("title_type") or item.title_type.value
+    if title_type == "custom":
+        custom_title = kwargs.get("custom_title", "").strip()
+        if custom_title:
+            item.title = custom_title
+    elif title_type == "smart":
+        task = db.query(TranscribeTask).filter(TranscribeTask.task_id == item.task_id).first()
+        if task:
+            item.title = task.smart_title or task.original_filename
+    elif title_type == "original":
+        task = db.query(TranscribeTask).filter(TranscribeTask.task_id == item.task_id).first()
+        if task:
+            item.title = task.original_filename
+
     if "cover_data" in kwargs and kwargs["cover_data"]:
         item.cover_path = _save_cover(
             kwargs["cover_data"], kwargs.get("cover_ext", ""), f"item_{item.id}"

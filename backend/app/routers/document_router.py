@@ -248,6 +248,7 @@ async def edit_item(
     item_id: int,
     title: str | None = Form(None),
     title_type: str | None = Form(None),
+    custom_title: str = Form(""),
     description: str | None = Form(None),
     captcha_verify_param: str = Form(""),
     cover: UploadFile | None = File(None),
@@ -263,6 +264,8 @@ async def edit_item(
         kwargs["title"] = title
     if title_type is not None and title_type != '':
         kwargs["title_type"] = title_type
+    if custom_title:
+        kwargs["custom_title"] = custom_title
     if description is not None and description != '':
         kwargs["description"] = description
     if oss_cover_key:
