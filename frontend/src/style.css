@@ -78,7 +78,12 @@ html {
 
 body {
   font-family: var(--y2w-font);
-  background: var(--y2w-bg);
+  background:
+    radial-gradient(ellipse 700px 500px at 15% 20%, rgba(42,219,92,0.08) 0%, transparent 70%),
+    radial-gradient(ellipse 600px 600px at 85% 70%, rgba(42,219,92,0.05) 0%, transparent 70%),
+    radial-gradient(ellipse 500px 400px at 50% 90%, rgba(42,219,92,0.03) 0%, transparent 70%),
+    var(--y2w-bg);
+  background-attachment: fixed;
   color: var(--y2w-text);
   line-height: 1.6;
   font-size: 14px;
@@ -86,21 +91,8 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
-  position: relative;
 }
-/* 全局毛玻璃背景光晕 */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 600px 400px at 15% 20%, rgba(42,219,92,0.06) 0%, transparent 70%),
-    radial-gradient(ellipse 500px 500px at 85% 70%, rgba(42,219,92,0.04) 0%, transparent 70%),
-    radial-gradient(ellipse 400px 300px at 50% 90%, rgba(42,219,92,0.03) 0%, transparent 70%);
-}
-#app { position: relative; z-index: 1; }
+#app { position: relative; }
 
 /* 自定义滚动条 */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -131,10 +123,10 @@ a:hover { color: var(--y2w-green-light); }
 .anim-fade-up-d3 { animation: fadeSlideUp 0.4s var(--y2w-ease-out) 0.24s both; }
 
 /* Vue Router 过渡 */
-.slide-fade-enter-active { transition: all 0.35s var(--y2w-ease-out); }
-.slide-fade-leave-active { transition: all 0.2s var(--y2w-ease); }
-.slide-fade-enter-from   { opacity: 0; transform: translateX(16px); }
-.slide-fade-leave-to     { opacity: 0; transform: translateX(-16px); }
+.slide-fade-enter-active { transition: all 0.3s var(--y2w-ease-out); }
+.slide-fade-leave-active { transition: all 0.15s var(--y2w-ease); position: absolute; width: 100%; }
+.slide-fade-enter-from   { opacity: 0; transform: translateY(8px); }
+.slide-fade-leave-to     { opacity: 0; transform: translateY(-4px); }
 
 /* ==============================
    Element Plus Dark Overrides
@@ -142,9 +134,9 @@ a:hover { color: var(--y2w-green-light); }
 
 /* -- Card -- glassmorphism -- */
 .el-card {
-  background: rgba(30,30,30,0.45) !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
+  background: rgba(30,30,30,0.35) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
   border: 1px solid rgba(255,255,255,0.08) !important;
   border-radius: var(--y2w-r-md) !important;
   color: var(--y2w-text) !important;
@@ -397,7 +389,9 @@ a:hover { color: var(--y2w-green-light); }
 .el-timeline-item__content { color: var(--y2w-text-h) !important; }
 
 /* -- Loading -- 全局漩涡加载动画 -- */
-.el-loading-mask { background: rgba(0,0,0,0.8) !important; }
+.el-loading-mask {
+  background: rgba(0,0,0,0.06) !important;
+}
 .el-loading-spinner .circular { display: none !important; }
 .el-loading-spinner::before {
   content: '';

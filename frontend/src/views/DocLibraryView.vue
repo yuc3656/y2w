@@ -1,42 +1,56 @@
 <template>
   <div class="doc-library-view" v-loading="loading">
 
-    <div class="library-content">
-      <!-- Tab 切换 -->
-      <div class="tab-bar anim-fade-up-d1">
-        <button
-          v-for="t in tabs" :key="t.key"
-          :class="['tab-btn', { 'tab-btn--active': activeTab === t.key }]"
-          @click="activeTab = t.key; page = 1; loadData()"
-        >{{ t.label }}</button>
-
-        <div class="tab-bar-right">
-          <el-button
-            v-if="activeTab === 'my'"
-            class="create-btn"
-            @click="openCreate"
-          >
-            <el-icon :size="16"><Plus /></el-icon>创建文档库
-          </el-button>
-          <el-dropdown v-if="activeTab === 'shared'" @command="sortBy = $event; loadData()">
-            <el-button size="small" class="sort-btn">排序</el-button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="created">按时间</el-dropdown-item>
-                <el-dropdown-item command="title">按标题</el-dropdown-item>
-                <el-dropdown-item command="doc_count">按文档数</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
+    <el-card class="library-main-card anim-fade-up" shadow="never">
+      <template #header>
+        <div class="card-header">
+          <div class="card-header-icon">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+              <rect x="3" y="2" width="18" height="20" rx="2" stroke="#2ADB5C" stroke-width="1.8" fill="none" opacity="0.7"/>
+              <line x1="8" y1="8" x2="16" y2="8" stroke="#2ADB5C" stroke-width="1.5" opacity="0.5"/>
+              <line x1="8" y1="12" x2="14" y2="12" stroke="#555" stroke-width="1.5" opacity="0.35"/>
+              <line x1="8" y1="16" x2="12" y2="16" stroke="#555" stroke-width="1.5" opacity="0.25"/>
+            </svg>
+          </div>
+          <span>文档库</span>
+          <!-- Tab 滑块切换 -->
+          <div class="mode-switch">
+            <div class="mode-slider" :style="{ transform: activeTab === 'my' ? 'translateX(0)' : 'translateX(100%)' }"></div>
+            <button
+              class="mode-btn" :class="{ active: activeTab === 'my' }"
+              @click="activeTab = 'my'; page = 1; loadData()"
+            >我的文档库</button>
+            <button
+              class="mode-btn" :class="{ active: activeTab === 'shared' }"
+              @click="activeTab = 'shared'; page = 1; loadData()"
+            >共享文档库</button>
+          </div>
+          <!-- 右侧操作 -->
+          <div class="header-actions">
+            <el-button v-if="activeTab === 'my'" class="create-btn" @click="openCreate">
+              <el-icon :size="16"><Plus /></el-icon>创建文档库
+            </el-button>
+            <el-dropdown v-if="activeTab === 'shared'" @command="sortBy = $event; loadData()">
+              <el-button size="small" class="sort-btn">排序</el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="created">按时间</el-dropdown-item>
+                  <el-dropdown-item command="title">按标题</el-dropdown-item>
+                  <el-dropdown-item command="doc_count">按文档数</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
         </div>
-      </div>
+      </template>
 
-      <!-- 卡片网格 -->
+    <!-- 卡片网格 -->
       <div v-if="libraries.length" class="library-grid">
-        <div
+        <el-card
           v-for="lib in libraries" :key="lib.id"
           :class="['library-card', { 'library-card--deleted': lib.deleted }]"
           @click="goLibrary(lib)"
+          shadow="never"
         >
           <div class="card-cover">
             <img v-if="lib.cover_path" :src="lib.cover_path" class="cover-img" />
@@ -79,10 +93,10 @@
           </div>
           <div v-if="lib.review_status === 'rejected' && !lib.deleted" class="card-review-tag rejected">审核未通过</div>
           <div v-if="lib.review_status === 'pending' && !lib.deleted" class="card-review-tag pending">审核中</div>
-        </div>
+        </el-card>
       </div>
 
-      <div v-else-if="!loading" class="empty-state anim-fade-up-d2">
+      <div v-else-if="!loading" class="empty-state">
         <p>{{ activeTab === 'my' ? '还没有创建任何文档库' : '暂无可浏览的共享文档库' }}</p>
         <el-button v-if="activeTab === 'my'" type="primary" class="create-btn" @click="openCreate">
           创建第一个文档库
@@ -93,7 +107,7 @@
       <div class="pagination" v-if="total > pageSize">
         <el-pagination layout="prev, pager, next" :total="total" :page-size="pageSize" v-model:current-page="page" @current-change="loadData" />
       </div>
-    </div>
+    </el-card>
 
     <!-- 创建/编辑弹窗 -->
     <el-dialog v-model="showFormDialog" :title="editingLib ? '编辑文档库' : '创建文档库'" width="520" class="doc-dialog" :show-close="false" :close-on-click-modal="false" @closed="resetForm">
@@ -358,17 +372,49 @@ watch(() => route.query.search, (val) => {
 .doc-library-view {
   margin: 0 auto;
 }
-/* unused: page-title 已从模板移除 */
 
-.tab-bar { display: flex; align-items: center; gap: 4px; margin: 5px 0 16px; }
-.tab-btn {
-  padding: 7px 20px; font-size: 13px; font-weight: 500; font-family: var(--y2w-font);
-  color: var(--y2w-text-muted); background: transparent; border: 1px solid transparent;
-  border-radius: 16px; cursor: pointer; transition: all 0.25s ease;
+/* -- 主卡片 -- */
+.library-main-card { margin-top: 4px; }
+
+/* -- Card Header -- */
+.card-header {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 14px; font-weight: 600; color: var(--y2w-text-h); letter-spacing: 0.02em;
 }
-.tab-btn:hover { color: rgba(255,255,255,0.85); background: rgba(255,255,255,0.05); }
-.tab-btn--active { color: var(--y2w-green); background: rgba(42,219,92,0.1); border-color: rgba(42,219,92,0.2); }
-.tab-bar-right { margin-left: auto; display: flex; gap: 8px; }
+.card-header-icon {
+  width: 22px; height: 22px;
+  display: flex; align-items: center; justify-content: center; color: var(--y2w-green);
+}
+
+/* -- 滑块切换 -- */
+.mode-switch {
+  position: relative; display: inline-flex; gap: 0;
+  background: rgba(255,255,255,0.04);
+  padding: 3px; border-radius: var(--y2w-r-sm); margin-left: 12px;
+}
+.mode-slider {
+  position: absolute; top: 3px; left: 3px;
+  width: calc(50% - 3px); height: calc(100% - 6px);
+  background: rgba(42,219,92,0.15);
+  border: 1px solid rgba(42,219,92,0.4);
+  border-radius: 6px;
+  box-shadow: 0 0 10px rgba(42,219,92,0.2), inset 0 0 6px rgba(42,219,92,0.08);
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 0; pointer-events: none;
+}
+.mode-btn {
+  position: relative; z-index: 1;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 12px; font-size: 12px; font-weight: 500;
+  font-family: var(--y2w-font); color: var(--y2w-text-muted);
+  background: transparent; border: none; border-radius: 6px;
+  cursor: pointer; transition: color 0.25s var(--y2w-ease); line-height: 1.4;
+}
+.mode-btn:hover { color: var(--y2w-text); }
+.mode-btn.active { color: var(--y2w-green-light); }
+
+/* -- 右侧操作 -- */
+.header-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 
 .create-btn {
   background: rgba(42,219,92,0.12) !important; border: 1px solid rgba(42,219,92,0.25) !important;
@@ -394,22 +440,16 @@ watch(() => route.query.search, (val) => {
 @media (max-width: 680px) { .library-grid { grid-template-columns: repeat(2, 1fr); } }
 
 .library-card {
-  position: relative;
-  border-radius: 12px;
-  overflow: hidden;
-  background: rgba(255,255,255,0.04);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(255,255,255,0.08);
   cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.4,0,0.2,1);
+  overflow: hidden;
 }
-.library-card:hover { border-color: rgba(42,219,92,0.25); box-shadow: 0 0 20px rgba(42,219,92,0.06); transform: translateY(-2px); }
+.library-card:hover { border-color: rgba(42,219,92,0.25) !important; box-shadow: 0 0 20px rgba(42,219,92,0.06) !important; transform: translateY(-2px); }
 .library-card--deleted { cursor: default; opacity: 0.5; filter: grayscale(0.6); }
 .library-card--deleted:hover { transform: none; border-color: rgba(255,255,255,0.08); box-shadow: none; }
 
 .card-cover {
   position: relative; aspect-ratio: 16/9; overflow: hidden;
-  background: linear-gradient(135deg, rgba(42,219,92,0.06) 0%, rgba(0,0,0,0.3) 100%);
+  background: linear-gradient(135deg, rgba(42,219,92,0.06) 0%, rgba(0,0,0,0.15) 100%);
 }
 .cover-img { width: 100%; height: 100%; object-fit: cover; }
 .cover-default {

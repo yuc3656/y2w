@@ -888,9 +888,10 @@ onUnmounted(() => {
   left: 3px;
   width: calc(50% - 3px);
   height: calc(100% - 6px);
-  background: rgba(42,219,92,0.18);
-  border: 1px solid rgba(42,219,92,0.35);
+  background: rgba(42,219,92,0.15);
+  border: 1px solid rgba(42,219,92,0.4);
   border-radius: 6px;
+  box-shadow: 0 0 10px rgba(42,219,92,0.2), inset 0 0 6px rgba(42,219,92,0.08);
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 0;
   pointer-events: none;

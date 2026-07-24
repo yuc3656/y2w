@@ -131,7 +131,7 @@
     <!-- Main Content with page transition -->
     <main class="app-main" :class="{ 'app-main--full': !showHeader }">
       <router-view v-slot="{ Component }">
-        <transition name="slide-fade" mode="out-in">
+        <transition name="slide-fade">
           <component :is="Component" />
         </transition>
       </router-view>
@@ -297,8 +297,8 @@ watch(() => authState.user, (newUser) => {
 
 /* Header */
 .app-header {
-  background: rgba(0,0,0,0.6);
-  backdrop-filter: blur(20px);
+  background: rgba(0,0,0,0.5);
+  backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(20px);
   border-bottom: 1px solid rgba(255,255,255,0.06);
   display: flex;
@@ -437,9 +437,11 @@ watch(() => authState.user, (newUser) => {
   bottom: 0;
   left: 16px;
   right: 16px;
-  height: 1.5px;
-  background: var(--y2w-green);
-  border-radius: 1px;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--y2w-green), transparent);
+  border-radius: 3px 3px 0 0;
+  box-shadow: 0 0 12px rgba(42,219,92,0.5), 0 0 4px rgba(42,219,92,0.3);
+  filter: blur(0.3px);
 }
 .nav-icon { display: none; }
 .nav-text { display: inline; }
@@ -572,6 +574,10 @@ watch(() => authState.user, (newUser) => {
   font-weight: 600;
   color: rgba(255,255,255,0.9);
   text-shadow: 0 0 2px rgba(0,0,0,0.5);
+  line-height: 1;
+  text-align: center;
+  width: 100%;
+  transform: translateY(0.5px);
 }
 
 .battery-cap {
