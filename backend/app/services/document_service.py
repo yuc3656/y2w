@@ -173,7 +173,7 @@ def _save_cover(file_data: bytes, ext: str, prefix: str) -> Optional[str]:
 
 
 def download_cover_from_oss(oss_key: str) -> Tuple[bytes, str]:
-    """从 OSS 下载封面图片，返回 (file_data, ext)"""
+    """从 OSS 下载封面图片，返回 (file_data, ext)，用完即删"""
     from app.services import oss_service
     import tempfile, os
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".tmp")
@@ -186,6 +186,10 @@ def download_cover_from_oss(oss_key: str) -> Tuple[bytes, str]:
         return data, ext
     finally:
         os.unlink(tmp_path)
+        try:
+            oss_service.delete_object(oss_key)
+        except Exception as e:
+            logger.warning(f"Failed to delete OSS cover: {oss_key}, {e}")
 
 
 # ---------- Library CRUD ----------
