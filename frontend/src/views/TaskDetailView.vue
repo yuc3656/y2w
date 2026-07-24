@@ -32,11 +32,15 @@
         <div class="info-summary">
           <div class="info-summary-item" v-if="task.smart_title">
             <span class="info-summary-label">智能标题</span>
-            <span class="info-summary-value">{{ task.smart_title }}</span>
+            <el-tooltip :content="task.smart_title" placement="top" :show-after="300" :popper-options="{ modifiers: [{ name: 'computeStyles', options: { adaptive: false } }] }">
+              <span class="info-summary-value">{{ task.smart_title }}</span>
+            </el-tooltip>
           </div>
           <div class="info-summary-item">
             <span class="info-summary-label">原始标题</span>
-            <span class="info-summary-value">{{ task.original_filename }}</span>
+            <el-tooltip :content="task.original_filename" placement="top" :show-after="300" :popper-options="{ modifiers: [{ name: 'computeStyles', options: { adaptive: false } }] }">
+              <span class="info-summary-value">{{ task.original_filename }}</span>
+            </el-tooltip>
           </div>
         </div>
         <div v-if="infoExpanded" class="info-detail">
@@ -449,9 +453,13 @@ onUnmounted(stopPolling)
   font-size: 14px;
   font-weight: 500;
   line-height: 1.5;
+  min-width: 0;
+  max-width: 100%;
+  display: inline-block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  vertical-align: bottom;
 }
 
 .info-detail {

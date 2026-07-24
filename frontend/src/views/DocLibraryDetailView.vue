@@ -104,7 +104,8 @@
         <!-- 筛选栏 -->
         <div class="filter-panel">
           <div class="filter-row">
-            <el-date-picker v-model="filterDateRange" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" class="filter-date" value-format="YYYY-MM-DD" />
+            <el-date-picker v-model="filterDateFrom" type="date" placeholder="开始日期" class="filter-date" value-format="YYYY-MM-DD" popper-class="y2w-date-popper" />
+            <el-date-picker v-model="filterDateTo" type="date" placeholder="结束日期" class="filter-date" value-format="YYYY-MM-DD" popper-class="y2w-date-popper" />
             <el-input v-model="filterKeyword" placeholder="搜索智能标题 / 原生标题" clearable class="filter-input" :prefix-icon="Search" />
             <el-button type="primary" class="filter-btn" @click="searchTasks" :loading="searching">搜索</el-button>
           </div>
@@ -268,7 +269,8 @@ const sortBy = ref('created')
 const showAddDialog = ref(false)
 const selectedTask = ref(null)
 const filterKeyword = ref('')
-const filterDateRange = ref([])
+const filterDateFrom = ref('')
+const filterDateTo = ref('')
 const taskResults = ref([])
 const hoverTask = ref('')
 
@@ -334,7 +336,10 @@ async function handleItemEdit() {
     formData.append('custom_title', editForm.custom_title)
     formData.append('description', editForm.description)
     formData.append('captcha_verify_param', captchaParam)
-    if (editCoverFile.value) formData.append('cover', editCoverFile.value)
+    if (editCoverFile.value) {
+      const ossKey = await uploadCoverToOSS(editCoverFile.value)
+      if (ossKey) formData.append('oss_cover_key', ossKey)
+    }
 
     await api.put(`/documents/items/${editTarget.value.id}`, formData)
     ElMessage.success('文档已更新')
@@ -345,6 +350,25 @@ async function handleItemEdit() {
     ElMessage.error(e.message || '编辑失败')
   } finally {
     editing.value = false
+  }
+}
+
+async function uploadCoverToOSS(file) {
+  try {
+    const { oss_upload_url, oss_key } = await api.post('/documents/cover/oss-upload-url',
+      new URLSearchParams({ filename: file.name }), { timeout: 10000 })
+    await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('PUT', oss_upload_url)
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+      xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error('OSS上传失败'))
+      xhr.onerror = () => reject(new Error('OSS上传失败'))
+      xhr.send(file)
+    })
+    return oss_key
+  } catch (e) {
+    console.error('[Cover OSS] upload failed:', e.message)
+    throw new Error('封面上传失败: ' + (e.message || '网络错误'))
   }
 }
 const previewTitle = computed(() => {
@@ -391,10 +415,8 @@ async function searchTasks() {
   try {
     const params = { page: 1, page_size: 20 }
     if (filterKeyword.value) params.keyword = filterKeyword.value
-    if (filterDateRange.value?.length === 2) {
-      params.date_from = filterDateRange.value[0]
-      params.date_to = filterDateRange.value[1]
-    }
+    if (filterDateFrom.value) params.date_from = filterDateFrom.value
+    if (filterDateTo.value) params.date_to = filterDateTo.value
     const data = await api.get('/documents/tasks/search', { params })
     taskResults.value = data.items || []
   } catch (e) { /* ignore */ } finally { searching.value = false }
@@ -418,7 +440,8 @@ function clearItemCover() {
 async function openAddDialog() {
   selectedTask.value = null
   filterKeyword.value = ''
-  filterDateRange.value = []
+  filterDateFrom.value = ''
+  filterDateTo.value = ''
   clearItemCover()
   showAddDialog.value = true
   await searchTasks()
@@ -436,7 +459,10 @@ async function handleAdd() {
     formData.append('custom_title', addForm.custom_title)
     formData.append('description', addForm.description)
     formData.append('captcha_verify_param', captchaParam)
-    if (itemCoverFile.value) formData.append('cover', itemCoverFile.value)
+    if (itemCoverFile.value) {
+      const ossKey = await uploadCoverToOSS(itemCoverFile.value)
+      if (ossKey) formData.append('oss_cover_key', ossKey)
+    }
 
     await api.post(`/documents/libraries/${libId}/items`, formData)
     ElMessage.success('文档已添加')
@@ -554,9 +580,9 @@ onMounted(loadLibrary)
   background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);
   border-radius: 10px; padding: 14px; margin-top: 8px; margin-bottom: 12px;
 }
-.filter-row { display: flex; gap: 8px; align-items: center; }
-.filter-input { flex: 1; }
-.filter-date { flex-shrink: 0; }
+.filter-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.filter-input { flex: 1; min-width: 120px; }
+.filter-date { flex: 0 0 calc(50% - 4px); min-width: 0; }
 .filter-btn { flex-shrink: 0; min-width: 60px; }
 
 .task-list { max-height: 360px; overflow-y: auto; }
@@ -612,11 +638,32 @@ onMounted(loadLibrary)
 .item-cover-ph, .item-cover-pv { width: 120px; height: 68px; }
 .item-cover-ph .cover-placeholder-icon { width: 20px; height: 20px; }
 .item-cover-ph .cover-placeholder-inner { gap: 2px; font-size: 10px; }
+
+/* -- Mobile -- */
+@media (max-width: 640px) {
+  :deep(.doc-dialog) {
+    width: 95vw !important;
+    margin: 0 auto;
+  }
+  :deep(.doc-dialog .el-dialog__body) {
+    padding: 12px;
+  }
+  .filter-row {
+    gap: 10px;
+  }
+  .filter-input {
+    flex: 1;
+    min-width: 0;
+  }
+  .task-list { max-height: 45vh; }
+}
 </style>
 
 <style>
-.filter-date { width: 50px !important; }
 .doc-dialog .el-radio__input.is-checked .el-radio__inner { border-color: var(--y2w-green) !important; background: transparent !important; }
 .doc-dialog .el-radio__input.is-checked .el-radio__inner::after { background: var(--y2w-green) !important; }
 .doc-dialog .el-radio__input.is-checked + .el-radio__label { color: var(--y2w-green) !important; }
+@media (max-width: 640px) {
+  .filter-date { width: 100% !important; }
+}
 </style>

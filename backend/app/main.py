@@ -2,6 +2,7 @@
 
 import logging
 import re
+import time
 from logging.handlers import RotatingFileHandler
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -116,6 +117,27 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# —— 请求日志中间件 ——
+@app.middleware("http")
+async def access_log_middleware(request: Request, call_next):
+    path = request.url.path
+    # 跳过静态资源和健康检查，减少日志噪音
+    if path.startswith("/assets") or path == "/api/health":
+        return await call_next(request)
+
+    method = request.method
+    client = request.client.host if request.client else "unknown"
+    start = time.perf_counter()
+
+    response = await call_next(request)
+
+    elapsed_ms = (time.perf_counter() - start) * 1000
+    status = response.status_code
+    level = logging.WARNING if status >= 400 else logging.INFO
+    logger.log(level, f"{method} {path} -> {status} ({elapsed_ms:.0f}ms) [{client}]")
+
+    return response
 
 # —— 全局异常处理器 ——
 # 业务异常：消息直接返回给前端展示

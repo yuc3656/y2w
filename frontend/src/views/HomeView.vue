@@ -1335,6 +1335,19 @@ onUnmounted(() => {
   margin-top: 10px;
   padding-top: 10px;
 }
+
+/* -- Mobile -- */
+@media (max-width: 640px) {
+  .card-header {
+    flex-wrap: wrap;
+  }
+  .asr-model-select {
+    flex-basis: 100%;
+    margin-left: 0;
+    width: 100%;
+    margin-top: 4px;
+  }
+}
 </style>
 
 <style>

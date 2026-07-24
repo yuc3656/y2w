@@ -458,3 +458,107 @@ a:hover { color: var(--y2w-green-light); }
    Misc Utilities
    ============================== */
 .glass { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+
+/* -- Date Range Picker (暗色毛玻璃) -- */
+.y2w-date-popper.el-picker-panel.el-date-range-picker {
+  background: rgba(30,30,30,0.58) !important;
+  backdrop-filter: blur(24px) !important;
+  -webkit-backdrop-filter: blur(24px) !important;
+  border: 1px solid rgba(255,255,255,0.1) !important;
+  border-radius: var(--y2w-r-lg) !important;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4) !important;
+  color: var(--y2w-text) !important;
+}
+.y2w-date-popper .el-date-range-picker__header {
+  color: var(--y2w-text-h) !important;
+}
+.y2w-date-popper .el-date-range-picker__header .el-icon,
+.y2w-date-popper .el-date-range-picker__header .el-icon:hover {
+  color: var(--y2w-text-muted) !important;
+}
+.y2w-date-popper .el-date-range-picker__header label {
+  color: var(--y2w-text-h) !important;
+  font-size: 13px !important;
+}
+.y2w-date-popper .el-date-table th {
+  color: var(--y2w-text-muted) !important;
+  font-size: 11px !important;
+  padding: 4px 0 !important;
+}
+.y2w-date-popper .el-date-table td span {
+  color: var(--y2w-text) !important;
+  border-radius: 6px !important;
+  width: 24px !important;
+  height: 24px !important;
+  font-size: 11px !important;
+  line-height: 24px !important;
+}
+.y2w-date-popper .el-date-table td.today span {
+  color: var(--y2w-green) !important;
+}
+.y2w-date-popper .el-date-table td.in-range span {
+  background: rgba(42,219,92,0.12) !important;
+  color: var(--y2w-green-light) !important;
+  border-radius: 0 !important;
+}
+.y2w-date-popper .el-date-table td.start-date span,
+.y2w-date-popper .el-date-table td.end-date span {
+  background: rgba(42,219,92,0.25) !important;
+  color: var(--y2w-green) !important;
+  border-radius: 6px !important;
+}
+.y2w-date-popper .el-date-table td.disabled span {
+  color: rgba(255,255,255,0.15) !important;
+}
+.y2w-date-popper .el-date-table td:hover span {
+  background: rgba(255,255,255,0.08) !important;
+}
+.y2w-date-popper .el-date-table td.selected span {
+  background: rgba(42,219,92,0.3) !important;
+  color: #fff !important;
+}
+.y2w-date-popper .el-picker-panel__footer {
+  border-top: 1px solid rgba(255,255,255,0.06) !important;
+  background: transparent !important;
+}
+.y2w-date-popper .el-picker-panel__shortcut {
+  color: var(--y2w-text-muted) !important;
+  font-size: 12px !important;
+}
+.y2w-date-popper .el-picker-panel__shortcut:hover {
+  color: var(--y2w-green) !important;
+}
+.y2w-date-popper .el-button--default {
+  background: rgba(255,255,255,0.06) !important;
+  border-color: rgba(255,255,255,0.1) !important;
+  color: var(--y2w-text-muted) !important;
+}
+.y2w-date-popper .el-button--primary {
+  background: rgba(42,219,92,0.2) !important;
+  border-color: rgba(42,219,92,0.35) !important;
+  color: var(--y2w-green) !important;
+}
+.y2w-date-popper .el-date-range-picker__content {
+  border-color: rgba(255,255,255,0.06) !important;
+}
+
+/* -- Mobile Date Picker -- */
+@media (max-width: 640px) {
+  .y2w-date-popper.el-picker-panel.el-date-picker {
+    width: 86vw !important;
+    max-width: 86vw !important;
+    left: 7vw !important;
+    right: 7vw !important;
+    transform: none !important;
+  }
+  .y2w-date-popper .el-date-picker__header {
+    padding: 4px 6px !important;
+  }
+  .y2w-date-popper .el-date-picker__header .el-icon {
+    color: var(--y2w-text-muted) !important;
+  }
+  .y2w-date-popper .el-date-picker__header label {
+    color: var(--y2w-text-h) !important;
+    font-size: 13px !important;
+  }
+}

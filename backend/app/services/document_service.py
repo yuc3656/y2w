@@ -172,6 +172,22 @@ def _save_cover(file_data: bytes, ext: str, prefix: str) -> Optional[str]:
     return str(path)
 
 
+def download_cover_from_oss(oss_key: str) -> Tuple[bytes, str]:
+    """从 OSS 下载封面图片，返回 (file_data, ext)"""
+    from app.services import oss_service
+    import tempfile, os
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".tmp")
+    tmp_path = tmp.name
+    tmp.close()
+    try:
+        oss_service.download_to_local(oss_key, tmp_path)
+        data = Path(tmp_path).read_bytes()
+        ext = Path(oss_key).suffix or ".jpg"
+        return data, ext
+    finally:
+        os.unlink(tmp_path)
+
+
 # ---------- Library CRUD ----------
 
 def create_library(db: Session, user_no: int, title: str, description: str,

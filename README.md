@@ -14,7 +14,7 @@
 - **LLM 文本优化**：DeepSeek 大模型修正标点、润色语句、智能分段，y2w ASR 结果额外进行错字校正
 - **智能标题**：转写完成后自动生成 30 字以内中文摘要标题
 - **多格式导出**：原始转写 / 优化文本下载为 DOCX 格式，SRT / JSON / MD 保持原格式
-- **文档库**：收藏转写结果到个人文档库，支持搜索、分类、公开分享、书签收藏、审核机制
+- **文档库**：收藏转写结果到个人文档库，支持搜索、分类、公开分享、书签收藏、审核机制，封面图片走 OSS 直传
 - **账号体系**：游客自动登录、账号密码 / 手机号验证码登录、HttpOnly Cookie 认证
 - **四级角色**：游客 / 正式用户 / 管理员 / TOP，权限逐级隔离
 - **游客限制**：每日 1 次、单次最长 10 分钟（可配置），y2w ASR 不计次数，失败不计配额，右上角一键转正
@@ -26,6 +26,8 @@
 - **短信验证码**：基于阿里云号码认证（个人开发者可用），注册/转正/绑定/重置密码均需验证
 - **错误脱敏**：系统异常统一返回通用提示，完整堆栈仅记录日志
 - **异常监控**：高频任务检测 + 邮件告警，30 分钟内同类异常不重复
+- **请求日志**：全量 API 请求记录（方法、路径、状态码、耗时、客户端 IP），4xx/5xx 自动升级为 WARNING
+- **移动端适配**：首页、文档库弹窗、日期选择器全面响应式，≤640px 自动布局调整
 - **任务取消**：支持 uploading / pending / processing 三种状态即时取消
 - **任务重试**：失败任务一键重试，按原始 ASR 模型重试，URL 任务重新下载视频，上传任务复用已有文件
 - **配额同步**：用户升级（游客转正、绑定手机号）后当月配额自动刷新，无需等到下月
@@ -312,12 +314,12 @@ npm install
 
 ## OSS 直传（可选）
 
-浏览器直传阿里云 OSS，完全绕过 VPS 带宽瓶颈。
+浏览器直传阿里云 OSS，完全绕过 VPS 带宽瓶颈。音视频文件和文档库封面均支持。
 
 ```
 浏览器 → 请求 OSS 凭证（几 KB）→ 后端
 浏览器 → PUT 文件至 OSS（用户带宽，不经过 VPS）
-浏览器 → 通知后端完成（finalize-oss API）
+浏览器 → 通知后端完成（finalize-oss API / oss_cover_key）
 后端   → 从 OSS 下载处理 → 删除 OSS 文件
 ```
 
@@ -425,11 +427,14 @@ npm install
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| `POST` | `/api/documents` | 收藏转写结果到文档库 |
+| `POST` | `/api/documents/cover/oss-upload-url` | 获取封面预签名上传 URL |
+| `POST` | `/api/documents/libraries` | 创建文档库（支持 `cover` 或 `oss_cover_key`） |
+| `PUT` | `/api/documents/libraries/{lib_id}` | 编辑文档库 |
+| `GET` | `/api/documents/libraries` | 我的文档库列表 |
+| `POST` | `/api/documents/libraries/{lib_id}/items` | 添加文档条目 |
+| `PUT` | `/api/documents/items/{item_id}` | 编辑文档条目 |
+| `DELETE` | `/api/documents/items/{item_id}` | 删除文档条目 |
 | `GET` | `/api/documents` | 获取文档列表（搜索 + 分页） |
-| `GET` | `/api/documents/{doc_id}` | 获取文档详情 |
-| `PUT` | `/api/documents/{doc_id}` | 更新文档标题/公开状态 |
-| `DELETE` | `/api/documents/{doc_id}` | 删除文档 |
 | `POST` | `/api/documents/{doc_id}/bookmark` | 收藏公开文档到书签 |
 | `GET` | `/api/documents/shared/{token}` | 通过分享链接访问公开文档 |
 
@@ -467,6 +472,7 @@ Bilibili 链接使用 yt-dlp `bestaudio` 纯音频流下载，三级 Cookie 反�
 - 自动轮转：单文件超 10MB 自动轮转（`.1` → `.2` → ...），保留 5 个备份
 - 编码：UTF-8
 - 配置：`Y2W_LOG_DIR` / `Y2W_LOG_LEVEL`
+- **请求日志**：HTTP 中间件自动记录每个 API 请求 — `METHOD /path -> STATUS (耗时ms) [客户端IP]`，4xx/5xx 使用 WARNING 级别
 
 ## 安全防护
 

@@ -1,12 +1,14 @@
 """文档库 API 路由"""
 
 import logging
+from datetime import date
 from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.models.user import SysUser, UserType
 from app.routers.auth_router import get_current_user_dep
@@ -19,8 +21,10 @@ from app.services.document_service import (
     bookmark_library, remove_bookmark, list_bookmarks,
     list_my_reviews, list_pending_reviews, approve_review, reject_review,
     search_completed_tasks, search_libraries,
+    download_cover_from_oss,
 )
 from app.services.captcha_service import verify_captcha
+from app.services import oss_service
 
 from fastapi.responses import FileResponse
 
@@ -32,7 +36,6 @@ router = APIRouter(prefix="/api/documents", tags=["文档库"])
 @router.get("/covers/{year}/{month}/{filename}")
 def serve_cover(year: str, month: str, filename: str):
     """提供封面图片"""
-    from app.config import settings
     path = settings.storage.covers_dir / year / month / filename
     if not path.exists():
         raise HTTPException(status_code=404)
@@ -49,6 +52,23 @@ def _check_admin_or_top(user: SysUser):
         raise HTTPException(status_code=403, detail="仅管理员可操作")
 
 
+# ---------- Cover OSS Upload ----------
+
+@router.post("/cover/oss-upload-url", summary="获取封面预签名上传URL")
+async def get_cover_oss_upload_url(
+    filename: str = Form(...),
+    user: SysUser = Depends(get_current_user_dep),
+):
+    _check_not_guest(user)
+    if not settings.oss.is_configured:
+        raise HTTPException(status_code=500, detail="OSS 未配置")
+    import uuid
+    ext = Path(filename).suffix or ".jpg"
+    object_key = f"covers/{date.today().year}/{date.today().month:02d}/{date.today().day:02d}/{uuid.uuid4().hex}{ext}"
+    url = oss_service.generate_signed_put_url(object_key, expires=600)
+    return {"oss_upload_url": url, "oss_key": object_key}
+
+
 # ---------- Library ----------
 
 @router.post("/libraries", summary="创建文档库")
@@ -58,14 +78,20 @@ async def create_library_endpoint(
     is_public: bool = Form(False),
     captcha_verify_param: str = Form(""),
     cover: UploadFile | None = File(None),
+    oss_cover_key: str = Form(""),
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
     _check_not_guest(user)
     if user.user_type != UserType.TOP and not verify_captcha(captcha_verify_param):
         raise HTTPException(status_code=400, detail="人机验证未通过")
-    cover_data = await cover.read() if cover else None
-    ext = Path(cover.filename).suffix if cover and cover.filename else ""
+    if oss_cover_key:
+        cover_data, ext = download_cover_from_oss(oss_cover_key)
+    elif cover:
+        cover_data = await cover.read()
+        ext = Path(cover.filename).suffix if cover.filename else ""
+    else:
+        cover_data, ext = None, ""
     lib = create_library(db, user.user_no, title, description, is_public, cover_data, ext)
     if lib.review_status.value == "pending":
         return {
@@ -84,6 +110,7 @@ async def update_library_endpoint(
     is_public: bool | None = Form(None),
     captcha_verify_param: str = Form(""),
     cover: UploadFile | None = File(None),
+    oss_cover_key: str = Form(""),
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
@@ -96,7 +123,9 @@ async def update_library_endpoint(
         kwargs["description"] = description
     if is_public is not None:
         kwargs["is_public"] = is_public
-    if cover:
+    if oss_cover_key:
+        kwargs["cover_data"], kwargs["cover_ext"] = download_cover_from_oss(oss_cover_key)
+    elif cover:
         kwargs["cover_data"] = await cover.read()
         kwargs["cover_ext"] = Path(cover.filename).suffix if cover.filename else ""
     lib = update_library(db, lib_id, user.user_no, **kwargs)
@@ -185,14 +214,20 @@ async def add_item_endpoint(
     description: str = Form(""),
     captcha_verify_param: str = Form(""),
     cover: UploadFile | None = File(None),
+    oss_cover_key: str = Form(""),
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
     _check_not_guest(user)
     if user.user_type != UserType.TOP and not verify_captcha(captcha_verify_param):
         raise HTTPException(status_code=400, detail="人机验证未通过")
-    cover_data = await cover.read() if cover else None
-    ext = Path(cover.filename).suffix if cover and cover.filename else ""
+    if oss_cover_key:
+        cover_data, ext = download_cover_from_oss(oss_cover_key)
+    elif cover:
+        cover_data = await cover.read()
+        ext = Path(cover.filename).suffix if cover.filename else ""
+    else:
+        cover_data, ext = None, ""
     item = add_item(db, lib_id, user.user_no, task_id, title_type, custom_title, description, cover_data, ext)
     return {"item": item.to_dict(), "message": "文档已添加"}
 
@@ -216,6 +251,7 @@ async def edit_item(
     description: str | None = Form(None),
     captcha_verify_param: str = Form(""),
     cover: UploadFile | None = File(None),
+    oss_cover_key: str = Form(""),
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
@@ -229,7 +265,9 @@ async def edit_item(
         kwargs["title_type"] = title_type
     if description is not None and description != '':
         kwargs["description"] = description
-    if cover:
+    if oss_cover_key:
+        kwargs["cover_data"], kwargs["cover_ext"] = download_cover_from_oss(oss_cover_key)
+    elif cover:
         kwargs["cover_data"] = await cover.read()
         kwargs["cover_ext"] = Path(cover.filename).suffix if cover.filename else ""
     item = update_item(db, item_id, user.user_no, **kwargs)

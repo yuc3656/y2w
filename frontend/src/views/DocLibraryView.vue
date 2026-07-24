@@ -281,7 +281,10 @@ async function handleSubmit() {
     }
     const formData = new FormData()
     Object.entries(params).forEach(([k, v]) => formData.append(k, v))
-    if (coverFile.value) formData.append('cover', coverFile.value)
+    if (coverFile.value) {
+      const ossKey = await uploadCoverToOSS(coverFile.value)
+      if (ossKey) formData.append('oss_cover_key', ossKey)
+    }
 
     if (editingLib.value) {
       const res = await api.put(`/documents/libraries/${editingLib.value.id}`, formData)
@@ -301,6 +304,25 @@ async function handleSubmit() {
     ElMessage.error(e.message || (editingLib.value ? '更新失败' : '创建失败'))
   } finally {
     submitting.value = false
+  }
+}
+
+async function uploadCoverToOSS(file) {
+  try {
+    const { oss_upload_url, oss_key } = await api.post('/documents/cover/oss-upload-url',
+      new URLSearchParams({ filename: file.name }), { timeout: 10000 })
+    await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('PUT', oss_upload_url)
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+      xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error('OSS上传失败'))
+      xhr.onerror = () => reject(new Error('OSS上传失败'))
+      xhr.send(file)
+    })
+    return oss_key
+  } catch (e) {
+    console.error('[Cover OSS] upload failed, fallback skipped:', e.message)
+    throw new Error('封面上传失败: ' + (e.message || '网络错误'))
   }
 }
 
@@ -528,5 +550,16 @@ watch(() => route.query.search, (val) => {
 }
 .doc-dialog-footer .create-btn:hover {
   background: rgba(42,219,92,0.25) !important; color: #fff !important;
+}
+
+/* -- Mobile -- */
+@media (max-width: 640px) {
+  :deep(.doc-dialog) {
+    width: 92vw !important;
+    margin: 0 auto;
+  }
+  .doc-form { padding-top: 16px; }
+  .doc-form-item { margin-bottom: 16px; }
+  .cover-upload { width: 100%; }
 }
 </style>
