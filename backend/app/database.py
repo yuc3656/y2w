@@ -1,7 +1,6 @@
 """数据库连接和会话管理"""
 
 import logging
-import os
 
 import pymysql
 from sqlalchemy import create_engine, text
@@ -305,17 +304,19 @@ def _init_top_account():
         max_no = db.query(SysUser.user_no).order_by(SysUser.user_no.desc()).first()
         user_no = (max_no[0] + 1) if max_no and max_no[0] else 10001
 
+        from app.config import settings as _settings
+        top_cfg = _settings.top_account
         top_user = SysUser(
             user_no=user_no,
-            username=os.environ["Y2W_TOP_USERNAME"],
+            username=top_cfg.username,
             display_name="TOP",
-            password_hash=hash_password(os.environ["Y2W_TOP_PASSWORD"]),
+            password_hash=hash_password(top_cfg.password),
             user_type=UserType.TOP,
             status=UserStatus.ACTIVE,
         )
         db.add(top_user)
         db.commit()
-        logger.info(f"TOP 账号已创建: user_no={user_no}")
+        logger.info(f"TOP 账号已创建: user_no={user_no}, username={top_cfg.username}")
     except Exception as e:
         logger.error(f"初始化 TOP 账号失败: {e}")
         db.rollback()

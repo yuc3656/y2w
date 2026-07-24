@@ -289,6 +289,8 @@ npm install
 | `Y2W_SMS_TEMPLATE_CODE` | 短信模板 CODE | `100001` |
 | `Y2W_CAPTCHA_APP_KEY` | 验证码 2.0 身份标 | — |
 | `Y2W_CAPTCHA_SCENE_ID` | 验证码 2.0 场景 ID | — |
+| `Y2W_TOP_USERNAME` | TOP 超级管理员用户名 | `${Y2W_TOP_USERNAME}` |
+| `Y2W_TOP_PASSWORD` | TOP 超级管理员密码 | — |
 
 ### 关键配置说明
 

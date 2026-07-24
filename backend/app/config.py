@@ -199,6 +199,12 @@ class SMSConfig(BaseModel):
     template_code: str = ""
 
 
+class TopAccountConfig(BaseModel):
+    """TOP 超级管理员初始账号"""
+    username: str = ""
+    password: str = ""
+
+
 class LoggingConfig(BaseModel):
     """日志配置"""
     log_dir: str = r"D:\d-work\data\logs\y2w"
@@ -233,6 +239,7 @@ class AppConfig(BaseModel):
     email: EmailConfig = EmailConfig()
     sms: SMSConfig = SMSConfig()
     captcha: CaptchaConfig = CaptchaConfig()
+    top_account: TopAccountConfig = TopAccountConfig()
     logging: LoggingConfig = LoggingConfig()
 
 
