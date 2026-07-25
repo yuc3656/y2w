@@ -1351,7 +1351,7 @@ onUnmounted(() => {
 }
 
 .el-select-dropdown {
-  background: transparent !important;
+  background: rgba(10,10,10,0.93) !important;
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
 }
 .el-select-dropdown__item {
