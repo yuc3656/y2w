@@ -84,7 +84,7 @@
     </template>
 
     <!-- 添加文档弹窗 -->
-    <el-dialog v-model="showAddDialog" title="添加文档" width="800" top="8vh" class="doc-dialog" :show-close="false" :close-on-click-modal="false">
+    <el-dialog v-model="showAddDialog" title="添加文档" width="800" top="8vh" class="doc-dialog" :show-close="false" :close-on-click-modal="false" :lock-scroll="false">
       <!-- 提交等待蒙版 -->
       <div v-if="adding" class="review-overlay">
         <div class="review-overlay-content">
@@ -179,7 +179,7 @@
     </el-dialog>
 
     <!-- 编辑文档弹窗 -->
-    <el-dialog v-model="showEditDialog" title="编辑文档" width="520" top="8vh" class="doc-dialog" :show-close="false" :close-on-click-modal="false" @closed="resetItemEdit">
+    <el-dialog v-model="showEditDialog" title="编辑文档" width="520" top="8vh" class="doc-dialog" :show-close="false" :close-on-click-modal="false" :lock-scroll="false" @closed="resetItemEdit">
       <div v-if="editing" class="review-overlay">
         <div class="review-overlay-content">
           <svg class="review-vortex" viewBox="0 0 32 32" width="40" height="40">
@@ -709,8 +709,8 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
     width: 95vw !important;
     margin: 0 auto;
   }
-  :deep(.doc-dialog .el-dialog__body) {
-    padding: 12px;
+  .task-list {
+    max-height: calc(100vh - 320px) !important;
   }
   .filter-row {
     gap: 10px;

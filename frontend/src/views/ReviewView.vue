@@ -62,7 +62,7 @@
     </div>
 
     <!-- 驳回弹窗 -->
-    <el-dialog v-model="showReject" title="驳回原因" width="400" class="doc-dialog">
+    <el-dialog v-model="showReject" title="驳回原因" width="400" class="doc-dialog" :lock-scroll="false">
       <el-input v-model="rejectReason" type="textarea" :rows="3" placeholder="请填写驳回原因" />
       <template #footer>
         <el-button @click="showReject = false">取消</el-button>

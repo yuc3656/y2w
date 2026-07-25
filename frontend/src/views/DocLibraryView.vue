@@ -100,7 +100,7 @@
     </el-card>
 
     <!-- 创建/编辑弹窗 -->
-    <el-dialog v-model="showFormDialog" :title="editingLib ? '编辑文档库' : '创建文档库'" width="520" class="doc-dialog" :show-close="false" :close-on-click-modal="false" @closed="resetForm">
+    <el-dialog v-model="showFormDialog" :title="editingLib ? '编辑文档库' : '创建文档库'" width="520" class="doc-dialog" :show-close="false" :close-on-click-modal="false" :lock-scroll="false" @closed="resetForm">
       <!-- AI审核蒙版 -->
       <div v-if="submitting && form.is_public" class="review-overlay">
         <div class="review-overlay-content">
