@@ -15,7 +15,6 @@ from app.services.auth_service import (
 )
 from app.services.captcha_service import verify_captcha
 from app.services.sms_service import send_sms_code, verify_sms_code
-from app.models.user import SysUser
 from app.config import settings, _get_server_port
 from app.exceptions import BusinessException
 
@@ -153,7 +152,6 @@ async def sms_send(request: Request, body: SmsSendRequest, db: Session = Depends
 
     # 忘记密码场景：检查手机号是否已在系统中注册
     if body.purpose == "reset_password":
-        from app.models.user import SysUser
         exists = db.query(SysUser).filter(
             SysUser.phone == body.phone, SysUser.phone_verified == True
         ).first()
