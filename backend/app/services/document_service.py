@@ -378,10 +378,23 @@ def list_items(db: Session, library_id: int, viewer_no: Optional[int] = None,
     query = _apply_sort(query, DocItem, sort_by)
     total = query.count()
     items = query.offset((page - 1) * page_size).limit(page_size).all()
+
+    # 批量查询关联任务的 asr_model
+    from app.models.task import TranscribeTask
+    task_ids = [i.task_id for i in items]
+    tasks = db.query(TranscribeTask.task_id, TranscribeTask.asr_model).filter(TranscribeTask.task_id.in_(task_ids)).all()
+    asr_map = {t.task_id: t.asr_model for t in tasks}
+
+    item_dicts = []
+    for i in items:
+        d = i.to_dict()
+        d["asr_model"] = asr_map.get(i.task_id)
+        item_dicts.append(d)
+
     return {
         "total": total, "page": page, "page_size": page_size,
         "library": lib.to_dict(),
-        "items": [i.to_dict() for i in items],
+        "items": item_dicts,
     }
 
 
@@ -670,6 +683,7 @@ def search_completed_tasks(db: Session, user_no: int, keyword: str = "",
                 "smart_title": t.smart_title,
                 "original_filename": t.original_filename,
                 "duration": t.duration,
+                "asr_model": t.asr_model,
                 "created_at": t.created_at.isoformat() if t.created_at else None,
             }
             for t in items

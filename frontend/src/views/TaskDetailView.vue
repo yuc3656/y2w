@@ -607,15 +607,16 @@ onUnmounted(stopPolling)
   backdrop-filter: blur(8px);
 }
 .text-act-btn:hover {
-  color: var(--y2w-green);
-  border-color: rgba(42,219,92,0.3);
-  background: rgba(28,28,28,0.9);
+  color: var(--y2w-text-h);
+  border-color: rgba(20,80,35,0.4);
+  background: rgba(20,80,35,0.2);
 }
 .retry-opt-btn {
-  color: var(--y2w-green);
+  color: var(--y2w-text-h);
 }
 .retry-opt-btn:hover {
-  background: rgba(28,28,28,0.9);
+  background: rgba(230,162,60,0.12);
+  border-color: rgba(230,162,60,0.3);
 }
 .retry-opt-btn:disabled {
   opacity: 0.5;

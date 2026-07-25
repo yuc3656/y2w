@@ -53,16 +53,21 @@
             </div>
             <span v-if="lib.doc_count" class="card-count">{{ lib.doc_count }}篇</span>
             <div v-if="activeTab === 'my' && !lib.deleted" class="card-actions">
-              <button class="card-action-btn" @click="openEdit(lib, $event)" title="编辑">
+              <el-button size="small" class="action-btn" @click="openEdit(lib, $event)" title="编辑">
                 <el-icon :size="14"><Edit /></el-icon>
-              </button>
+              </el-button>
               <el-popconfirm title="确定删除此文档库？" @confirm="handleDelete(lib.id)" @click.stop>
                 <template #reference>
-                  <button class="card-action-btn card-action-btn--del" @click.stop title="删除">
+                  <el-button size="small" class="action-btn action-btn-delete" @click.stop title="删除">
                     <el-icon :size="14"><Delete /></el-icon>
-                  </button>
+                  </el-button>
                 </template>
               </el-popconfirm>
+            </div>
+            <div v-if="activeTab === 'shared' && !lib.deleted" class="card-actions">
+              <el-button size="small" class="action-btn action-btn-share" @click="handleShare(lib, $event)" title="分享">
+                <el-icon :size="14"><Promotion /></el-icon>
+              </el-button>
             </div>
           </div>
           <div class="card-body">
@@ -168,7 +173,7 @@
 import { ref, reactive, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Search } from '@element-plus/icons-vue'
+import { Search, Promotion } from '@element-plus/icons-vue'
 import api from '../utils/api.js'
 import { showCaptcha } from '../utils/captcha.js'
 
@@ -345,6 +350,17 @@ function goLibrary(lib) {
   router.push({ path: `/library/${lib.id}`, query: activeTab.value === 'shared' ? { tab: 'shared' } : {} })
 }
 
+function handleShare(lib, e) {
+  e.stopPropagation()
+  const url = `${window.location.origin}/library/${lib.id}?tab=shared`
+  const text = `推荐一个优质文档库「${lib.title}」，内含${lib.doc_count || 0}篇精选文档，快来查看吧！\n${url}`
+  navigator.clipboard.writeText(text).then(() => {
+    ElMessage.success('推荐词已复制，快去分享吧')
+  }).catch(() => {
+    ElMessage.error('复制失败，请手动复制')
+  })
+}
+
 onMounted(() => {
   if (route.query.tab === 'shared') activeTab.value = 'shared'
   const sq = route.query.search
@@ -501,19 +517,19 @@ watch(() => route.query.search, (val) => {
 .card-review-tag.pending { color: #e6a23c; }
 
 .card-actions {
-  position: absolute; top: 8px; right: 8px;
-  display: flex; gap: 4px; opacity: 0;
+  position: absolute; top: 6px; right: 6px;
+  display: flex; gap: 1px; opacity: 0;
   transition: opacity 0.2s;
 }
 .library-card:hover .card-actions { opacity: 1; }
-.card-action-btn {
-  width: 28px; height: 28px; border-radius: 6px;
-  background: rgba(0,0,0,0.55); border: none; cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-  color: rgba(255,255,255,0.7); transition: all 0.2s;
+.card-actions .action-btn { min-width: 24px !important; height: 24px !important; padding: 0 !important; font-size: 12px !important; }
+.card-actions .action-btn + .action-btn { margin-left: 1.5px !important; }
+.card-actions .action-btn-delete:hover { color: var(--y2w-text-muted) !important; }
+.card-actions .action-btn-share:hover {
+  background: rgba(20,80,35,0.2) !important;
+  border-color: rgba(20,80,35,0.4) !important;
+  color: var(--y2w-text-muted) !important;
 }
-.card-action-btn:hover { background: rgba(0,0,0,0.75); color: var(--y2w-green); }
-.card-action-btn--del:hover { color: #f56c6c; }
 
 /* 封面上传 */
 .cover-upload { display: flex; flex-direction: column; gap: 6px; width: 65%; }
@@ -594,20 +610,35 @@ watch(() => route.query.search, (val) => {
 }
 
 .doc-dialog-footer {
-  display: flex; justify-content: flex-end; gap: 8px;
+  display: flex; justify-content: flex-end;
 }
 .doc-dialog-footer .cancel-btn {
+  margin-right: -1px !important;
   background: rgba(255,255,255,0.06) !important;
-  border-color: rgba(255,255,255,0.1) !important;
+  border: 1px solid rgba(255,255,255,0.10) !important;
+  border-radius: var(--y2w-r-sm) !important;
   color: var(--y2w-text-muted) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.10),
+    inset 0 -1px 0 rgba(255,255,255,0.04),
+    inset 1px 0 0 rgba(255,255,255,0.04),
+    inset -1px 0 0 rgba(255,255,255,0.04),
+    0 1px 3px rgba(0,0,0,0.15) !important;
 }
 .doc-dialog-footer .cancel-btn:hover {
-  background: rgba(255,255,255,0.1) !important; color: #fff !important;
+  background: rgba(245,108,108,0.1) !important;
+  border-color: rgba(245,108,108,0.25) !important;
+  color: var(--y2w-text-muted) !important;
+}
+.doc-dialog-footer .cancel-btn:focus-visible {
+  background: rgba(245,108,108,0.1) !important;
+  border-color: rgba(245,108,108,0.25) !important;
+  color: var(--y2w-text-muted) !important;
 }
 .doc-dialog-footer .create-btn {
   background: rgba(255,255,255,0.06) !important;
   border-color: rgba(255,255,255,0.10) !important;
-  color: #d9d9d6 !important; font-weight: 600;
+  color: var(--y2w-text-muted) !important; font-weight: 600;
   border-radius: var(--y2w-r-sm) !important;
   box-shadow:
     inset 0 1px 0 rgba(255,255,255,0.10),

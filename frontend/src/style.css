@@ -246,10 +246,10 @@ a:hover { color: var(--y2w-green-light); }
   background: rgba(245,108,108,0.08) !important; border-color: rgba(245,108,108,0.25) !important; color: #f56c6c !important;
   box-shadow: inset 0 1px 0 rgba(245,108,108,0.08), 0 1px 3px rgba(0,0,0,0.15) !important;
 }
-.action-btn-retry { color: var(--y2w-green) !important; }
+.action-btn-retry { color: var(--y2w-text-h) !important; }
 .action-btn-retry:hover {
-  background: rgba(42,219,92,0.08) !important; border-color: rgba(42,219,92,0.25) !important; color: var(--y2w-green-light) !important;
-  box-shadow: inset 0 1px 0 rgba(42,219,92,0.08), 0 1px 3px rgba(0,0,0,0.15) !important;
+  background: rgba(230,162,60,0.12) !important; border-color: rgba(230,162,60,0.3) !important; color: var(--y2w-text-h) !important;
+  box-shadow: inset 0 1px 0 rgba(230,162,60,0.08), 0 1px 3px rgba(0,0,0,0.15) !important;
 }
 
 /* -- Table Cell Mono Text -- */
@@ -272,14 +272,14 @@ a:hover { color: var(--y2w-green-light); }
   color: #f56c6c !important;
 }
 .action-btn-retry {
-  background: rgba(42,219,92,0.08) !important;
-  border-color: rgba(42,219,92,0.2) !important;
-  color: var(--y2w-green) !important;
+  background: rgba(255,255,255,0.04) !important;
+  border-color: rgba(255,255,255,0.08) !important;
+  color: var(--y2w-text-h) !important;
 }
 .action-btn-retry:hover {
-  background: rgba(42,219,92,0.16) !important;
-  border-color: rgba(42,219,92,0.35) !important;
-  color: var(--y2w-green-light) !important;
+  background: rgba(230,162,60,0.12) !important;
+  border-color: rgba(230,162,60,0.3) !important;
+  color: var(--y2w-text-h) !important;
 }
 
 /* -- Tag -- */

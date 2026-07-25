@@ -43,7 +43,11 @@
             </div>
           </div>
           <div class="item-body" @click="goTask(it.task_id)">
-            <p class="item-title">{{ it.title }}</p>
+            <p class="item-title">
+              <span v-if="it.asr_model === 'sensevoice'" class="asr-tag asr-y2w">Y2W</span>
+              <span v-else-if="it.asr_model" class="asr-tag asr-doubao">豆包</span>
+              {{ it.title }}
+            </p>
             <p class="item-desc" v-if="it.description">{{ it.description }}</p>
             <p class="item-meta">{{ it.created_at?.slice(0, 10) }}</p>
           </div>
@@ -118,7 +122,11 @@
             @click="selectedTask = t"
           >
             <div class="task-item-main">
-              <p class="task-title">{{ t.smart_title || t.original_filename }}</p>
+              <p class="task-title">
+                <span v-if="t.asr_model === 'sensevoice'" class="asr-tag asr-y2w">Y2W</span>
+                <span v-else-if="t.asr_model" class="asr-tag asr-doubao">豆包</span>
+                {{ t.smart_title || t.original_filename }}
+              </p>
               <p class="task-meta">{{ t.original_filename }} · {{ (t.duration/60).toFixed(1) }}分钟 · {{ t.created_at?.slice(0,10) }}</p>
             </div>
             <el-icon class="task-item-arrow" :size="16"><ArrowRight /></el-icon>
@@ -266,7 +274,7 @@ const items = ref([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = 50
-const sortBy = ref('created')
+const sortBy = ref('title')
 const showAddDialog = ref(false)
 const selectedTask = ref(null)
 const filterKeyword = ref('')
@@ -570,7 +578,32 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
 .item-cover-default { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--y2w-green); }
 
 .item-body { flex: 1; cursor: pointer; min-width: 0; }
-.item-title { font-size: 13px; font-weight: 600; color: var(--y2w-text-primary); font-family: var(--y2w-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item-title { font-size: 13px; font-weight: 600; color: var(--y2w-text-primary); font-family: var(--y2w-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
+.asr-tag {
+  font-size: 10px;
+  padding: 0px 4px;
+  border-radius: 3px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+.asr-y2w {
+  color: var(--y2w-green);
+  background: rgba(42,219,92,0.1);
+  border: 1px solid rgba(42,219,92,0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(42,219,92,0.12),
+    inset 0 -1px 0 rgba(42,219,92,0.04),
+    0 1px 2px rgba(0,0,0,0.12);
+}
+.asr-doubao {
+  color: #e6a23c;
+  background: rgba(230,162,60,0.1);
+  border: 1px solid rgba(230,162,60,0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(230,162,60,0.12),
+    inset 0 -1px 0 rgba(230,162,60,0.04),
+    0 1px 2px rgba(0,0,0,0.12);
+}
 .item-desc { font-size: 11px; color: var(--y2w-text-muted); margin-top: 2px; }
 .item-meta { font-size: 10px; color: rgba(255,255,255,0.25); margin-top: 2px; }
 
@@ -615,16 +648,21 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
 }
 
 .cancel-btn {
-  background: rgba(255,255,255,0.04) !important;
-  border: 1px solid rgba(255,255,255,0.08) !important;
+  background: rgba(255,255,255,0.06) !important;
+  border: 1px solid rgba(255,255,255,0.10) !important;
   border-radius: var(--y2w-r-sm) !important;
   color: var(--y2w-text-muted) !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 1px 2px rgba(0,0,0,0.1) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.10),
+    inset 0 -1px 0 rgba(255,255,255,0.04),
+    inset 1px 0 0 rgba(255,255,255,0.04),
+    inset -1px 0 0 rgba(255,255,255,0.04),
+    0 1px 3px rgba(0,0,0,0.15) !important;
 }
 .el-button.cancel-btn:hover {
-  background: rgba(255,255,255,0.08) !important;
-  border-color: rgba(255,255,255,0.12) !important;
-  color: var(--y2w-text) !important;
+  background: rgba(245,108,108,0.1) !important;
+  border-color: rgba(245,108,108,0.25) !important;
+  color: var(--y2w-text-muted) !important;
 }
 
 .confirm-btn {
@@ -658,7 +696,7 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
 }
 .task-item + .task-item { margin-top: 4px; }
 .task-item-main { flex: 1; min-width: 0; }
-.task-title { font-size: 13px; font-weight: 600; color: var(--y2w-text-primary); font-family: var(--y2w-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-title { font-size: 13px; font-weight: 600; color: var(--y2w-text-primary); font-family: var(--y2w-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
 .task-meta { font-size: 11px; color: var(--y2w-text-muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-item-arrow { color: var(--y2w-text-muted); flex-shrink: 0; opacity: 0; transition: opacity 0.15s; }
 .task-item:hover .task-item-arrow { opacity: 0.5; }
@@ -724,10 +762,64 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
 </style>
 
 <style>
-.doc-dialog .el-radio__input.is-checked .el-radio__inner { border-color: var(--y2w-green) !important; background: transparent !important; }
-.doc-dialog .el-radio__input.is-checked .el-radio__inner::after { background: var(--y2w-green) !important; }
-.doc-dialog .el-radio__input.is-checked + .el-radio__label { color: var(--y2w-green) !important; }
+/* Radio 选中圆点液态玻璃效果 */
+.doc-dialog .el-radio__inner {
+  background: rgba(255,255,255,0.04) !important;
+  border: 1px solid rgba(255,255,255,0.15) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.08),
+    inset 0 -1px 0 rgba(255,255,255,0.03),
+    0 1px 2px rgba(0,0,0,0.12) !important;
+  transition: all 0.2s ease !important;
+}
+.doc-dialog .el-radio__inner:hover {
+  border-color: rgba(255,255,255,0.25) !important;
+  background: rgba(255,255,255,0.06) !important;
+}
+.doc-dialog .el-radio__input.is-checked .el-radio__inner {
+  background: rgba(255,255,255,0.1) !important;
+  border-color: rgba(255,255,255,0.2) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.12),
+    inset 0 -1px 0 rgba(255,255,255,0.04),
+    inset 1px 0 0 rgba(255,255,255,0.04),
+    inset -1px 0 0 rgba(255,255,255,0.04),
+    0 1px 3px rgba(0,0,0,0.15) !important;
+}
+.doc-dialog .el-radio__input.is-checked .el-radio__inner::after {
+  background: linear-gradient(155deg, rgba(150,240,160,0.95) 0%, rgba(42,219,92,0.85) 40%, rgba(20,100,40,0.95) 100%) !important;
+  box-shadow:
+    inset 0 1px 2px rgba(255,255,255,0.35),
+    inset 0 -1px 1px rgba(0,0,0,0.2),
+    0 0 4px rgba(42,219,92,0.3) !important;
+  width: 8px !important;
+  height: 8px !important;
+}
+.doc-dialog .el-radio__input.is-checked + .el-radio__label { color: var(--y2w-text-h) !important; }
 @media (max-width: 640px) {
   .filter-date { width: 100% !important; }
+}
+</style>
+
+<style>
+/* Radio 选中圆点液态玻璃效果（非 scoped，确保优先级） */
+.doc-dialog .el-radio__input.is-checked .el-radio__inner {
+  background: rgba(255,255,255,0.06) !important;
+  border-color: rgba(255,255,255,0.15) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.10),
+    inset 0 -1px 0 rgba(255,255,255,0.04),
+    0 1px 3px rgba(0,0,0,0.15) !important;
+}
+.doc-dialog .el-radio__input.is-checked .el-radio__inner::after {
+  width: 8px !important;
+  height: 8px !important;
+  background: linear-gradient(160deg, rgba(180,245,190,0.7) 0%, rgba(42,219,92,0.5) 30%, rgba(15,70,30,0.85) 70%, rgba(10,50,22,0.9) 100%) !important;
+  background-color: transparent !important;
+  box-shadow:
+    inset 0 2px 3px rgba(255,255,255,0.6),
+    inset 0 -2px 2px rgba(0,0,0,0.25),
+    0 0 8px rgba(42,219,92,0.4),
+    0 0 2px rgba(255,255,255,0.2) !important;
 }
 </style>

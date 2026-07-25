@@ -1246,11 +1246,21 @@ onUnmounted(() => {
 }
 .asr-y2w {
   color: var(--y2w-green);
-  background: rgba(42, 219, 92, 0.1);
+  background: rgba(42,219,92,0.1);
+  border: 1px solid rgba(42,219,92,0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(42,219,92,0.12),
+    inset 0 -1px 0 rgba(42,219,92,0.04),
+    0 1px 2px rgba(0,0,0,0.12);
 }
 .asr-doubao {
   color: #e6a23c;
-  background: rgba(230, 162, 60, 0.1);
+  background: rgba(230,162,60,0.1);
+  border: 1px solid rgba(230,162,60,0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(230,162,60,0.12),
+    inset 0 -1px 0 rgba(230,162,60,0.04),
+    0 1px 2px rgba(0,0,0,0.12);
 }
 
 .error-text {
