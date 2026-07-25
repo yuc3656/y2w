@@ -562,6 +562,80 @@ async def download_result(
     )
 
 
+@router.post("/{task_id}/retry-optimization", summary="重试生成优化文本")
+async def retry_optimization(
+    task_id: str,
+    background_tasks: BackgroundTasks,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """
+    重试生成优化文本：当优化文本为空时，重新调用 LLM 生成优化文本
+
+    - 仅支持 status=COMPLETED 的任务
+    - 需要有原始转写文本（transcript.txt）
+    """
+    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+    if not task:
+        raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
+    _check_task_ownership(task, user)
+
+    if task.status != TaskStatus.COMPLETED:
+        raise HTTPException(status_code=400, detail="只能对已完成的任务重试优化文本")
+
+    if not task.result_path:
+        raise HTTPException(status_code=400, detail="任务缺少转写结果，无法重试")
+
+    result_dir = Path(task.result_path)
+    transcript_file = result_dir / "transcript.txt"
+    if not transcript_file.exists():
+        raise HTTPException(status_code=400, detail="原始转写文本不存在，无法重试")
+
+    optimized_file = result_dir / "optimized.txt"
+    if optimized_file.exists():
+        content = optimized_file.read_text(encoding="utf-8").strip()
+        if content:
+            raise HTTPException(status_code=400, detail="优化文本已存在，无需重试")
+
+    async def _do_optimize():
+        from app.services.llm_service import LLMTextService
+
+        try:
+            transcript = transcript_file.read_text(encoding="utf-8")
+            if not transcript.strip():
+                logger.warning(f"[{task_id}] Transcript is empty, skip optimization")
+                return
+
+            logger.info(f"[{task_id}] Retrying text optimization, transcript_len={len(transcript)}...")
+            llm_service = LLMTextService()
+            optimized_text = await llm_service.optimize_text(transcript)
+
+            if optimized_text and optimized_text.strip():
+                opt_path = result_dir / "optimized.txt"
+                opt_path.write_text(optimized_text, encoding="utf-8")
+
+                # 更新 Markdown 文件
+                md_path = result_dir / "transcript.md"
+                if md_path.exists():
+                    md_content = md_path.read_text(encoding="utf-8")
+                    if "## 优化后文本" not in md_content:
+                        md_content += f"\n## 优化后文本\n\n{optimized_text}\n"
+                        md_path.write_text(md_content, encoding="utf-8")
+
+                logger.info(f"[{task_id}] Text optimization retry succeeded, saved to {opt_path}")
+            else:
+                logger.warning(f"[{task_id}] Text optimization returned empty result")
+        except Exception as e:
+            logger.error(f"[{task_id}] Text optimization retry failed: {type(e).__name__}: {e}", exc_info=True)
+
+    background_tasks.add_task(_do_optimize)
+
+    return {
+        "task_id": task_id,
+        "message": "优化文本重新生成中，请稍后刷新页面查看",
+    }
+
+
 @router.delete("/{task_id}", summary="删除转写任务")
 async def delete_task(
     task_id: str,

@@ -145,17 +145,25 @@
         <!-- 原始转写 -->
         <transition name="slide-fade" mode="out-in">
           <div v-if="viewMode === 'raw'" key="raw" class="text-content">
-            <button class="copy-btn" @click="copyText(task.transcript, '转写内容')" title="复制">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-              复制
-            </button>
+            <div class="hover-actions">
+              <button class="text-act-btn" @click="copyText(task.transcript, '转写内容')" title="复制">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                复制
+              </button>
+            </div>
             <pre>{{ task.transcript || '暂无转写内容' }}</pre>
           </div>
           <div v-else-if="viewMode === 'optimized'" key="optimized" class="text-content">
-            <button class="copy-btn" @click="copyText(task.optimized_text, '优化文本')" title="复制">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-              复制
-            </button>
+            <div class="hover-actions">
+              <button v-if="!task.optimized_text && task.status === 'completed'" class="text-act-btn retry-opt-btn" @click="handleRetryOptimization" :disabled="retryingOpt" title="重新生成">
+                <el-icon :size="12"><RefreshRight /></el-icon>
+                {{ retryingOpt ? '生成中...' : '重试' }}
+              </button>
+              <button class="text-act-btn" @click="copyText(task.optimized_text, '优化文本')" title="复制">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                复制
+              </button>
+            </div>
             <pre>{{ task.optimized_text || '暂无优化文本' }}</pre>
           </div>
           <div v-else key="utterances" class="utterances-content">
@@ -240,6 +248,7 @@ const viewTabs = [
 const viewTabIndex = computed(() => viewTabs.findIndex(t => t.value === viewMode.value))
 let pollTimer = null
 const retrying = ref(false)
+const retryingOpt = ref(false)
 
 async function handleRetry() {
   retrying.value = true
@@ -250,6 +259,31 @@ async function handleRetry() {
   } catch (e) {
     ElMessage.error(e.message || '重试失败')
     retrying.value = false
+  }
+}
+
+async function handleRetryOptimization() {
+  retryingOpt.value = true
+  try {
+    await api.post(`/tasks/${taskId}/retry-optimization`)
+    ElMessage.success('优化文本重新生成中，请稍候...')
+    // 轮询等待优化完成
+    const poll = setInterval(async () => {
+      await loadTask()
+      if (task.value?.optimized_text) {
+        clearInterval(poll)
+        retryingOpt.value = false
+        ElMessage.success('优化文本已生成')
+      }
+    }, 3000)
+    // 60秒超时
+    setTimeout(() => {
+      clearInterval(poll)
+      retryingOpt.value = false
+    }, 60000)
+  } catch (e) {
+    ElMessage.error(e.message || '重试失败')
+    retryingOpt.value = false
   }
 }
 
@@ -541,34 +575,51 @@ onUnmounted(stopPolling)
   overflow-y: auto;
   border: 1px solid rgba(255,255,255,0.06);
 }
-.copy-btn {
+.hover-actions {
   position: absolute;
   top: 10px;
   right: 10px;
   z-index: 2;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  font-size: 12px;
-  font-family: var(--y2w-font);
-  color: var(--y2w-text-muted);
-  background: rgba(30,30,30,0.10);
-  border: 1px solid rgba(255,255,255,0.06);
-  border-radius: var(--y2w-r-sm);
-  cursor: pointer;
+  gap: 6px;
   opacity: 0;
   pointer-events: none;
   transition: all var(--y2w-duration) var(--y2w-ease);
 }
-.text-content:hover .copy-btn {
+.text-content:hover .hover-actions {
   opacity: 1;
   pointer-events: auto;
 }
-.copy-btn:hover {
+.text-act-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-family: var(--y2w-font);
+  color: var(--y2w-text-h);
+  background: rgba(22,22,22,0.82);
+  border: 1px solid rgba(255,255,255,0.14);
+  border-radius: var(--y2w-r-sm);
+  cursor: pointer;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+  backdrop-filter: blur(8px);
+}
+.text-act-btn:hover {
   color: var(--y2w-green);
   border-color: rgba(42,219,92,0.3);
-  background: rgba(42,219,92,0.08);
+  background: rgba(28,28,28,0.9);
+}
+.retry-opt-btn {
+  color: var(--y2w-green);
+}
+.retry-opt-btn:hover {
+  background: rgba(28,28,28,0.9);
+}
+.retry-opt-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
 
 /* -- Utterances -- */
