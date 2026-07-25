@@ -448,7 +448,35 @@ input:-webkit-autofill:focus {
 /* -- Popconfirm & Popper -- */
 .el-popconfirm { --el-popconfirm-title-font-size: 14px !important; }
 .el-popconfirm__icon { display: none !important; }
-.el-popconfirm__action { text-align: center !important; }
+.el-popconfirm__action { text-align: center !important; display: flex !important; gap: 3px !important; justify-content: center !important; }
+.el-popconfirm__action .el-button {
+  background: rgba(255,255,255,0.06) !important;
+  border: 1px solid rgba(255,255,255,0.10) !important;
+  color: var(--y2w-text-muted) !important;
+  border-radius: var(--y2w-r-sm) !important;
+  font-size: 12px !important;
+  padding: 4px 10px !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.10),
+    inset 0 -1px 0 rgba(255,255,255,0.04),
+    inset 1px 0 0 rgba(255,255,255,0.04),
+    inset -1px 0 0 rgba(255,255,255,0.04),
+    0 1px 3px rgba(0,0,0,0.15) !important;
+}
+.el-popconfirm__action .el-button:hover {
+  background: rgba(255,255,255,0.08) !important;
+  border-color: rgba(255,255,255,0.12) !important;
+}
+.el-popconfirm__action .el-button--primary {
+  background: rgba(255,255,255,0.06) !important;
+  border: 1px solid rgba(255,255,255,0.10) !important;
+  color: var(--y2w-text-muted) !important;
+}
+.el-popconfirm__action .el-button--primary:hover {
+  background: rgba(245,108,108,0.1) !important;
+  border-color: rgba(245,108,108,0.25) !important;
+  color: var(--y2w-text-muted) !important;
+}
 .el-popper { background: rgba(10,10,10,0.93) !important; border: 1px solid rgba(255,255,255,0.10) !important; color: var(--y2w-text-h) !important; border-radius: var(--y2w-r-md) !important; box-shadow: 0 4px 20px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.06) !important; }
 .el-popper.is-light { background: rgba(10,10,10,0.93) !important; border: 1px solid rgba(255,255,255,0.10) !important; }
 .el-popper.is-light .el-popper__arrow::before { background: rgba(10,10,10,0.93) !important; border: 1px solid rgba(255,255,255,0.10) !important; }

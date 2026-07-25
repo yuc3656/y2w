@@ -227,11 +227,14 @@
             <template #default="{ row }">
               <template v-if="row.user_type !== 'top'">
                 <div class="action-btns">
-                  <el-button
-                    size="small"
-                    class="action-btn action-btn-cancel"
-                    @click="handleToggleStatus(row)"
-                  >{{ row.status === 'active' ? '禁用' : '启用' }}</el-button>
+                  <el-popconfirm :title="`确定${row.status === 'active' ? '禁用' : '启用'}该用户？`" @confirm="handleToggleStatus(row)">
+                    <template #reference>
+                      <el-button
+                        size="small"
+                        class="action-btn action-btn-cancel"
+                      >{{ row.status === 'active' ? '禁用' : '启用' }}</el-button>
+                    </template>
+                  </el-popconfirm>
                   <el-button
                     v-if="isTopUser"
                     size="small"
@@ -532,16 +535,11 @@ async function handleToggleStatus(row) {
   const newStatus = row.status === 'active' ? 'disabled' : 'active'
   const action = newStatus === 'disabled' ? '禁用' : '启用'
   try {
-    await ElMessageBox.confirm(`确定要${action}用户 "${row.display_name || row.username}" 吗？`, '确认', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      type: '',
-    })
     await api.put('/user/status', { user_no: row.user_no, status: newStatus })
     ElMessage.success(`已${action}`)
     loadUserList()
-  } catch {
-    // 取消
+  } catch (e) {
+    ElMessage.error(e.message || '操作失败')
   }
 }
 
