@@ -131,7 +131,7 @@
     <!-- Main Content with page transition -->
     <main class="app-main" :class="{ 'app-main--full': !showHeader }">
       <router-view v-slot="{ Component }">
-        <transition name="slide-fade" mode="out-in">
+        <transition name="slide-fade">
           <component :is="Component" />
         </transition>
       </router-view>
@@ -315,7 +315,6 @@ watch(() => authState.user, (newUser) => {
 .header-content {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   width: 100%;
   max-width: 1800px;
   margin: 0 auto;
@@ -683,6 +682,8 @@ watch(() => authState.user, (newUser) => {
   margin: 0 auto;
   width: 100%;
   padding: 20px 20px 36px;
+  position: relative;
+  min-height: calc(100vh - 60px);
 }
 .app-main--full {
   max-width: 100%;
