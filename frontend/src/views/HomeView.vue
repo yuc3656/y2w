@@ -92,8 +92,9 @@
         ref="uploadRef"
         class="upload-area"
         drag
+        multiple
         :auto-upload="false"
-        :limit="1"
+        :limit="3"
         :on-change="handleFileChange"
         :on-remove="handleFileRemove"
         :on-exceed="handleExceed"
@@ -122,15 +123,15 @@
             <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
           </svg>
           <p class="upload-hint">拖拽文件到此处，或 <em>点击上传</em></p>
-          <p class="upload-sub">支持 mp4/avi/mkv/mov/mp3/wav/flac/m4a 格式</p>
+          <p class="upload-sub">支持 mp4/avi/mkv/mov/mp3/wav/flac/m4a 格式，最多同时3个文件</p>
         </div>
       </el-upload>
 
       <div class="upload-actions">
         <button
           class="start-btn"
-          :class="{ 'is-loading': uploading, 'is-disabled': inputMode === 'upload' ? !selectedFile : !videoUrl }"
-          :disabled="inputMode === 'upload' ? !selectedFile : !videoUrl"
+          :class="{ 'is-loading': uploading, 'is-disabled': inputMode === 'upload' ? !selectedFiles.length : !videoUrl }"
+          :disabled="inputMode === 'upload' ? !selectedFiles.length : !videoUrl"
           @click="inputMode === 'upload' ? handleUpload() : handleUrlSubmit()"
         >
           <svg v-if="!uploading" class="start-btn-vortex" viewBox="0 0 32 32" width="18" height="18">
@@ -177,7 +178,10 @@
             <!-- 上传中：旋转边框+进度弧长 -->
             <div v-if="row.status === 'uploading'" class="status-spin-wrapper">
               <div class="status-spin-border status-spin-upload" :style="{ '--progress': getUploadProgress(row.task_id) + '%' }"></div>
-              <span class="status-badge status-uploading">上传中</span>
+              <transition name="status-fade" mode="out-in">
+                <span v-if="shouldShowProgress(row.task_id)" :key="'p'" class="status-badge status-uploading">{{ getUploadProgress(row.task_id) }}%</span>
+                <span v-else :key="'t'" class="status-badge status-uploading">上传中</span>
+              </transition>
             </div>
             <!-- 转写中：旋转边框+毛玻璃 -->
             <div v-else-if="row.status === 'processing'" class="status-spin-wrapper">
@@ -332,7 +336,7 @@ import api from '../utils/api.js'
 import { isAdmin, authState } from '../utils/auth'
 
 const uploadRef = ref(null)
-const selectedFile = ref(null)
+const selectedFiles = ref([])
 const uploading = ref(false)
 const loading = ref(false)
 const tasks = ref([])
@@ -361,16 +365,16 @@ const modeOptions = [
 let pollTimer = null
 
 // 文件选择
-function handleFileChange(file) {
-  selectedFile.value = file.raw
+function handleFileChange(file, fileList) {
+  selectedFiles.value = fileList.map(f => f.raw)
 }
 
-function handleFileRemove() {
-  selectedFile.value = null
+function handleFileRemove(file, fileList) {
+  selectedFiles.value = fileList.map(f => f.raw)
 }
 
 function handleExceed() {
-  ElMessage.warning('一次只能上传一个文件，请先移除已选文件')
+  ElMessage.warning('最多同时上传3个文件')
 }
 
 // 获取上传进度
@@ -378,46 +382,68 @@ function getUploadProgress(taskId) {
   return uploadingTasks[taskId]?.progress || 0
 }
 
+// 进度/上传中交替显示
+const progressToggle = ref({})
+let progressToggleTimer = null
+
+function shouldShowProgress(taskId) {
+  if (!uploadingTasks[taskId] || getUploadProgress(taskId) <= 0) return false
+  if (!progressToggleTimer) {
+    progressToggleTimer = setInterval(() => {
+      const activeIds = Object.keys(uploadingTasks)
+      if (activeIds.length === 0) {
+        clearInterval(progressToggleTimer)
+        progressToggleTimer = null
+        return
+      }
+      for (const tid of activeIds) {
+        progressToggle.value[tid] = !progressToggle.value[tid]
+      }
+    }, 3000)
+  }
+  return progressToggle.value[taskId] || false
+}
+
 // 判断任务是否正在本地上传（有活跃的XHR）
 function isUploadingLocally(taskId) {
   return uploadingTasks[taskId]?.xhr != null
 }
 
-// 两步异步上传：init + XHR 文件上传（支持 OSS 直传和传统上传两种模式）
+// 两步异步上传：init + XHR 文件上传（支持 OSS 直传和传统上传两种模式，支持多文件）
 async function handleUpload() {
-  if (!selectedFile.value) return
+  if (!selectedFiles.value.length) return
   if (!ensureAsrModelSelected()) return
 
-  const file = selectedFile.value
+  const files = [...selectedFiles.value]
   uploading.value = true
 
   try {
-    // Step 1: 初始化上传任务
-    const initData = await api.post('/tasks/upload/init', null, {
-      params: { filename: file.name, file_size: file.size, asr_model: selectedAsrModel.value },
-      timeout: 10000,
-    })
-    const taskId = initData.task_id
+    // 批量初始化上传任务
+    for (const file of files) {
+      const initData = await api.post('/tasks/upload/init', null, {
+        params: { filename: file.name, file_size: file.size, asr_model: selectedAsrModel.value },
+        timeout: 10000,
+      })
+      const taskId = initData.task_id
 
-    // 立即刷新任务列表，让新任务出现在列表中
-    selectedFile.value = null
+      // 立即开始上传（不等待完成）
+      if (initData.oss_upload_url) {
+        uploadToOSS(file, taskId, initData.oss_upload_url, initData.oss_key)
+      } else {
+        uploadToServer(file, taskId)
+      }
+    }
+
+    // 清空选择并刷新列表
+    selectedFiles.value = []
     uploadRef.value?.clearFiles()
     uploading.value = false
     await loadTasks()
     startPolling()
 
-    // 提示上传已开始（OSS 直传或传统上传）
-    ElMessage.success('上传任务已创建，正在上传文件…')
-
-    // 判断是否有 OSS 直传凭证
-    if (initData.oss_upload_url) {
-      await uploadToOSS(file, taskId, initData.oss_upload_url, initData.oss_key)
-    } else {
-      await uploadToServer(file, taskId)
-    }
+    ElMessage.success(`已创建 ${files.length} 个上传任务`)
 
   } catch (e) {
-    // init 步骤失败
     uploading.value = false
     ElMessage.error(e.message || '初始化上传任务失败')
   }
@@ -592,7 +618,7 @@ function switchMode(mode) {
   if (mode === 'upload') {
     videoUrl.value = ''
   } else {
-    selectedFile.value = null
+    selectedFiles.value = []
     uploadRef.value?.clearFiles()
   }
 }
@@ -1211,6 +1237,16 @@ onUnmounted(() => {
   to { transform: rotate(360deg); }
 }
 
+/* 上传状态切换动画 */
+.status-fade-enter-active,
+.status-fade-leave-active {
+  transition: opacity 0.3s ease;
+}
+.status-fade-enter-from,
+.status-fade-leave-to {
+  opacity: 0;
+}
+
 .status-uploading {
   color: var(--y2w-green);
 }
@@ -1223,6 +1259,8 @@ onUnmounted(() => {
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-text-muted);
   line-height: 1.2;
+  min-width: 52px;
+  text-align: center;
 }
 .status-badge.status-uploading,
 .status-badge.status-processing {
