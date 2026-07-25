@@ -205,6 +205,16 @@ def fail_upload_task(db: Session, task_id: str, error_message: str) -> Transcrib
     db.commit()
     db.refresh(task)
     logger.info(f"Upload failed: {task_id}, reason={error_message}")
+
+    # 清理 OSS 文件（如果有）
+    if task.oss_key:
+        try:
+            from app.services.oss_service import delete_object
+            delete_object(task.oss_key)
+            logger.info(f"[{task_id}] OSS file deleted on failure: {task.oss_key}")
+        except Exception as e:
+            logger.warning(f"[{task_id}] Failed to delete OSS file on failure: {e}")
+
     return task
 
 

@@ -1,8 +1,10 @@
 """Y2W AI 工具站 - FastAPI 主应用入口"""
 
+import asyncio
 import logging
 import re
 import time
+from datetime import datetime, timedelta
 from logging.handlers import RotatingFileHandler
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -75,6 +77,44 @@ else:
     logger.info("运行模式: 开发环境（从源码运行）")
 
 
+async def _cleanup_stale_uploads():
+    """定期检查超时的上传任务，自动标记为失败"""
+    from app.database import SessionLocal
+    from app.models.task import TranscribeTask, TaskStatus
+    from app.services.oss_service import delete_object
+
+    STALE_THRESHOLD = timedelta(seconds=90)  # 90秒未收到心跳视为超时
+    CHECK_INTERVAL = 30  # 每30秒检查一次
+
+    while True:
+        try:
+            await asyncio.sleep(CHECK_INTERVAL)
+            db = SessionLocal()
+            try:
+                cutoff = datetime.now() - STALE_THRESHOLD
+                stale_tasks = db.query(TranscribeTask).filter(
+                    TranscribeTask.status == TaskStatus.UPLOADING,
+                    TranscribeTask.updated_at < cutoff,
+                ).all()
+                for task in stale_tasks:
+                    task.status = TaskStatus.FAILED
+                    task.error_message = "上传超时，未检测到文件传输"
+                    logger.warning(f"[{task.task_id}] Upload stale, auto-marked as FAILED (last update: {task.updated_at})")
+                    # 清理 OSS 文件
+                    if task.oss_key:
+                        try:
+                            delete_object(task.oss_key)
+                            logger.info(f"[{task.task_id}] OSS file deleted on stale: {task.oss_key}")
+                        except Exception as e:
+                            logger.warning(f"[{task.task_id}] Failed to delete OSS file on stale: {e}")
+                if stale_tasks:
+                    db.commit()
+            finally:
+                db.close()
+        except Exception as e:
+            logger.error(f"Stale upload cleanup error: {e}")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
@@ -96,9 +136,14 @@ async def lifespan(app: FastAPI):
     logger.info(f"ASR 模型: 豆包录音文件识别模型2.0 (resource_id={settings.asr.resource_id})")
     logger.info(f"默认 LLM 服务: {settings.llm.default_provider}")
 
+    # 启动上传超时检测后台任务
+    cleanup_task = asyncio.create_task(_cleanup_stale_uploads())
+    logger.info("上传超时检测已启动（90秒无心跳自动标记失败）")
+
     yield
 
     # 关闭时
+    cleanup_task.cancel()
     logger.info("Y2W AI 工具站已关闭")
 
 

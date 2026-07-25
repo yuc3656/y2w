@@ -172,6 +172,12 @@
         </div>
       </template>
 
+      <!-- 上传中提示条 -->
+      <div v-if="Object.keys(uploadingTasks).length > 0" class="upload-warn-bar">
+        <el-icon><WarningFilled /></el-icon>
+        <span>文件上传中，请勿刷新或关闭页面</span>
+      </div>
+
       <el-table :data="tasks" style="width: 100%" v-loading="loading" class="dark-table" row-key="task_id">
         <el-table-column label="状态" width="80" align="center">
           <template #default="{ row }">
@@ -332,6 +338,7 @@
 <script setup>
 import { ref, reactive, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
+import { WarningFilled } from '@element-plus/icons-vue'
 import api from '../utils/api.js'
 import { isAdmin, authState } from '../utils/auth'
 
@@ -449,9 +456,27 @@ async function handleUpload() {
   }
 }
 
+// 心跳管理
+const heartbeatTimers = {}
+
+function startHeartbeat(taskId) {
+  stopHeartbeat(taskId)
+  heartbeatTimers[taskId] = setInterval(() => {
+    api.post(`/tasks/${taskId}/heartbeat`).catch(() => {})
+  }, 10000) // 每10秒发送心跳
+}
+
+function stopHeartbeat(taskId) {
+  if (heartbeatTimers[taskId]) {
+    clearInterval(heartbeatTimers[taskId])
+    delete heartbeatTimers[taskId]
+  }
+}
+
 // OSS 直传：PUT 文件到预签名 URL，完成后通知后端
 async function uploadToOSS(file, taskId, ossUploadUrl, ossKey) {
   uploadingTasks[taskId] = { progress: 0, xhr: null }
+  startHeartbeat(taskId)
 
   const xhr = new XMLHttpRequest()
   uploadingTasks[taskId].xhr = xhr
@@ -465,6 +490,7 @@ async function uploadToOSS(file, taskId, ossUploadUrl, ossKey) {
 
   xhr.onload = async () => {
     uploadingTasks[taskId].xhr = null
+    stopHeartbeat(taskId)
     if (xhr.status >= 200 && xhr.status < 300) {
       // OSS 上传成功，通知后端
       uploadingTasks[taskId].progress = 95
@@ -505,6 +531,7 @@ async function uploadToOSS(file, taskId, ossUploadUrl, ossKey) {
       'responseText:', xhr.responseText?.substring(0, 500)
     )
     uploadingTasks[taskId].progress = 0
+    stopHeartbeat(taskId)
     const reason = xhr.status === 0
       ? '请求被拦截（CORS 或 mixed content），请确认：\n1. OSS Bucket 已配置 CORS（方法: PUT+OPTIONS，来源: *，允许头: Content-Type）\n2. 站点和 OSS 均使用 HTTPS'
       : `网络错误 (status=${xhr.status})`
@@ -516,6 +543,7 @@ async function uploadToOSS(file, taskId, ossUploadUrl, ossKey) {
 
   xhr.onabort = () => {
     console.log('[OSS] XHR aborted by user')
+    stopHeartbeat(taskId)
   }
 
   xhr.onloadend = () => {
@@ -533,6 +561,7 @@ async function uploadToOSS(file, taskId, ossUploadUrl, ossKey) {
 // 传统上传：POST FormData 到后端服务器
 function uploadToServer(file, taskId) {
   uploadingTasks[taskId] = { progress: 0, xhr: null }
+  startHeartbeat(taskId)
 
   const formData = new FormData()
   formData.append('file', file)
@@ -548,6 +577,7 @@ function uploadToServer(file, taskId) {
   }
 
   xhr.onload = () => {
+    stopHeartbeat(taskId)
     if (xhr.status >= 200 && xhr.status < 300) {
       uploadingTasks[taskId].progress = 100
       delete uploadingTasks[taskId]
@@ -565,6 +595,7 @@ function uploadToServer(file, taskId) {
 
   xhr.onerror = () => {
     uploadingTasks[taskId].progress = 0
+    stopHeartbeat(taskId)
     delete uploadingTasks[taskId]
     ElMessage.error('网络错误，上传中断')
     api.post(`/tasks/${taskId}/cancel`).catch(() => {})
@@ -589,6 +620,7 @@ async function handleCancelTask(taskId, status) {
     if (uploadingTasks[taskId]?.xhr) {
       uploadingTasks[taskId].xhr.abort()
     }
+    stopHeartbeat(taskId)
     await api.post(`/tasks/${taskId}/cancel`)
     const labelMap = { uploading: '上传', pending: '任务' }
     ElMessage.success(`${labelMap[status] || '任务'}已取消`)
@@ -791,6 +823,15 @@ function statusClass(status) {
   return map[status] || 'status-pending'
 }
 
+// 页面刷新前提醒
+function beforeUnloadHandler(e) {
+  if (Object.keys(uploadingTasks).length > 0) {
+    e.preventDefault()
+    e.returnValue = '有文件正在上传中，刷新页面会取消上传，确定要刷新吗？'
+    return e.returnValue
+  }
+}
+
 onMounted(async () => {
   await loadTasks()
   // 如果页面加载时已有活跃任务，自动启动轮询
@@ -799,6 +840,7 @@ onMounted(async () => {
   )
   if (hasActive) startPolling()
   loadAsrModels()
+  window.addEventListener('beforeunload', beforeUnloadHandler)
 })
 
 // 加载 ASR 模型列表
@@ -838,6 +880,9 @@ function ensureAsrModelSelected() {
 
 onUnmounted(() => {
   stopPolling()
+  // 清理所有心跳定时器
+  Object.keys(heartbeatTimers).forEach(stopHeartbeat)
+  window.removeEventListener('beforeunload', beforeUnloadHandler)
 })
 </script>
 
@@ -989,6 +1034,21 @@ onUnmounted(() => {
   width: 100%;
   font-size: 12px;
   color: var(--y2w-text-muted);
+}
+
+/* 上传中提示条 */
+.upload-warn-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  background: rgba(230,162,60,0.12);
+  border: 1px solid rgba(230,162,60,0.25);
+  border-radius: var(--y2w-r-sm);
+  color: #e6a23c;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 /* -- Upload Tip -- */
