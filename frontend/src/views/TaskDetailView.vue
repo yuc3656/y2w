@@ -143,8 +143,7 @@
         </template>
 
         <!-- 原始转写 -->
-        <transition name="slide-fade" mode="out-in">
-          <div v-if="viewMode === 'raw'" key="raw" class="text-content">
+          <div v-show="viewMode === 'raw'" class="text-content">
             <div class="hover-actions">
               <button class="text-act-btn" @click="copyText(task.transcript, '转写内容')" title="复制">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
@@ -153,7 +152,7 @@
             </div>
             <pre>{{ task.transcript || '暂无转写内容' }}</pre>
           </div>
-          <div v-else-if="viewMode === 'optimized'" key="optimized" class="text-content">
+          <div v-show="viewMode === 'optimized'" class="text-content">
             <div class="hover-actions">
               <button v-if="!task.optimized_text && task.status === 'completed'" class="text-act-btn retry-opt-btn" @click="handleRetryOptimization" :disabled="retryingOpt" title="重新生成">
                 <el-icon :size="12"><RefreshRight /></el-icon>
@@ -166,7 +165,7 @@
             </div>
             <pre>{{ task.optimized_text || '暂无优化文本' }}</pre>
           </div>
-          <div v-else key="utterances" class="utterances-content">
+          <div v-show="viewMode === 'utterances'" class="utterances-content">
             <el-timeline v-if="task.utterances && task.utterances.length">
               <el-timeline-item
                 v-for="(utt, index) in task.utterances"
@@ -179,9 +178,8 @@
             </el-timeline>
             <div v-if="!(task.utterances && task.utterances.length)" class="empty-text">
               暂无时间轴数据<template v-if="task.asr_model === 'sensevoice'">（y2w ASR 不支持时间轴，可切换豆包 ASR 重新提交转写任务）</template>
-            </div>  
+            </div>
           </div>
-        </transition>
       </el-card>
 
       <!-- 导出按钮 -->

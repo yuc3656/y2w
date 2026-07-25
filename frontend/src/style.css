@@ -127,7 +127,7 @@ a:hover { color: var(--y2w-green-light); }
 /* Vue Router 过渡 */
 .slide-fade-enter-active { transition: all 0.3s var(--y2w-ease-out); }
 .slide-fade-leave-active { transition: all 0.15s var(--y2w-ease); }
-.slide-fade-enter-from   { opacity: 0; transform: translateY(8px); }
+.slide-fade-enter-from   { opacity: 0; transform: translateY(6px); }
 .slide-fade-leave-to     { opacity: 0; }
 
 /* ==============================
