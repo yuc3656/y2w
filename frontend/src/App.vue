@@ -29,11 +29,11 @@
           <nav class="header-nav">
             <router-link to="/" class="nav-link" active-class="nav-link--active">
               <el-icon class="nav-icon"><Compass /></el-icon>
-              <span class="nav-text">转文字</span>
+              <span class="nav-text">转文本</span>
             </router-link>
             <router-link to="/library" class="nav-link" active-class="nav-link--active">
               <el-icon class="nav-icon"><Collection /></el-icon>
-              <span class="nav-text">文档库</span>
+              <span class="nav-text">文集</span>
             </router-link>
           </nav>
         </div>
@@ -51,7 +51,7 @@
             @click="$router.push('/profile')"
           >认证手机号</button>
           <div class="header-search" :class="{ 'hide-on-mobile': hideSearchOnMobile }">
-            <el-input v-model="globalSearch" placeholder="搜索文档库..." size="small" clearable class="header-search-input" @keyup.enter="doGlobalSearch">
+            <el-input v-model="globalSearch" placeholder="搜索文集..." size="small" clearable class="header-search-input" autocomplete="off" @keyup.enter="doGlobalSearch">
               <template #prefix><el-icon :size="14"><Search /></el-icon></template>
             </el-input>
           </div>
@@ -131,7 +131,7 @@
     <!-- Main Content with page transition -->
     <main class="app-main" :class="{ 'app-main--full': !showHeader }">
       <router-view v-slot="{ Component }">
-        <transition name="slide-fade">
+        <transition name="slide-fade" mode="out-in">
           <component :is="Component" />
         </transition>
       </router-view>
@@ -297,10 +297,12 @@ watch(() => authState.user, (newUser) => {
 
 /* Header */
 .app-header {
-  background: rgba(0,0,0,0.5);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(20px);
+  background: rgba(15,15,15,0.35);
   border-bottom: 1px solid rgba(255,255,255,0.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.08),
+    inset 0 -1px 0 rgba(255,255,255,0.03),
+    0 1px 3px rgba(0,0,0,0.2);
   display: flex;
   align-items: center;
   padding: 0 20px;
@@ -397,12 +399,24 @@ watch(() => authState.user, (newUser) => {
   flex-shrink: 0;
 }
 .header-search { width: 180px; flex-shrink: 0; }
-.header-search-input :deep(.el-input__wrapper) {
-  background: rgba(255,255,255,0.06) !important; border-color: rgba(255,255,255,0.1) !important;
-  box-shadow: none !important; border-radius: 20px !important;
+.header-search .el-input__wrapper {
+  background: rgba(10,10,10,0.55) !important;
+  border: 1px solid rgba(255,255,255,0.06) !important;
+  box-shadow:
+    inset 0 2px 4px rgba(0,0,0,0.2),
+    inset 0 -1px 0 rgba(255,255,255,0.06) !important;
+  border-radius: 20px !important;
 }
-.header-search-input :deep(.el-input__wrapper:hover) { border-color: rgba(255,255,255,0.2) !important; }
-.header-search-input :deep(.el-input__inner) { color: var(--y2w-text-primary) !important; }
+.header-search .el-input__wrapper:hover {
+  border-color: rgba(255,255,255,0.10) !important;
+}
+.header-search .el-input__wrapper.is-focus {
+  border-color: rgba(255,255,255,0.14) !important;
+  box-shadow:
+    inset 0 2px 4px rgba(0,0,0,0.3),
+    inset 0 -1px 0 rgba(255,255,255,0.08) !important;
+}
+.header-search .el-input__inner { color: var(--y2w-text-primary) !important; }
 
 /* 导航菜单 */
 .header-nav {
@@ -426,6 +440,7 @@ watch(() => authState.user, (newUser) => {
 .nav-link:hover {
   color: rgba(255,255,255,0.92);
   background: rgba(255,255,255,0.04);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
 }
 .nav-link--active {
   color: rgba(255,255,255,0.95);
@@ -482,24 +497,26 @@ watch(() => authState.user, (newUser) => {
 }
 
 .login-trigger {
-  background: transparent;
-  border: 1px solid var(--y2w-border-light);
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-text);
   padding: 4px 14px;
   font-size: 13px;
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
 }
 .login-trigger:hover {
   border-color: var(--y2w-green-border);
   color: var(--y2w-green);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
 }
 
 /* 游客转正按钮 */
 .upgrade-btn {
-  background: rgba(42,219,92,0.15);
-  border: 1px solid rgba(42,219,92,0.35);
+  background: rgba(42,219,92,0.10);
+  border: 1px solid rgba(42,219,92,0.25);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-green);
   padding: 4px 12px;
@@ -508,16 +525,18 @@ watch(() => authState.user, (newUser) => {
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
   white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(42,219,92,0.06);
 }
 .upgrade-btn:hover {
-  background: rgba(42,219,92,0.25);
-  border-color: rgba(42,219,92,0.55);
+  background: rgba(42,219,92,0.16);
+  border-color: rgba(42,219,92,0.40);
   color: #fff;
+  box-shadow: inset 0 1px 0 rgba(42,219,92,0.1);
 }
 
 .phone-badge-btn {
-  background: rgba(245,158,11,0.15);
-  border: 1px solid rgba(245,158,11,0.35);
+  background: rgba(245,158,11,0.10);
+  border: 1px solid rgba(245,158,11,0.25);
   border-radius: var(--y2w-r-sm);
   color: #f59e0b;
   padding: 4px 12px;
@@ -526,11 +545,13 @@ watch(() => authState.user, (newUser) => {
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
   white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(245,158,11,0.06);
 }
 .phone-badge-btn:hover {
-  background: rgba(245,158,11,0.25);
-  border-color: rgba(245,158,11,0.55);
+  background: rgba(245,158,11,0.16);
+  border-color: rgba(245,158,11,0.40);
   color: #fff;
+  box-shadow: inset 0 1px 0 rgba(245,158,11,0.1);
 }
 
 /* 额度电池 */

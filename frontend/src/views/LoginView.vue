@@ -19,7 +19,7 @@
           <span class="brand-char brand-w">w</span>
         </span>
       </div>
-      <p class="login-subtitle">音视频转文字，简单高效</p>
+      <p class="login-subtitle">音视频转文本，简单高效</p>
 
       <!-- 游客访问按钮 -->
       <button class="guest-btn" @click="handleGuestLogin" :disabled="loading">
@@ -43,13 +43,14 @@
 
       <!-- Tab 切换 -->
       <div class="auth-tabs">
+        <div class="auth-tab-slider" :style="authSliderStyle"></div>
         <button class="auth-tab" :class="{ active: activeTab === 'login' }" @click="activeTab = 'login'">登录</button>
         <button class="auth-tab" :class="{ active: activeTab === 'register' }" @click="activeTab = 'register'">注册</button>
         <button class="auth-tab" :class="{ active: activeTab === 'reset' }" @click="activeTab = 'reset'">忘记密码</button>
       </div>
 
       <!-- 登录表单 -->
-      <div v-if="activeTab === 'login'" class="auth-form">
+      <div v-show="activeTab === 'login'" class="auth-form">
         <!-- 登录方式切换 -->
         <div class="login-mode-tabs">
           <button class="login-mode-tab" :class="{ active: loginMode === 'password' }" @click="loginMode = 'password'">账号密码</button>
@@ -82,7 +83,7 @@
       </div>
 
       <!-- 忘记密码表单 -->
-      <div v-if="activeTab === 'reset'" class="auth-form">
+      <div v-show="activeTab === 'reset'" class="auth-form">
         <el-input v-model="resetForm.phone" placeholder="已绑定的手机号" size="large" maxlength="11" />
         <div class="sms-code-row">
           <el-input v-model="resetForm.smsCode" placeholder="短信验证码" size="large" maxlength="6" />
@@ -98,7 +99,7 @@
       </div>
 
       <!-- 注册表单 -->
-      <div v-if="activeTab === 'register'" class="auth-form">
+      <div v-show="activeTab === 'register'" class="auth-form">
         <el-input v-model="registerForm.username" placeholder="登录账号（3-20位字母数字下划线）" :prefix-icon="User" size="large" />
         <el-input v-model="registerForm.displayName" placeholder="用户姓名" :prefix-icon="UserFilled" size="large" />
         <el-input v-model="registerForm.password" type="password" placeholder="密码（6-20位）" :prefix-icon="Lock" size="large" show-password />
@@ -121,7 +122,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock, UserFilled } from '@element-plus/icons-vue'
@@ -131,6 +132,11 @@ import { showCaptcha } from '../utils/captcha'
 
 const router = useRouter()
 const activeTab = ref('login')
+const tabKeys = ['login', 'register', 'reset']
+const authSliderStyle = computed(() => {
+  const idx = tabKeys.indexOf(activeTab.value)
+  return { transform: `translateX(${idx * 100}%)` }
+})
 const loading = ref(false)
 const loginLoading = ref(false)
 const registerLoading = ref(false)
@@ -335,13 +341,11 @@ async function handleResetPassword() {
 
 .login-card {
   width: 420px;
-  background: rgba(30,30,30,0.5);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(30,30,30,0.10);
+  border: 1px solid rgba(255,255,255,0.08);
   border-radius: var(--y2w-r-lg);
   padding: 36px 32px 28px;
-  box-shadow: 0 8px 32px rgba(0,0,0,0.3), 0 0 0 1px rgba(42,219,92,0.08);
+  box-shadow: 0 4px 20px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.05), 0 0 0 1px rgba(42,219,92,0.06);
   position: relative;
   z-index: 1;
 }
@@ -419,10 +423,8 @@ async function handleResetPassword() {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: rgba(255,255,255,0.06);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-text-h);
   font-size: 15px;
@@ -455,30 +457,36 @@ async function handleResetPassword() {
 
 /* Tab 切换 */
 .auth-tabs {
-  display: flex;
+  position: relative; display: flex;
   margin-bottom: 16px;
-  background: rgba(255,255,255,0.04);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(255,255,255,0.03);
   border-radius: var(--y2w-r-sm);
   padding: 3px;
 }
+.auth-tab-slider {
+  position: absolute; top: 3px; left: 3px;
+  width: calc(100% / 3 - 2px); height: calc(100% - 6px);
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -1px 0 rgba(255,255,255,0.04), 0 1px 4px rgba(0,0,0,0.15);
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 0; pointer-events: none;
+}
 .auth-tab {
-  flex: 1;
+  flex: 1; position: relative; z-index: 1;
   padding: 8px 0;
   background: transparent;
   border: none;
-  border-radius: calc(var(--y2w-r-sm) - 2px);
+  border-radius: 6px;
   color: var(--y2w-text-muted);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
-  transition: all var(--y2w-duration) var(--y2w-ease);
+  transition: color 0.25s ease;
 }
 .auth-tab.active {
-  background: rgba(42,219,92,0.12);
-  color: var(--y2w-green);
-  box-shadow: 0 0 8px rgba(42,219,92,0.06);
+  color: var(--y2w-text-h);
 }
 
 /* 登录方式切换 */
@@ -519,10 +527,8 @@ async function handleResetPassword() {
 .captcha-btn {
   white-space: nowrap;
   padding: 0 14px;
-  background: rgba(255,255,255,0.05);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.06);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-green);
   font-size: 13px;
@@ -537,19 +543,17 @@ async function handleResetPassword() {
 .submit-btn {
   width: 100%;
   height: 42px;
-  background: rgba(42,219,92,0.2);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(42,219,92,0.35);
+  background: rgba(42,219,92,0.12);
+  border: 1px solid rgba(42,219,92,0.30);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-green);
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
-  box-shadow: 0 0 12px rgba(42,219,92,0.06);
+  box-shadow: 0 0 8px rgba(42,219,92,0.06), inset 0 1px 0 rgba(42,219,92,0.08);
 }
-.submit-btn:hover:not(:disabled) { background: rgba(42,219,92,0.32); border-color: rgba(42,219,92,0.5); color: #fff; box-shadow: 0 0 16px rgba(42,219,92,0.12); }
+.submit-btn:hover:not(:disabled) { background: rgba(42,219,92,0.18); border-color: rgba(42,219,92,0.45); color: #fff; box-shadow: 0 0 12px rgba(42,219,92,0.1), inset 0 1px 0 rgba(42,219,92,0.1); }
 .submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 @keyframes spinSmooth {

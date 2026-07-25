@@ -1,6 +1,7 @@
 <template>
   <div class="task-detail-view" v-loading="loading">
-    <el-page-header @back="router.back()" class="anim-fade-up">
+    <el-page-header @back="router.back()" class="anim-fade-up clean-back">
+      <template #icon><el-icon><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg></el-icon></template>
       <template #content>
         <span class="page-title">任务详情</span>
       </template>
@@ -169,8 +170,8 @@
               </el-timeline-item>
             </el-timeline>
             <div v-if="!(task.utterances && task.utterances.length)" class="empty-text">
-              暂无时间轴数据<template v-if="task.asr_model === 'sensevoice'">（y2w asr不支持时间轴生成）</template>
-            </div>
+              暂无时间轴数据<template v-if="task.asr_model === 'sensevoice'">（y2w ASR 不支持时间轴，可切换豆包 ASR 重新提交转写任务）</template>
+            </div>  
           </div>
         </transition>
       </el-card>
@@ -217,7 +218,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '../utils/api.js'
@@ -357,7 +358,7 @@ function statusLabel(status) {
   return map[status] || status
 }
 
-onMounted(loadTask)
+onMounted(() => { loadTask(); nextTick(() => { document.querySelectorAll('.clean-back .el-page-header__back').forEach(el => { el.removeAttribute('role'); el.removeAttribute('tabindex'); }) }) })
 onUnmounted(stopPolling)
 </script>
 
@@ -473,9 +474,7 @@ onUnmounted(stopPolling)
   position: relative;
   display: inline-flex;
   gap: 0;
-  background: rgba(255,255,255,0.04);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(255,255,255,0.03);
   padding: 3px;
   border-radius: var(--y2w-r-sm);
 }
@@ -485,9 +484,13 @@ onUnmounted(stopPolling)
   left: 3px;
   width: calc((100% - 6px) / 3);
   height: calc(100% - 6px);
-  background: rgba(42,219,92,0.18);
-  border: 1px solid rgba(42,219,92,0.35);
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.12);
   border-radius: 6px;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.12),
+    inset 0 -1px 0 rgba(255,255,255,0.04),
+    0 1px 4px rgba(0,0,0,0.15);
   transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 0;
   pointer-events: none;
@@ -517,7 +520,7 @@ onUnmounted(stopPolling)
   color: var(--y2w-text);
 }
 .view-mode-tab.active {
-  color: var(--y2w-green-light);
+  color: var(--y2w-text-h);
 }
 
 /* -- Text Content -- */
@@ -550,10 +553,8 @@ onUnmounted(stopPolling)
   font-size: 12px;
   font-family: var(--y2w-font);
   color: var(--y2w-text-muted);
-  background: rgba(30,30,30,0.6);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(30,30,30,0.10);
+  border: 1px solid rgba(255,255,255,0.06);
   border-radius: var(--y2w-r-sm);
   cursor: pointer;
   opacity: 0;
@@ -620,6 +621,17 @@ onUnmounted(stopPolling)
 .export-btn {
   font-size: 13px !important;
   font-weight: 500 !important;
+  background: rgba(255,255,255,0.06) !important;
+  border: 1px solid rgba(255,255,255,0.10) !important;
+  border-radius: var(--y2w-r-sm) !important;
+  color: #d9d9d6 !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -1px 0 rgba(255,255,255,0.04), inset 1px 0 0 rgba(255,255,255,0.04), inset -1px 0 0 rgba(255,255,255,0.04), 0 1px 3px rgba(0,0,0,0.15) !important;
+}
+.el-button.export-btn:hover {
+  background: rgba(255,255,255,0.10) !important;
+  border-color: rgba(255,255,255,0.16) !important;
+  color: #fff !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 0 rgba(255,255,255,0.06), inset 1px 0 0 rgba(255,255,255,0.06), inset -1px 0 0 rgba(255,255,255,0.06), 0 2px 6px rgba(0,0,0,0.2) !important;
 }
 
 @media (max-width: 560px) {
@@ -631,17 +643,6 @@ onUnmounted(stopPolling)
     width: 100% !important;
     margin-left: 0 !important;
   }
-}
-
-.export-btn-default {
-  background: rgba(255,255,255,0.06) !important;
-  border-color: rgba(255,255,255,0.1) !important;
-  color: var(--y2w-text) !important;
-}
-.export-btn-default:hover {
-  background: rgba(255,255,255,0.1) !important;
-  border-color: rgba(255,255,255,0.16) !important;
-  color: var(--y2w-text-h) !important;
 }
 
 /* -- Misc -- */
@@ -752,10 +753,8 @@ onUnmounted(stopPolling)
   content: '';
   position: absolute;
   inset: 2px 0;
-  background: rgba(255,255,255,0.06);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.06);
   border-bottom-color: rgba(255,255,255,0.03);
   border-radius: 6px;
   box-shadow: 0 1px 4px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.04);
@@ -777,16 +776,15 @@ onUnmounted(stopPolling)
   font-weight: 600;
   font-family: var(--y2w-font);
   color: var(--y2w-green);
-  background: rgba(42,219,92,0.15);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(42,219,92,0.3);
+  background: rgba(42,219,92,0.12);
+  border: 1px solid rgba(42,219,92,0.30);
   border-radius: 20px;
   cursor: pointer;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 0 16px rgba(42,219,92,0.06);
+  box-shadow: 0 0 8px rgba(42,219,92,0.06), inset 0 1px 0 rgba(42,219,92,0.08);
 }
 .retry-btn-primary:hover:not(:disabled) {
-  background: rgba(42,219,92,0.25);
+  background: rgba(42,219,92,0.18);
   border-color: rgba(42,219,92,0.45);
   color: #fff;
   box-shadow: 0 0 20px rgba(42,219,92,0.15);

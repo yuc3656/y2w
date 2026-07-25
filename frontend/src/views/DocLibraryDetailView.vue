@@ -1,6 +1,7 @@
 <template>
   <div class="doc-detail-view" v-loading="loading">
-    <el-page-header @back="$router.push($route.query.tab === 'shared' ? '/library?tab=shared' : '/library')" class="anim-fade-up">
+    <el-page-header @back="$router.push($route.query.tab === 'shared' ? '/library?tab=shared' : '/library')" class="anim-fade-up clean-back">
+      <template #icon><el-icon><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg></el-icon></template>
       <template #content>
         <span class="page-title">{{ library.title }}</span>
       </template>
@@ -171,9 +172,9 @@
         </el-form>
       </div>
       <template #footer>
-        <el-button v-if="selectedTask" @click="selectedTask = null">上一步</el-button>
-        <el-button @click="showAddDialog = false">取消</el-button>
-        <el-button v-if="selectedTask" type="primary" @click="handleAdd" :loading="adding">添加</el-button>
+        <el-button v-if="selectedTask" class="cancel-btn" @click="selectedTask = null">上一步</el-button>
+        <el-button class="cancel-btn" @click="showAddDialog = false">取消</el-button>
+        <el-button v-if="selectedTask" type="primary" class="confirm-btn" @click="handleAdd" :loading="adding">添加</el-button>
       </template>
     </el-dialog>
 
@@ -244,7 +245,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, computed, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Search, ArrowRight, Edit } from '@element-plus/icons-vue'
@@ -512,7 +513,7 @@ function goTask(taskId) {
   router.push({ path: `/task/${taskId}`, query: { lib_id: libId } })
 }
 
-onMounted(loadLibrary)
+onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.clean-back .el-page-header__back').forEach(el => { el.removeAttribute('role'); el.removeAttribute('tabindex'); }) }) })
 </script>
 
 <style scoped>
@@ -524,8 +525,27 @@ onMounted(loadLibrary)
 .toolbar { display: flex; gap: 8px; margin: 20px 0 16px; }
 .toolbar-spacer { flex: 1; }
 .add-btn {
-  background: rgba(42,219,92,0.12) !important; border: 1px solid rgba(42,219,92,0.25) !important;
-  color: var(--y2w-green) !important; font-weight: 600;
+  background: rgba(255,255,255,0.06) !important;
+  border: 1px solid rgba(255,255,255,0.10) !important;
+  color: #d9d9d6 !important; font-weight: 600;
+  border-radius: var(--y2w-r-sm) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.10),
+    inset 0 -1px 0 rgba(255,255,255,0.04),
+    inset 1px 0 0 rgba(255,255,255,0.04),
+    inset -1px 0 0 rgba(255,255,255,0.04),
+    0 1px 3px rgba(0,0,0,0.15) !important;
+}
+.el-button.add-btn:hover {
+  background: rgba(255,255,255,0.10) !important;
+  border-color: rgba(255,255,255,0.16) !important;
+  color: #fff !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.14),
+    inset 0 -1px 0 rgba(255,255,255,0.06),
+    inset 1px 0 0 rgba(255,255,255,0.06),
+    inset -1px 0 0 rgba(255,255,255,0.06),
+    0 2px 6px rgba(0,0,0,0.2) !important;
 }
 .sort-btn {
   background: rgba(255,255,255,0.06) !important; border-color: rgba(255,255,255,0.1) !important;
@@ -536,7 +556,7 @@ onMounted(loadLibrary)
 .item-row {
   display: flex; align-items: center; gap: 12px;
   padding: 10px 12px; border-radius: 10px;
-  background: rgba(255,255,255,0.03); backdrop-filter: blur(12px);
+  background: rgba(255,255,255,0.03);
   border: 1px solid rgba(255,255,255,0.06);
   transition: all 0.25s ease;
 }
@@ -557,12 +577,8 @@ onMounted(loadLibrary)
 .item-actions { display: flex; gap: 0; flex-shrink: 0; align-items: center; }
 .item-actions > * { margin-left: 6px; }
 .item-actions > :first-child { margin-left: 0; }
-.action-btn {
-  background: rgba(255,255,255,0.05) !important; border-color: rgba(255,255,255,0.08) !important;
-  color: var(--y2w-text-muted) !important; min-width: 32px !important;
-}
-.action-btn-delete:hover { color: #f56c6c !important; background: rgba(245,108,108,0.1) !important; }
-.action-btn--active { color: var(--y2w-green) !important; border-color: rgba(42,219,92,0.3) !important; background: rgba(42,219,92,0.1) !important; }
+.action-btn { min-width: 32px !important; }
+.action-btn--active { color: var(--y2w-green) !important; border-color: rgba(42,219,92,0.25) !important; background: rgba(42,219,92,0.08) !important; }
 
 .task-list { max-height: 300px; overflow-y: auto; }
 .task-item { padding: 8px 10px; border-radius: 6px; cursor: pointer; transition: background 0.15s; }
@@ -583,15 +599,63 @@ onMounted(loadLibrary)
 .filter-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .filter-input { flex: 1; min-width: 120px; }
 .filter-date { flex: 0 0 calc(50% - 4px); min-width: 0; }
-.filter-btn { flex-shrink: 0; min-width: 60px; }
+.filter-btn {
+  flex-shrink: 0; min-width: 60px;
+  background: rgba(255,255,255,0.06) !important;
+  border: 1px solid rgba(255,255,255,0.10) !important;
+  border-radius: var(--y2w-r-sm) !important;
+  color: #d9d9d6 !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -1px 0 rgba(255,255,255,0.04), inset 1px 0 0 rgba(255,255,255,0.04), inset -1px 0 0 rgba(255,255,255,0.04), 0 1px 3px rgba(0,0,0,0.15) !important;
+}
+.el-button.filter-btn:hover {
+  background: rgba(255,255,255,0.10) !important;
+  border-color: rgba(255,255,255,0.16) !important;
+  color: #fff !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 0 rgba(255,255,255,0.06), inset 1px 0 0 rgba(255,255,255,0.06), inset -1px 0 0 rgba(255,255,255,0.06), 0 2px 6px rgba(0,0,0,0.2) !important;
+}
+
+.cancel-btn {
+  background: rgba(255,255,255,0.04) !important;
+  border: 1px solid rgba(255,255,255,0.08) !important;
+  border-radius: var(--y2w-r-sm) !important;
+  color: var(--y2w-text-muted) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 1px 2px rgba(0,0,0,0.1) !important;
+}
+.el-button.cancel-btn:hover {
+  background: rgba(255,255,255,0.08) !important;
+  border-color: rgba(255,255,255,0.12) !important;
+  color: var(--y2w-text) !important;
+}
+
+.confirm-btn {
+  background: rgba(255,255,255,0.06) !important;
+  border: 1px solid rgba(255,255,255,0.10) !important;
+  border-radius: var(--y2w-r-sm) !important;
+  color: #d9d9d6 !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -1px 0 rgba(255,255,255,0.04), inset 1px 0 0 rgba(255,255,255,0.04), inset -1px 0 0 rgba(255,255,255,0.04), 0 1px 3px rgba(0,0,0,0.15) !important;
+}
+.el-button.confirm-btn:hover {
+  background: rgba(255,255,255,0.10) !important;
+  border-color: rgba(255,255,255,0.16) !important;
+  color: #fff !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 0 rgba(255,255,255,0.06), inset 1px 0 0 rgba(255,255,255,0.06), inset -1px 0 0 rgba(255,255,255,0.06), 0 2px 6px rgba(0,0,0,0.2) !important;
+}
 
 .task-list { max-height: 360px; overflow-y: auto; }
 .task-item {
   display: flex; align-items: center; gap: 8px;
   padding: 12px 14px; border-radius: 8px; cursor: pointer;
-  transition: background 0.15s; border: 1px solid transparent;
+  transition: all 0.15s ease;
 }
-.task-item:hover { background: rgba(42,219,92,0.05); border-color: rgba(42,219,92,0.12); }
+.task-item:hover {
+  background: rgba(255,255,255,0.08);
+  border-radius: 6px;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.12),
+    inset 0 -1px 0 rgba(255,255,255,0.04),
+    0 0 0 1px rgba(255,255,255,0.12),
+    0 1px 4px rgba(0,0,0,0.15);
+}
 .task-item + .task-item { margin-top: 4px; }
 .task-item-main { flex: 1; min-width: 0; }
 .task-title { font-size: 13px; font-weight: 600; color: var(--y2w-text-primary); font-family: var(--y2w-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -626,7 +690,7 @@ onMounted(loadLibrary)
 /* 提交蒙版 */
 .review-overlay {
   position: absolute; inset: 0; z-index: 10;
-  background: rgba(0,0,0,0.7); backdrop-filter: blur(8px);
+  background: rgba(0,0,0,0.7);
   display: flex; align-items: center; justify-content: center;
   border-radius: 12px;
 }

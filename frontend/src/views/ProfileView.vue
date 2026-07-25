@@ -1,6 +1,7 @@
 <template>
   <div class="profile-page anim-fade-up">
-    <el-page-header @back="$router.push('/')" class="anim-fade-up">
+    <el-page-header @back="$router.push('/')" class="anim-fade-up clean-back">
+      <template #icon><el-icon><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg></el-icon></template>
       <template #content>
         <span class="page-title">个人主页</span>
       </template>
@@ -310,7 +311,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../utils/api'
 import { authState, fetchCurrentUser, isAdmin as isAdminFn, isTop as isTopFn, sendSmsCode, bindPhone } from '../utils/auth'
@@ -603,6 +604,7 @@ async function submitQuota() {
 
 onMounted(() => {
   loadQuota()
+  nextTick(() => { document.querySelectorAll('.clean-back .el-page-header__back').forEach(el => { el.removeAttribute('role'); el.removeAttribute('tabindex'); }) })
   if (isAdmin.value) {
     loadUserList()
   }
@@ -678,21 +680,19 @@ onMounted(() => {
 .form-submit-btn {
   width: 100%;
   height: 38px;
-  background: rgba(42,219,92,0.2);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(42,219,92,0.35);
+  background: rgba(42,219,92,0.12);
+  border: 1px solid rgba(42,219,92,0.30);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-green);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
-  box-shadow: 0 0 12px rgba(42,219,92,0.06);
+  box-shadow: 0 0 8px rgba(42,219,92,0.06), inset 0 1px 0 rgba(42,219,92,0.08);
 }
 .form-submit-btn:hover:not(:disabled) {
-  background: rgba(42,219,92,0.32);
-  border-color: rgba(42,219,92,0.5);
+  background: rgba(42,219,92,0.18);
+  border-color: rgba(42,219,92,0.45);
   color: #fff;
   box-shadow: 0 0 16px rgba(42,219,92,0.12);
 }
@@ -727,10 +727,8 @@ onMounted(() => {
   white-space: nowrap;
   padding: 0 14px;
   min-width: 90px;
-  background: rgba(255,255,255,0.05);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.06);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-green);
   font-size: 13px;

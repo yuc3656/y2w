@@ -3,10 +3,11 @@
     <h2 class="page-title anim-fade-up">我的审核</h2>
 
     <div class="tab-bar anim-fade-up-d1">
+      <div class="tab-slider" :style="{ transform: activeTab === 'my' ? 'translateX(0)' : 'translateX(100%)', width: `calc(100% / ${visibleTabs.length})` }"></div>
       <button
         v-for="t in visibleTabs" :key="t.key"
         :class="['tab-btn', { 'tab-btn--active': activeTab === t.key }]"
-        @click="activeTab = t.key; page = 1; loadData()"
+        @click="reviews = []; activeTab = t.key; page = 1; loadData()"
       >{{ t.label }}</button>
     </div>
 
@@ -16,7 +17,7 @@
         <el-table-column prop="library_title" label="文档库" min-width="180" />
         <el-table-column label="审核类型" width="100">
           <template #default="{ row }">
-            <el-tag :type="row.review_type === 'ai' ? '' : 'warning'" size="small">{{ row.review_type === 'ai' ? 'AI审核' : '人工审核' }}</el-tag>
+            <span class="review-tag" :class="row.review_type === 'ai' ? 'review-tag--ai' : 'review-tag--manual'">{{ row.review_type === 'ai' ? 'AI' : '人工' }}</span>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="100">
@@ -158,19 +159,86 @@ onMounted(loadData)
 .review-view { margin: 0 auto; }
 .page-title { font-size: 18px; font-weight: 700; color: var(--y2w-text-h); letter-spacing: 0.02em; }
 
-.tab-bar { display: flex; gap: 4px; margin: 20px 0 16px; }
-.tab-btn {
-  padding: 7px 20px; font-size: 13px; font-weight: 500; font-family: var(--y2w-font);
-  color: var(--y2w-text-muted); background: transparent; border: 1px solid transparent;
-  border-radius: 16px; cursor: pointer; transition: all 0.25s ease;
+.tab-bar {
+  position: relative; display: inline-flex; gap: 0;
+  background: rgba(255,255,255,0.03); padding: 3px; border-radius: 8px;
+  margin: 20px 0 16px;
 }
-.tab-btn:hover { color: rgba(255,255,255,0.85); background: rgba(255,255,255,0.05); }
-.tab-btn--active { color: var(--y2w-green); background: rgba(42,219,92,0.1); border-color: rgba(42,219,92,0.2); }
+.tab-slider {
+  position: absolute; top: 3px; left: 3px;
+  height: calc(100% - 6px);
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -1px 0 rgba(255,255,255,0.04), 0 1px 4px rgba(0,0,0,0.15);
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 0; pointer-events: none;
+}
+.tab-btn {
+  position: relative; z-index: 1;
+  padding: 6px 20px; font-size: 13px; font-weight: 500; font-family: var(--y2w-font);
+  color: var(--y2w-text-muted); background: transparent; border: none;
+  border-radius: 6px; cursor: pointer; transition: color 0.25s ease;
+}
+.tab-btn:hover { color: var(--y2w-text); }
+.tab-btn--active { color: var(--y2w-text-h); }
 
 .review-table {
-  background: rgba(255,255,255,0.03); backdrop-filter: blur(12px);
-  border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; overflow: hidden;
+  background: transparent; border-radius: 12px; overflow: hidden;
 }
 
 .pagination { display: flex; justify-content: center; margin-top: 24px; }
+</style>
+
+<style>
+/* 审核表格透明 */
+.review-table .el-table,
+.review-table .el-table__inner-wrapper,
+.review-table .el-table__header-wrapper,
+.review-table .el-table__body-wrapper,
+.review-table .el-table__body,
+.review-table .el-table__header {
+  background: transparent !important;
+}
+.review-table .el-table tr { background: transparent !important; }
+.review-table th.el-table__cell { background: transparent !important; }
+.review-table .el-table__body tr:hover > td.el-table__cell { background: rgba(255,255,255,0.04) !important; }
+
+/* 审核类型标签 */
+.review-tag {
+  display: inline-block; padding: 2px 8px; border-radius: 4px;
+  font-size: 11px; font-weight: 500; letter-spacing: 0.02em;
+}
+.review-tag--ai {
+  background: rgba(42,219,92,0.08); color: #6ae97a;
+  border: 1px solid rgba(42,219,92,0.15);
+}
+.review-tag--manual {
+  background: rgba(230,162,60,0.08); color: #e6a23c;
+  border: 1px solid rgba(230,162,60,0.15);
+}
+
+/* 审核操作按钮 */
+.review-table .el-button--success {
+  background: rgba(255,255,255,0.06) !important;
+  border: 1px solid rgba(255,255,255,0.10) !important;
+  color: #d9d9d6 !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.10), 0 1px 3px rgba(0,0,0,0.15) !important;
+}
+.review-table .el-button--success:hover {
+  background: rgba(42,219,92,0.10) !important;
+  border-color: rgba(42,219,92,0.25) !important;
+  color: var(--y2w-green-light) !important;
+}
+.review-table .el-button--danger {
+  background: rgba(255,255,255,0.06) !important;
+  border: 1px solid rgba(255,255,255,0.10) !important;
+  color: #d9d9d6 !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.10), 0 1px 3px rgba(0,0,0,0.15) !important;
+}
+.review-table .el-button--danger:hover {
+  background: rgba(245,108,108,0.10) !important;
+  border-color: rgba(245,108,108,0.25) !important;
+  color: #f56c6c !important;
+}
 </style>

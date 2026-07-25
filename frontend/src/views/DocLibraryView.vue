@@ -4,15 +4,6 @@
     <el-card class="library-main-card anim-fade-up" shadow="never">
       <template #header>
         <div class="card-header">
-          <div class="card-header-icon">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-              <rect x="3" y="2" width="18" height="20" rx="2" stroke="#2ADB5C" stroke-width="1.8" fill="none" opacity="0.7"/>
-              <line x1="8" y1="8" x2="16" y2="8" stroke="#2ADB5C" stroke-width="1.5" opacity="0.5"/>
-              <line x1="8" y1="12" x2="14" y2="12" stroke="#555" stroke-width="1.5" opacity="0.35"/>
-              <line x1="8" y1="16" x2="12" y2="16" stroke="#555" stroke-width="1.5" opacity="0.25"/>
-            </svg>
-          </div>
-          <span>文档库</span>
           <!-- Tab 滑块切换 -->
           <div class="mode-switch">
             <div class="mode-slider" :style="{ transform: activeTab === 'my' ? 'translateX(0)' : 'translateX(100%)' }"></div>
@@ -46,11 +37,10 @@
 
     <!-- 卡片网格 -->
       <div v-if="libraries.length" class="library-grid">
-        <el-card
+        <div
           v-for="lib in libraries" :key="lib.id"
           :class="['library-card', { 'library-card--deleted': lib.deleted }]"
           @click="goLibrary(lib)"
-          shadow="never"
         >
           <div class="card-cover">
             <img v-if="lib.cover_path" :src="lib.cover_path" class="cover-img" />
@@ -93,7 +83,7 @@
           </div>
           <div v-if="lib.review_status === 'rejected' && !lib.deleted" class="card-review-tag rejected">审核未通过</div>
           <div v-if="lib.review_status === 'pending' && !lib.deleted" class="card-review-tag pending">审核中</div>
-        </el-card>
+        </div>
       </div>
 
       <div v-else-if="!loading" class="empty-state">
@@ -374,7 +364,8 @@ watch(() => route.query.search, (val) => {
 }
 
 /* -- 主卡片 -- */
-.library-main-card { margin-top: 4px; }
+.library-main-card { margin-top: 4px; min-height: 95vh; }
+.library-main-card :deep(.el-card__body) { padding: 0 16px 16px; }
 
 /* -- Card Header -- */
 .card-header {
@@ -395,10 +386,13 @@ watch(() => route.query.search, (val) => {
 .mode-slider {
   position: absolute; top: 3px; left: 3px;
   width: calc(50% - 3px); height: calc(100% - 6px);
-  background: rgba(42,219,92,0.15);
-  border: 1px solid rgba(42,219,92,0.4);
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.12);
   border-radius: 6px;
-  box-shadow: 0 0 10px rgba(42,219,92,0.2), inset 0 0 6px rgba(42,219,92,0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.12),
+    inset 0 -1px 0 rgba(255,255,255,0.04),
+    0 1px 4px rgba(0,0,0,0.15);
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 0; pointer-events: none;
 }
@@ -411,16 +405,34 @@ watch(() => route.query.search, (val) => {
   cursor: pointer; transition: color 0.25s var(--y2w-ease); line-height: 1.4;
 }
 .mode-btn:hover { color: var(--y2w-text); }
-.mode-btn.active { color: var(--y2w-green-light); }
+.mode-btn.active { color: var(--y2w-text-h); }
 
 /* -- 右侧操作 -- */
 .header-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 
 .create-btn {
-  background: rgba(42,219,92,0.12) !important; border: 1px solid rgba(42,219,92,0.25) !important;
-  color: var(--y2w-green) !important; font-weight: 600;
+  background: rgba(255,255,255,0.06) !important;
+  border: 1px solid rgba(255,255,255,0.10) !important;
+  color: #d9d9d6 !important; font-weight: 600;
+  border-radius: var(--y2w-r-sm) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.10),
+    inset 0 -1px 0 rgba(255,255,255,0.04),
+    inset 1px 0 0 rgba(255,255,255,0.04),
+    inset -1px 0 0 rgba(255,255,255,0.04),
+    0 1px 3px rgba(0,0,0,0.15) !important;
 }
-.create-btn:hover { background: rgba(42,219,92,0.2) !important; }
+.el-button.create-btn:hover {
+  background: rgba(255,255,255,0.10) !important;
+  border-color: rgba(255,255,255,0.16) !important;
+  color: #fff !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.14),
+    inset 0 -1px 0 rgba(255,255,255,0.06),
+    inset 1px 0 0 rgba(255,255,255,0.06),
+    inset -1px 0 0 rgba(255,255,255,0.06),
+    0 2px 6px rgba(0,0,0,0.2) !important;
+}
 
 .sort-btn {
   background: rgba(255,255,255,0.06) !important; border-color: rgba(255,255,255,0.1) !important;
@@ -442,14 +454,23 @@ watch(() => route.query.search, (val) => {
 .library-card {
   cursor: pointer;
   overflow: hidden;
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 8px;
+  background: rgba(255,255,255,0.03);
+  transition: transform 0.2s, box-shadow 0.2s;
 }
-.library-card:hover { border-color: rgba(42,219,92,0.25) !important; box-shadow: 0 0 20px rgba(42,219,92,0.06) !important; transform: translateY(-2px); }
+.library-card:hover {
+  border-color: rgba(42,219,92,0.25);
+  box-shadow: 0 0 20px rgba(42,219,92,0.06);
+  transform: translateY(-2px);
+}
 .library-card--deleted { cursor: default; opacity: 0.5; filter: grayscale(0.6); }
-.library-card--deleted:hover { transform: none; border-color: rgba(255,255,255,0.08); box-shadow: none; }
+.library-card--deleted:hover { transform: none; box-shadow: none; }
 
 .card-cover {
   position: relative; aspect-ratio: 16/9; overflow: hidden;
   background: linear-gradient(135deg, rgba(42,219,92,0.06) 0%, rgba(0,0,0,0.15) 100%);
+  border-radius: 8px 8px 0 0;
 }
 .cover-img { width: 100%; height: 100%; object-fit: cover; }
 .cover-default {
@@ -462,9 +483,9 @@ watch(() => route.query.search, (val) => {
   background: rgba(0,0,0,0.5); padding: 1px 8px; border-radius: 8px;
 }
 
-.card-body { padding: 10px 12px 12px; }
+.card-body { padding: 8px 8px 8px; border-top: 1px solid rgba(255,255,255,0.04); }
 .card-title { font-size: 13px; font-weight: 600; color: var(--y2w-text-primary); font-family: var(--y2w-font); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card-desc-row { display: flex; align-items: baseline; gap: 8px; margin-top: 3px; }
+.card-desc-row { display: flex; align-items: baseline; gap: 6px; margin-top: 1px; }
 .card-desc { font-size: 11px; color: var(--y2w-text-muted); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .card-owner { font-size: 10px; color: rgba(255,255,255,0.3); white-space: nowrap; flex-shrink: 0; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
 
@@ -521,7 +542,7 @@ watch(() => route.query.search, (val) => {
 /* AI审核蒙版 */
 .review-overlay {
   position: absolute; inset: 0; z-index: 10;
-  background: rgba(0,0,0,0.7); backdrop-filter: blur(8px);
+  background: rgba(0,0,0,0.7);
   display: flex; align-items: center; justify-content: center;
   border-radius: 12px;
 }
@@ -584,12 +605,27 @@ watch(() => route.query.search, (val) => {
   background: rgba(255,255,255,0.1) !important; color: #fff !important;
 }
 .doc-dialog-footer .create-btn {
-  background: rgba(42,219,92,0.15) !important;
-  border-color: rgba(42,219,92,0.3) !important;
-  color: var(--y2w-green) !important; font-weight: 600;
+  background: rgba(255,255,255,0.06) !important;
+  border-color: rgba(255,255,255,0.10) !important;
+  color: #d9d9d6 !important; font-weight: 600;
+  border-radius: var(--y2w-r-sm) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.10),
+    inset 0 -1px 0 rgba(255,255,255,0.04),
+    inset 1px 0 0 rgba(255,255,255,0.04),
+    inset -1px 0 0 rgba(255,255,255,0.04),
+    0 1px 3px rgba(0,0,0,0.15) !important;
 }
-.doc-dialog-footer .create-btn:hover {
-  background: rgba(42,219,92,0.25) !important; color: #fff !important;
+.el-button.doc-dialog-footer .create-btn:hover {
+  background: rgba(255,255,255,0.10) !important;
+  border-color: rgba(255,255,255,0.16) !important;
+  color: #fff !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.14),
+    inset 0 -1px 0 rgba(255,255,255,0.06),
+    inset 1px 0 0 rgba(255,255,255,0.06),
+    inset -1px 0 0 rgba(255,255,255,0.06),
+    0 2px 6px rgba(0,0,0,0.2) !important;
 }
 
 /* -- Mobile -- */
