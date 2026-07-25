@@ -131,7 +131,7 @@
     <!-- Main Content with page transition -->
     <main class="app-main" :class="{ 'app-main--full': !showHeader }">
       <router-view v-slot="{ Component }">
-        <transition name="slide-fade">
+        <transition name="slide-fade" mode="out-in">
           <component :is="Component" />
         </transition>
       </router-view>
