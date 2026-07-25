@@ -765,8 +765,13 @@ function statusClass(status) {
   return map[status] || 'status-pending'
 }
 
-onMounted(() => {
-  loadTasks()
+onMounted(async () => {
+  await loadTasks()
+  // 如果页面加载时已有活跃任务，自动启动轮询
+  const hasActive = tasks.value.some(
+    (t) => t.status === 'uploading' || t.status === 'pending' || t.status === 'processing'
+  )
+  if (hasActive) startPolling()
   loadAsrModels()
 })
 
