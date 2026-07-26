@@ -77,8 +77,47 @@ else:
     logger.info("运行模式: 开发环境（从源码运行）")
 
 
-async def _cleanup_stale_uploads():
-    """定期检查超时的上传任务，自动标记为失败"""
+def _cleanup_stale_tasks_on_startup():
+    """启动时清理卡住的任务（有心跳机制，可准确判断）"""
+    from app.database import SessionLocal
+    from app.models.task import TranscribeTask, TaskStatus
+    from app.services.oss_service import delete_object
+
+    STALE_THRESHOLD = timedelta(seconds=90)  # 90秒未收到心跳视为超时
+
+    db = SessionLocal()
+    try:
+        cutoff = datetime.now() - STALE_THRESHOLD
+        stale_tasks = db.query(TranscribeTask).filter(
+            TranscribeTask.status.in_([TaskStatus.UPLOADING, TaskStatus.PENDING, TaskStatus.PROCESSING]),
+            TranscribeTask.updated_at < cutoff,
+        ).all()
+        status_msg = {
+            TaskStatus.UPLOADING: "上传",
+            TaskStatus.PENDING: "等待处理",
+            TaskStatus.PROCESSING: "转写",
+        }
+        for task in stale_tasks:
+            old_status = task.status
+            task.error_message = f"{status_msg.get(old_status, '处理')}时发生异常，任务失败，请重试"
+            task.status = TaskStatus.FAILED
+            logger.warning(f"[{task.task_id}] Stale task cleaned up on startup: {old_status.value} -> FAILED (last update: {task.updated_at})")
+            # 清理 OSS 文件
+            if task.oss_key:
+                try:
+                    delete_object(task.oss_key)
+                    logger.info(f"[{task.task_id}] OSS file deleted on startup cleanup: {task.oss_key}")
+                except Exception as e:
+                    logger.warning(f"[{task.task_id}] Failed to delete OSS file on startup cleanup: {e}")
+        if stale_tasks:
+            db.commit()
+            logger.info(f"Cleaned up {len(stale_tasks)} stale tasks on startup")
+    finally:
+        db.close()
+
+
+async def _cleanup_stale_tasks():
+    """定期检查超时的任务，自动标记为失败"""
     from app.database import SessionLocal
     from app.models.task import TranscribeTask, TaskStatus
     from app.services.oss_service import delete_object
@@ -93,13 +132,19 @@ async def _cleanup_stale_uploads():
             try:
                 cutoff = datetime.now() - STALE_THRESHOLD
                 stale_tasks = db.query(TranscribeTask).filter(
-                    TranscribeTask.status == TaskStatus.UPLOADING,
+                    TranscribeTask.status.in_([TaskStatus.UPLOADING, TaskStatus.PENDING, TaskStatus.PROCESSING]),
                     TranscribeTask.updated_at < cutoff,
                 ).all()
+                status_msg = {
+                    TaskStatus.UPLOADING: "上传",
+                    TaskStatus.PENDING: "等待处理",
+                    TaskStatus.PROCESSING: "转写",
+                }
                 for task in stale_tasks:
+                    old_status = task.status
+                    task.error_message = f"{status_msg.get(old_status, '处理')}时发生异常，任务失败，请重试"
                     task.status = TaskStatus.FAILED
-                    task.error_message = "上传超时，未检测到文件传输"
-                    logger.warning(f"[{task.task_id}] Upload stale, auto-marked as FAILED (last update: {task.updated_at})")
+                    logger.warning(f"[{task.task_id}] Task stale, auto-marked as FAILED: {old_status.value} (last update: {task.updated_at})")
                     # 清理 OSS 文件
                     if task.oss_key:
                         try:
@@ -112,7 +157,7 @@ async def _cleanup_stale_uploads():
             finally:
                 db.close()
         except Exception as e:
-            logger.error(f"Stale upload cleanup error: {e}")
+            logger.error(f"Stale task cleanup error: {e}")
 
 
 @asynccontextmanager
@@ -136,9 +181,15 @@ async def lifespan(app: FastAPI):
     logger.info(f"ASR 模型: 豆包录音文件识别模型2.0 (resource_id={settings.asr.resource_id})")
     logger.info(f"默认 LLM 服务: {settings.llm.default_provider}")
 
+    # 启动时清理卡住的任务（服务异常停机遗留）
+    try:
+        _cleanup_stale_tasks_on_startup()
+    except Exception as e:
+        logger.error(f"Failed to cleanup stale tasks on startup: {e}")
+
     # 启动上传超时检测后台任务
-    cleanup_task = asyncio.create_task(_cleanup_stale_uploads())
-    logger.info("上传超时检测已启动（90秒无心跳自动标记失败）")
+    cleanup_task = asyncio.create_task(_cleanup_stale_tasks())
+    logger.info("超时检测已启动（90秒无心跳自动标记失败）")
 
     yield
 

@@ -305,24 +305,26 @@ async def cancel_task(
     }
 
 
-@router.post("/{task_id}/heartbeat", summary="上传心跳")
-async def upload_heartbeat(
+@router.post("/{task_id}/heartbeat", summary="任务心跳")
+async def task_heartbeat(
     task_id: str,
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    """上传中的任务定期发送心跳，后端检测超时未收到心跳的任务自动标记为失败"""
+    """进行中的任务定期发送心跳，后端检测超时未收到心跳的任务自动标记为失败"""
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
-    if task.status != TaskStatus.UPLOADING:
-        return {"task_id": task_id, "status": task.status.value, "message": "非上传中任务，忽略心跳"}
+    # 只有进行中的任务才需要心跳
+    active_statuses = {TaskStatus.UPLOADING, TaskStatus.PENDING, TaskStatus.PROCESSING}
+    if task.status not in active_statuses:
+        return {"task_id": task_id, "status": task.status.value, "message": "非进行中任务，忽略心跳"}
     _check_task_ownership(task, user)
 
     # 更新 updated_at 作为最后心跳时间
     task.updated_at = datetime.now()
     db.commit()
-    return {"task_id": task_id, "status": "uploading", "message": "心跳已更新"}
+    return {"task_id": task_id, "status": task.status.value, "message": "心跳已更新"}
 
 
 @router.post("/{task_id}/retry", summary="重试失败的任务")

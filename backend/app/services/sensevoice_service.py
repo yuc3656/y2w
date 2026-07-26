@@ -3,6 +3,7 @@
 使用阿里达摩院 SenseVoice-Small 模型，通过 FunASR 工具包进行本地推理。
 """
 
+import asyncio
 import logging
 import re
 from pathlib import Path
@@ -52,19 +53,23 @@ def _get_model():
 class SenseVoiceASRService(BaseASRService):
     """SenseVoice 本地 ASR 服务"""
 
-    async def transcribe_local_file(self, file_path: str) -> ASRResult:
+    async def transcribe_local_file(self, file_path: str, heartbeat_callback=None) -> ASRResult:
         """识别本地音频文件"""
         model = _get_model()
 
         logger.info(f"SenseVoice transcribing: {file_path}")
 
-        result = model.generate(
-            input=file_path,
-            cache={},
-            language="auto",
-            use_itn=True,
-            batch_size_s=60,
-            merge_vad=True,
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(
+            None,
+            lambda: model.generate(
+                input=file_path,
+                cache={},
+                language="auto",
+                use_itn=True,
+                batch_size_s=60,
+                merge_vad=True,
+            ),
         )
 
         if not result:
@@ -90,13 +95,15 @@ class SenseVoiceASRService(BaseASRService):
         logger.info(f"SenseVoice completed, text length={len(text)}, utterances={len(utterances)}")
         return ASRResult(text=text, utterances=utterances)
 
-    async def transcribe_chunks(self, chunk_paths: list) -> ASRResult:
+    async def transcribe_chunks(self, chunk_paths: list, heartbeat_callback=None) -> ASRResult:
         """顺序处理多段音频并合并识别结果"""
         results = []
         for i, chunk_path in enumerate(chunk_paths):
             logger.info(f"SenseVoice chunk {i + 1}/{len(chunk_paths)}: {chunk_path}")
-            result = await self.transcribe_local_file(chunk_path)
+            result = await self.transcribe_local_file(chunk_path, heartbeat_callback=heartbeat_callback)
             results.append(result)
+            if heartbeat_callback:
+                heartbeat_callback()
             logger.info(f"SenseVoice chunk {i + 1}/{len(chunk_paths)} completed, text length={len(result.text)}")
 
         return self._merge_chunk_results(results)

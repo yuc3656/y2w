@@ -409,7 +409,15 @@ async def process_transcribe_task(task_id: str):
     Args:
         task_id: 任务 ID
     """
+    from datetime import datetime
+
     db = SessionLocal()
+
+    def _heartbeat():
+        """更新任务心跳时间"""
+        task.updated_at = datetime.now()
+        db.commit()
+
     try:
         task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
         if not task:
@@ -428,8 +436,9 @@ async def process_transcribe_task(task_id: str):
         try:
             # Step 0: 如果是 URL 任务，先提取视频
             if task.task_type == TaskType.URL and task.source_url:
-                # 取消检测
+                # 取消检测 + 心跳
                 db.refresh(task)
+                _heartbeat()
                 if task.status == TaskStatus.FAILED:
                     logger.info(f"[{task_id}] Task cancelled before URL extraction")
                     return
@@ -452,6 +461,7 @@ async def process_transcribe_task(task_id: str):
             # Step 0.5: OSS 直传模式 —— 从 OSS 下载文件到本地
             if task.oss_key and "_uploading" in (task.file_path or ""):
                 db.refresh(task)
+                _heartbeat()
                 if task.status == TaskStatus.FAILED:
                     logger.info(f"[{task_id}] Task cancelled before OSS download")
                     return
@@ -478,8 +488,9 @@ async def process_transcribe_task(task_id: str):
                     logger.warning(f"[{task_id}] Failed to delete OSS file (non-critical): {e}")
 
             # Step 1: 如果是视频文件，提取音频
-            # 取消检测
+            # 取消检测 + 心跳
             db.refresh(task)
+            _heartbeat()
             if task.status == TaskStatus.FAILED:
                 logger.info(f"[{task_id}] Task cancelled before audio extraction")
                 return
@@ -519,8 +530,9 @@ async def process_transcribe_task(task_id: str):
             if task.user_no:
                 check_user_quota_for_duration(db, task.user_no, duration, task.asr_model or "doubao_v2")
 
-            # 取消检测：ASR 转写前
+            # 取消检测：ASR 转写前 + 心跳
             db.refresh(task)
+            _heartbeat()
             if task.status == TaskStatus.FAILED:
                 logger.info(f"[{task_id}] Task cancelled before ASR transcription")
                 return
@@ -533,9 +545,9 @@ async def process_transcribe_task(task_id: str):
                 chunk_dir = str(Path(task.audio_path).parent / "chunks")
                 logger.info(f"[{task_id}] Audio duration {task.duration:.0f}s exceeds {CHUNK_DURATION}s, splitting into chunks")
                 chunk_paths = await split_audio(task.audio_path, chunk_dir, task.duration)
-                asr_result = await asr_service.transcribe_chunks(chunk_paths)
+                asr_result = await asr_service.transcribe_chunks(chunk_paths, heartbeat_callback=_heartbeat)
             else:
-                asr_result = await asr_service.transcribe_local_file(task.audio_path)
+                asr_result = await asr_service.transcribe_local_file(task.audio_path, heartbeat_callback=_heartbeat)
 
             # Step 2.5: SenseVoice 错字校正（仅本地 ASR）
             proofread_text = asr_result.text
@@ -568,8 +580,9 @@ async def process_transcribe_task(task_id: str):
             except Exception as e:
                 logger.warning(f"[{task_id}] Text optimization failed (non-critical): {e}")
 
-            # 取消检测：保存结果前
+            # 取消检测：保存结果前 + 心跳
             db.refresh(task)
+            _heartbeat()
             if task.status == TaskStatus.FAILED:
                 logger.info(f"[{task_id}] Task cancelled before saving results")
                 return

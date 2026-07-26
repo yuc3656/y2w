@@ -759,10 +759,14 @@ async function handleDelete(taskId) {
 function startPolling() {
   if (pollTimer) return
   pollTimer = setInterval(() => {
-    const hasActive = tasks.value.some(
+    const activeTasks = tasks.value.filter(
       (t) => t.status === 'uploading' || t.status === 'pending' || t.status === 'processing'
     )
-    if (hasActive) {
+    if (activeTasks.length > 0) {
+      // 给所有活跃任务发送心跳
+      activeTasks.forEach(t => {
+        api.post(`/tasks/${t.task_id}/heartbeat`).catch(() => {})
+      })
       loadTasks({ silent: true })
     } else {
       stopPolling()

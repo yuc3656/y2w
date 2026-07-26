@@ -51,12 +51,12 @@ class BaseASRService(ABC):
     """ASR 服务基类"""
 
     @abstractmethod
-    async def transcribe_local_file(self, file_path: str) -> ASRResult:
+    async def transcribe_local_file(self, file_path: str, heartbeat_callback=None) -> ASRResult:
         """识别本地音频文件"""
         pass
 
     @abstractmethod
-    async def transcribe_chunks(self, chunk_paths: list) -> ASRResult:
+    async def transcribe_chunks(self, chunk_paths: list, heartbeat_callback=None) -> ASRResult:
         """多段音频识别并合并"""
         pass
 
@@ -222,7 +222,7 @@ class VolcengineASRService(BaseASRService):
 
         raise TimeoutError(f"ASR task {task_id} timed out after {POLL_TIMEOUT}s")
 
-    async def transcribe_local_file(self, file_path: str) -> ASRResult:
+    async def transcribe_local_file(self, file_path: str, heartbeat_callback=None) -> ASRResult:
         """识别本地音频文件（通过 base64 编码提交）"""
         file_data = Path(file_path).read_bytes()
         audio_base64 = base64.b64encode(file_data).decode("utf-8")
@@ -255,16 +255,18 @@ class VolcengineASRService(BaseASRService):
                 asr_result = self._extract_result(result["data"])
                 logger.info(f"ASR local file task completed, text length={len(asr_result.text)}")
                 return asr_result
+            if heartbeat_callback:
+                heartbeat_callback()
             await asyncio.sleep(POLL_INTERVAL)
 
         raise TimeoutError(f"ASR task {task_id} timed out after {POLL_TIMEOUT}s")
 
-    async def transcribe_chunks(self, chunk_paths: list) -> ASRResult:
+    async def transcribe_chunks(self, chunk_paths: list, heartbeat_callback=None) -> ASRResult:
         """顺序处理多段音频并合并识别结果"""
         results = []
         for i, chunk_path in enumerate(chunk_paths):
             logger.info(f"ASR chunk {i + 1}/{len(chunk_paths)}: {chunk_path}")
-            result = await self.transcribe_local_file(chunk_path)
+            result = await self.transcribe_local_file(chunk_path, heartbeat_callback=heartbeat_callback)
             results.append(result)
             logger.info(f"ASR chunk {i + 1}/{len(chunk_paths)} completed, text length={len(result.text)}")
 
