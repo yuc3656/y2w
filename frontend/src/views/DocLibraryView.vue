@@ -627,21 +627,6 @@ watch(() => route.query.search, (val) => {
 
 <!-- 非 scoped: el-dialog teleport 到 body 后 scoped 样式无法穿透 -->
 <style>
-.doc-dialog-footer .action-btn-cancel {
-  background: rgba(255,255,255,0.04) !important;
-  border-color: rgba(255,255,255,0.08) !important;
-  color: var(--y2w-text-muted, #999) !important;
-}
-.doc-dialog-footer .action-btn-cancel:hover {
-  background: rgba(245,108,108,0.1) !important;
-  border-color: rgba(245,108,108,0.25) !important;
-  color: #f56c6c !important;
-}
-.doc-dialog-footer .action-btn-retry {
-  background: rgba(255,255,255,0.04) !important;
-  border-color: rgba(255,255,255,0.08) !important;
-  color: var(--y2w-text-h, #e0e0e0) !important;
-}
 .doc-dialog-footer .action-btn-retry:hover {
   background: rgba(255,255,255,0.08) !important;
   border-color: rgba(255,255,255,0.15) !important;

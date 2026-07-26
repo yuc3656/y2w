@@ -553,10 +553,11 @@ def _request_ai_review(db: Session, lib: DocLibrary):
             "temperature": 0.1,
             "max_tokens": 200,
         }
-        resp = httpx.post(
-            f"{llm_cfg.api_base}/chat/completions",
-            json=payload, headers=headers, timeout=30,
-        )
+        with httpx.Client(proxy=None, timeout=30) as client:
+            resp = client.post(
+                f"{llm_cfg.api_base}/chat/completions",
+                json=payload, headers=headers,
+            )
         resp.raise_for_status()
         body = resp.json()
         content = body["choices"][0]["message"]["content"].strip()

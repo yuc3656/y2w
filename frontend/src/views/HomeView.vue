@@ -226,6 +226,16 @@
         <el-table-column label="智能标题" min-width="200" show-overflow-tooltip align="left" header-align="center">
           <template #default="{ row }">
             <span v-if="row.smart_title" class="smart-title">{{ row.smart_title }}</span>
+            <el-button
+              v-else-if="row.status === 'completed'"
+              size="small"
+              :disabled="retryingTitles.has(row.task_id)"
+              @click="handleRetrySmartTitle(row.task_id)"
+              class="action-btn action-btn-retry"
+            >
+              <el-icon><RefreshRight /></el-icon>
+              {{ retryingTitles.has(row.task_id) ? '生成中...' : '重试' }}
+            </el-button>
             <span v-else class="muted-text">-</span>
           </template>
         </el-table-column>
@@ -392,6 +402,9 @@ function getUploadProgress(taskId) {
 // 进度/上传中交替显示
 const progressToggle = ref({})
 let progressToggleTimer = null
+
+// 智能标题重试中
+const retryingTitles = ref(new Set())
 
 function shouldShowProgress(taskId) {
   if (!uploadingTasks[taskId] || getUploadProgress(taskId) <= 0) return false
@@ -641,6 +654,31 @@ async function handleRetryTask(taskId) {
     startPolling()
   } catch (e) {
     ElMessage.error(e.message || '重试失败')
+  }
+}
+
+// 重试智能标题生成
+async function handleRetrySmartTitle(taskId) {
+  retryingTitles.value.add(taskId)
+  try {
+    await api.post(`/tasks/${taskId}/retry-smart-title`)
+    ElMessage.success('智能标题重新生成中，请稍候...')
+    const poll = setInterval(async () => {
+      await loadTasks()
+      const task = tasks.value.find(t => t.task_id === taskId)
+      if (task?.smart_title) {
+        clearInterval(poll)
+        retryingTitles.value.delete(taskId)
+        ElMessage.success('智能标题已生成')
+      }
+    }, 3000)
+    setTimeout(() => {
+      clearInterval(poll)
+      retryingTitles.value.delete(taskId)
+    }, 60000)
+  } catch (e) {
+    ElMessage.error(e.message || '重试失败')
+    retryingTitles.value.delete(taskId)
   }
 }
 

@@ -84,7 +84,7 @@ class VolcengineASRService(BaseASRService):
         last_error = None
         for attempt in range(MAX_RETRIES):
             try:
-                async with httpx.AsyncClient(timeout=timeout) as client:
+                async with httpx.AsyncClient(timeout=timeout, proxy=None) as client:
                     response = await client.post(url, json=json_data, headers=headers)
                     response.raise_for_status()
                     return response

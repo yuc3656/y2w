@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Y2W - 维护中</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: #000000;
+      color: #D9D9D6;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Ambient glow */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background:
+        radial-gradient(ellipse 600px 400px at 15% 20%, rgba(42,219,92,0.06) 0%, transparent 70%),
+        radial-gradient(ellipse 500px 500px at 85% 70%, rgba(42,219,92,0.04) 0%, transparent 70%),
+        radial-gradient(ellipse 400px 300px at 50% 90%, rgba(42,219,92,0.03) 0%, transparent 70%);
+    }
+
+    @keyframes spinSmooth {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 0.4; }
+      50% { opacity: 1; }
+    }
+
+    .container {
+      position: relative; z-index: 1;
+      text-align: center; padding: 40px 24px;
+      max-width: 480px;
+    }
+
+    .logo {
+      width: 80px; height: 80px; margin: 0 auto 32px;
+      animation: spinSmooth 8s linear infinite;
+    }
+
+    h1 {
+      font-size: 28px; font-weight: 800; color: #FFFFFF;
+      letter-spacing: 0.02em; margin-bottom: 12px;
+      animation: fadeSlideUp 0.4s cubic-bezier(0,0,0.2,1) 0.08s both;
+    }
+
+    .message {
+      font-size: 15px; color: #999999;
+      margin-bottom: 40px; line-height: 1.7;
+      animation: fadeSlideUp 0.4s cubic-bezier(0,0,0.2,1) 0.16s both;
+    }
+
+    /* Liquid glass card */
+    .status-card {
+      background: rgba(30,30,30,0.08);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 12px;
+      padding: 20px 28px;
+      box-shadow:
+        0 2px 12px rgba(0,0,0,0.1),
+        inset 0 1px 0 rgba(255,255,255,0.04);
+      animation: fadeSlideUp 0.4s cubic-bezier(0,0,0.2,1) 0.24s both;
+    }
+
+    .status-row {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+    }
+
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #e6a23c;
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    .status-text {
+      font-size: 13px; color: #999999; font-weight: 500;
+    }
+
+    .retry-hint {
+      margin-top: 16px;
+      font-size: 12px; color: #666666;
+    }
+
+    .footer {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 1;
+      text-align: center; padding: 24px 20px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+    }
+    .footer p { font-size: 12px; color: #666666; }
+    .footer .powered { color: #2ADB5C; font-weight: 500; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <!-- Logo -->
+  <svg class="logo" viewBox="0 0 32 32">
+    <defs><path id="petal" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
+    <g transform="rotate(-20,16,16)">
+      <use href="#petal" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
+      <use href="#petal" fill="#555555" opacity="0.55" transform="rotate(300,16,16)"/>
+      <use href="#petal" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
+      <use href="#petal" fill="#444444" opacity="0.35" transform="rotate(120,16,16)"/>
+    </g>
+    <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
+  </svg>
+
+  <h1>Y2W 维护中</h1>
+  <p class="message">服务正在维护或重启中，请稍后重试。</p>
+
+  <div class="status-card">
+    <div class="status-row">
+      <span class="status-dot"></span>
+      <span class="status-text">正在等待服务恢复</span>
+    </div>
+    <p class="retry-hint">页面将自动刷新，也可手动刷新重试</p>
+  </div>
+</div>
+
+<footer class="footer">
+  <p>Powered by <span class="powered">xcyuor</span></p>
+</footer>
+
+<script>
+  // Try the main page every 30 seconds; if service is back, user lands on the real app
+  setTimeout(function() { location.href = '/'; }, 30000);
+</script>
+
+</body>
+</html>

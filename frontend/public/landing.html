@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Y2W - 音视频转文字 | 免费在线语音转写平台</title>
-  <meta name="description" content="Y2W 是免费的在线音视频转文字工具，支持 MP4/MP3/WAV/FLAC 等格式上传、B站视频链接提取，基于 AI 自动生成字幕、智能分段、一键导出原始转写、优化文本、SRT 字幕、JSON。" />
-  <meta name="keywords" content="音视频转文字,语音转文字,录音转文字,视频转文字,音频转文本,语音识别,ASR,字幕生成,B站视频转文字,免费语音转写,在线语音转文字" />
+  <meta name="description" content="Y2W 是免费的在线音视频转文字工具，支持 MP4/MP3/WAV/FLAC 等格式上传、B站视频链接提取，双引擎语音识别 + AI 智能优化，一键导出 Word、SRT 字幕、Markdown、JSON。" />
+  <meta name="keywords" content="音视频转文字,语音转文字,录音转文字,视频转文字,音频转文本,语音识别,ASR,字幕生成,B站视频转文字,免费语音转写,在线语音转文字,SenseVoice,火山引擎" />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://www.ai-y2w.com/" />
   <meta property="og:title" content="Y2W - 音视频转文字 | 免费在线语音转写平台" />
-  <meta property="og:description" content="上传音视频或粘贴B站链接，AI 自动转写为文字，免费导出原始转写、优化文本、SRT 字幕、JSON 多格式。" />
+  <meta property="og:description" content="上传音视频或粘贴B站链接，双引擎语音识别 + AI 优化，免费导出 Word / SRT / Markdown / JSON。" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://www.ai-y2w.com/" />
   <meta property="og:locale" content="zh_CN" />
@@ -19,7 +19,7 @@
     "@type": "WebApplication",
     "name": "Y2W - 音视频转文字",
     "url": "https://www.ai-y2w.com/",
-    "description": "免费的在线音视频转文字工具，支持多种音视频格式上传和B站链接提取，AI 自动优化文本生成字幕。",
+    "description": "免费的在线音视频转文字工具，支持多种音视频格式和B站链接，双引擎语音识别 + AI 智能优化，导出 Word/SRT/Markdown/JSON。",
     "applicationCategory": "MultimediaApplication",
     "operatingSystem": "Web",
     "inLanguage": "zh-CN",
@@ -30,27 +30,31 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    /* === Design Tokens === */
+    /* === Design Tokens (aligned with y2w_ui设计说明书v2) === */
     :root {
-      --green:       #2ADB5C;
-      --green-light: #6AE97A;
-      --green-muted: rgba(42,219,92,0.12);
-      --bg:          #000000;
-      --bg-card:     #1E1E1E;
-      --text:        #D9D9D6;
-      --text-h:      #FFFFFF;
-      --text-muted:  #999999;
-      --border:      #333333;
+      --y2w-green:        #2ADB5C;
+      --y2w-green-light:  #6AE97A;
+      --y2w-green-deep:   #1FAF48;
+      --y2w-green-muted:  rgba(42,219,92,0.12);
+      --y2w-green-border: rgba(42,219,92,0.25);
+      --y2w-bg:           #000000;
+      --y2w-text-h:       #FFFFFF;
+      --y2w-text:         #D9D9D6;
+      --y2w-text-muted:   #999999;
+      --y2w-border:       #333333;
+      --y2w-ease:         cubic-bezier(0.4,0,0.2,1);
+      --y2w-ease-out:     cubic-bezier(0,0,0.2,1);
+      --y2w-duration:     0.2s;
     }
 
     *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
 
-    html { scroll-behavior:smooth; }
+    html { scroll-behavior:smooth; scrollbar-gutter:stable; }
 
     body {
       font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
+      background: var(--y2w-bg);
+      color: var(--y2w-text);
       line-height: 1.6;
       font-size: 14px;
       letter-spacing: 0.01em;
@@ -60,7 +64,7 @@
       position: relative;
     }
 
-    /* Ambient glow */
+    /* Global ambient glow — three subtle green radial gradients */
     body::before {
       content: '';
       position: fixed; inset: 0; z-index: 0; pointer-events: none;
@@ -70,7 +74,7 @@
         radial-gradient(ellipse 400px 300px at 50% 90%, rgba(42,219,92,0.03) 0%, transparent 70%);
     }
 
-    /* === Animation === */
+    /* === Animations === */
     @keyframes spinSmooth {
       from { transform: rotate(0deg); }
       to   { transform: rotate(360deg); }
@@ -80,17 +84,39 @@
       to   { opacity: 1; transform: translateY(0); }
     }
 
-    .anim-fade-up    { animation: fadeSlideUp 0.4s cubic-bezier(0,0,0.2,1) both; }
-    .anim-fade-up-d1 { animation: fadeSlideUp 0.4s cubic-bezier(0,0,0.2,1) 0.08s both; }
-    .anim-fade-up-d2 { animation: fadeSlideUp 0.4s cubic-bezier(0,0,0.2,1) 0.16s both; }
-    .anim-fade-up-d3 { animation: fadeSlideUp 0.4s cubic-bezier(0,0,0.2,1) 0.24s both; }
+    .anim-fade-up    { animation: fadeSlideUp 0.4s var(--y2w-ease-out) both; }
+    .anim-fade-up-d1 { animation: fadeSlideUp 0.4s var(--y2w-ease-out) 0.08s both; }
+    .anim-fade-up-d2 { animation: fadeSlideUp 0.4s var(--y2w-ease-out) 0.16s both; }
+    .anim-fade-up-d3 { animation: fadeSlideUp 0.4s var(--y2w-ease-out) 0.24s both; }
+    .anim-fade-up-d4 { animation: fadeSlideUp 0.4s var(--y2w-ease-out) 0.32s both; }
 
-    /* Glass card */
+    /* === Liquid Glass Card (per UI spec §4) === */
     .glass {
       background: rgba(30,30,30,0.08);
       border: 1px solid rgba(255,255,255,0.06);
       border-radius: 12px;
-      box-shadow: 0 2px 12px rgba(0,0,0,0.1), inset 0 1px 0 rgba(255,255,255,0.04);
+      box-shadow:
+        0 2px 12px rgba(0,0,0,0.1),
+        inset 0 1px 0 rgba(255,255,255,0.04);
+      transition: border-color var(--y2w-duration) var(--y2w-ease),
+                  box-shadow var(--y2w-duration) var(--y2w-ease);
+    }
+    .glass:hover {
+      border-color: rgba(255,255,255,0.10);
+      box-shadow:
+        0 4px 32px rgba(0,0,0,0.3),
+        inset 0 1px 0 rgba(255,255,255,0.08),
+        0 0 0 1px rgba(42,219,92,0.06);
+    }
+
+    /* Elevated glass — for popups / overlays */
+    .glass-elevated {
+      background: rgba(10,10,10,0.93);
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 12px;
+      box-shadow:
+        0 4px 20px rgba(0,0,0,0.3),
+        inset 0 1px 0 rgba(255,255,255,0.06);
     }
 
     /* === Layout === */
@@ -99,31 +125,65 @@
       max-width: 1100px; margin: 0 auto; padding: 0 20px;
     }
 
-    /* === Header === */
+    /* === Header (liquid glass top bar per UI spec §7) === */
     .site-header {
       position: sticky; top: 0; z-index: 10;
-      background: rgba(0,0,0,0.15);
-      border-bottom: 1px solid rgba(255,255,255,0.04);
+      background: rgba(15,15,15,0.35);
+      border-bottom: 1px solid rgba(255,255,255,0.06);
       height: 46px; display: flex; align-items: center;
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,0.08),
+        inset 0 -1px 0 rgba(255,255,255,0.03),
+        0 1px 3px rgba(0,0,0,0.2);
     }
     .site-header .wrapper { display:flex; align-items:center; justify-content:space-between; width:100%; }
     .header-brand { display:flex; align-items:center; gap:4px; text-decoration:none; }
     .header-logo { width:26px; height:26px; animation: spinSmooth 8s linear infinite; }
     .header-title { display:inline-flex; align-items:baseline; font-weight:800; position:relative; }
-    .header-title-char { line-height:1; letter-spacing:-1px; transition:all 0.2s cubic-bezier(0.4,0,0.2,1); position:relative; }
+    .header-title-char { line-height:1; letter-spacing:-1px; transition:all 0.2s var(--y2w-ease); position:relative; }
     .header-title-y { color:rgba(255,255,255,0.9); font-size:26px; z-index:3; text-shadow:0 0 20px rgba(42,219,92,0.3); }
-    .header-title-2 { color:var(--green); font-size:20px; z-index:2; margin-left:-4px; margin-top:2px; opacity:0.85; }
+    .header-title-2 { color:var(--y2w-green); font-size:20px; z-index:2; margin-left:-4px; margin-top:2px; opacity:0.85; }
     .header-title-w { color:rgba(255,255,255,0.7); font-size:18px; z-index:1; margin-left:-3px; margin-top:4px; opacity:0.65; }
     .header-brand:hover .header-title-y { color:#fff; text-shadow:0 0 24px rgba(42,219,92,0.5); }
     .header-brand:hover .header-title-2 { opacity:1; text-shadow:0 0 12px rgba(42,219,92,0.3); }
-    .header-brand:hover .header-title-w { opacity:0.85; color:var(--green-light); }
+    .header-brand:hover .header-title-w { opacity:0.85; color:var(--y2w-green-light); }
     .header-cta {
       padding: 6px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
-      background: rgba(42,219,92,0.12); border: 1px solid rgba(42,219,92,0.30);
-      color: var(--green); text-decoration: none;
-      transition: all 0.2s cubic-bezier(0.4,0,0.2,1);
+      background: var(--y2w-green-muted); border: 1px solid var(--y2w-green-border);
+      color: var(--y2w-green); text-decoration: none;
+      transition: all var(--y2w-duration) var(--y2w-ease);
     }
     .header-cta:hover { background: rgba(42,219,92,0.18); border-color: rgba(42,219,92,0.45); color:#fff; }
+
+    /* === Buttons (liquid glass raised per UI spec §7) === */
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 12px 28px; border-radius: 20px; font-size: 15px; font-weight: 600;
+      letter-spacing: 0.06em; text-decoration: none; cursor: pointer;
+      transition: all var(--y2w-duration) var(--y2w-ease);
+    }
+    .btn-primary {
+      background: var(--y2w-green-muted); border: 1px solid var(--y2w-green-border);
+      color: var(--y2w-green);
+      box-shadow:
+        inset 0 1px 0 rgba(42,219,92,0.10),
+        inset 0 -1px 0 rgba(42,219,92,0.04),
+        inset 1px 0 0 rgba(42,219,92,0.04),
+        inset -1px 0 0 rgba(42,219,92,0.04),
+        0 1px 3px rgba(0,0,0,0.15);
+    }
+    .btn-primary:hover { background: rgba(42,219,92,0.35); border-color: rgba(42,219,92,0.60); color:#fff; }
+    .btn-secondary {
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10);
+      color: var(--y2w-text-muted);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,0.10),
+        inset 0 -1px 0 rgba(255,255,255,0.04),
+        inset 1px 0 0 rgba(255,255,255,0.04),
+        inset -1px 0 0 rgba(255,255,255,0.04),
+        0 1px 3px rgba(0,0,0,0.15);
+    }
+    .btn-secondary:hover { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.12); color:var(--y2w-text-h); }
 
     /* === Hero === */
     .hero {
@@ -134,39 +194,23 @@
       animation: spinSmooth 8s linear infinite;
     }
     .hero h1 {
-      font-size: 34px; font-weight: 800; color: var(--text-h);
+      font-size: 34px; font-weight: 800; color: var(--y2w-text-h);
       letter-spacing: 0.02em; margin-bottom: 12px;
     }
-    .hero h1 span { color: var(--green); }
+    .hero h1 span { color: var(--y2w-green); }
     .hero p.subtitle {
-      font-size: 16px; color: var(--text-muted); max-width: 520px;
+      font-size: 16px; color: var(--y2w-text-muted); max-width: 560px;
       margin: 0 auto 32px; line-height: 1.7;
     }
     .hero-actions { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
-    .btn {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 12px 28px; border-radius: 20px; font-size: 15px; font-weight: 600;
-      letter-spacing: 0.06em; text-decoration: none;
-      transition: all 0.2s cubic-bezier(0.4,0,0.2,1);
-    }
-    .btn-primary {
-      background: rgba(42,219,92,0.12); border: 1px solid rgba(42,219,92,0.30);
-      color: var(--green);
-    }
-    .btn-primary:hover { background: rgba(42,219,92,0.35); border-color: rgba(42,219,92,0.60); color:#fff; }
-    .btn-secondary {
-      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
-      color: var(--text);
-    }
-    .btn-secondary:hover { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.12); color:var(--text-h); }
 
     /* === Section === */
-    .section { padding: 40px 0; }
+    .section { padding: 48px 0; }
     .section-title {
-      font-size: 22px; font-weight: 800; color: var(--text-h);
+      font-size: 22px; font-weight: 800; color: var(--y2w-text-h);
       text-align: center; margin-bottom: 8px; letter-spacing: 0.02em;
     }
-    .section-desc { text-align:center; color:var(--text-muted); font-size:14px; margin-bottom:36px; }
+    .section-desc { text-align:center; color:var(--y2w-text-muted); font-size:14px; margin-bottom:36px; max-width:600px; margin-left:auto; margin-right:auto; }
 
     /* === Features Grid === */
     .features-grid {
@@ -176,32 +220,69 @@
     }
     .feature-card {
       padding: 24px;
-      transition: border-color 0.2s cubic-bezier(0.4,0,0.2,1),
-                  box-shadow 0.2s cubic-bezier(0.4,0,0.2,1);
-    }
-    .feature-card:hover {
-      border-color: rgba(255,255,255,0.12);
-      box-shadow: 0 4px 32px rgba(0,0,0,0.3), 0 0 0 1px rgba(42,219,92,0.06);
     }
     .feature-icon {
       width: 40px; height: 40px; border-radius: 8px;
-      background: rgba(42,219,92,0.12); display: flex;
+      background: var(--y2w-green-muted); display: flex;
       align-items: center; justify-content: center; margin-bottom: 14px;
     }
     .feature-icon svg { width: 22px; height: 22px; }
-    .feature-card h3 { font-size: 16px; font-weight: 600; color: var(--text-h); margin-bottom: 6px; }
-    .feature-card p  { font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+    .feature-card h3 { font-size: 16px; font-weight: 600; color: var(--y2w-text-h); margin-bottom: 6px; }
+    .feature-card p  { font-size: 13px; color: var(--y2w-text-muted); line-height: 1.6; }
+
+    /* === ASR Engine Comparison === */
+    .engine-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+      max-width: 800px;
+      margin: 0 auto;
+    }
+    .engine-card {
+      padding: 28px;
+      text-align: center;
+    }
+    .engine-card h3 { font-size: 18px; font-weight: 700; color: var(--y2w-text-h); margin-bottom: 8px; }
+    .engine-card .engine-tag {
+      display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 600;
+      margin-bottom: 14px;
+    }
+    .engine-card ul { list-style:none; text-align:left; }
+    .engine-card li {
+      font-size: 13px; color: var(--y2w-text-muted); line-height: 1.8;
+      padding-left: 18px; position: relative;
+    }
+    .engine-card li::before {
+      content: ''; position: absolute; left: 0; top: 9px;
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--y2w-green); opacity: 0.6;
+    }
+    .engine-doubao .engine-tag { background: rgba(230,162,60,0.1); border: 1px solid rgba(230,162,60,0.2); color: #e6a23c; }
+    .engine-y2w .engine-tag { background: var(--y2w-green-muted); border: 1px solid var(--y2w-green-border); color: var(--y2w-green); }
+
+    /* === Scenarios === */
+    .scenarios-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 16px;
+    }
+    .scenario-card {
+      padding: 24px;
+    }
+    .scenario-card h3 { font-size: 15px; font-weight: 600; color: var(--y2w-text-h); margin-bottom: 8px; }
+    .scenario-card p  { font-size: 13px; color: var(--y2w-text-muted); line-height: 1.6; }
 
     /* === Formats === */
     .formats-wrap { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
     .format-tag {
       padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 500;
       background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);
-      color: var(--text);
+      color: var(--y2w-text);
+      transition: all var(--y2w-duration) var(--y2w-ease);
     }
     .format-tag.highlight {
-      background: rgba(42,219,92,0.12); border-color: rgba(42,219,92,0.25);
-      color: var(--green);
+      background: var(--y2w-green-muted); border-color: var(--y2w-green-border);
+      color: var(--y2w-green);
     }
 
     /* === Steps === */
@@ -213,25 +294,47 @@
     .step-num {
       width: 36px; height: 36px; border-radius: 50%;
       background: rgba(42,219,92,0.18); border: 1px solid rgba(42,219,92,0.40);
-      color: var(--green); display: flex; align-items: center; justify-content: center;
+      color: var(--y2w-green); display: flex; align-items: center; justify-content: center;
       margin: 0 auto 12px; font-size: 15px; font-weight: 700;
     }
-    .step-item h3 { font-size: 15px; font-weight: 600; color: var(--text-h); margin-bottom: 4px; }
-    .step-item p  { font-size: 13px; color: var(--text-muted); }
+    .step-item h3 { font-size: 15px; font-weight: 600; color: var(--y2w-text-h); margin-bottom: 4px; }
+    .step-item p  { font-size: 13px; color: var(--y2w-text-muted); }
+
+    /* === Quota Table === */
+    .quota-wrap { max-width: 640px; margin: 0 auto; }
+    .quota-table {
+      width: 100%; border-collapse: collapse;
+    }
+    .quota-table th, .quota-table td {
+      padding: 14px 20px; text-align: left; font-size: 13px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .quota-table th {
+      color: var(--y2w-text-muted); font-weight: 600; font-size: 12px;
+      text-transform: uppercase; letter-spacing: 0.06em;
+    }
+    .quota-table td { color: var(--y2w-text); }
+    .quota-table .highlight-cell { color: var(--y2w-green); font-weight: 600; }
+    .quota-note {
+      text-align: center; font-size: 12px; color: var(--y2w-text-muted);
+      margin-top: 16px; line-height: 1.7;
+    }
 
     /* === FAQ === */
     .faq-list { max-width: 720px; margin: 0 auto; display:flex; flex-direction:column; gap:12px; }
     .faq-item { padding: 20px 24px; }
-    .faq-item h3 { font-size: 15px; font-weight: 600; color: var(--text-h); margin-bottom: 6px; }
-    .faq-item p  { font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+    .faq-item h3 { font-size: 15px; font-weight: 600; color: var(--y2w-text-h); margin-bottom: 6px; }
+    .faq-item p  { font-size: 13px; color: var(--y2w-text-muted); line-height: 1.7; }
+    .faq-item a  { color: var(--y2w-green); font-weight: 600; text-decoration: none; }
+    .faq-item a:hover { text-decoration: underline; }
 
     /* === Footer === */
     .site-footer {
       text-align: center; padding: 40px 20px; border-top: 1px solid rgba(255,255,255,0.06);
       margin-top: 40px;
     }
-    .site-footer p { font-size: 12px; color: var(--text-muted); }
-    .site-footer .powered { color: var(--green); font-weight: 500; }
+    .site-footer p { font-size: 12px; color: var(--y2w-text-muted); }
+    .site-footer .powered { color: var(--y2w-green); font-weight: 500; }
 
     /* === Responsive === */
     @media (max-width: 640px) {
@@ -239,9 +342,11 @@
       .hero h1 { font-size: 26px; }
       .hero p.subtitle { font-size: 14px; }
       .section-title { font-size: 20px; }
-      .features-grid { grid-template-columns: 1fr; }
+      .features-grid, .scenarios-grid { grid-template-columns: 1fr; }
+      .engine-grid { grid-template-columns: 1fr; }
       .steps-row { flex-direction: column; align-items: center; }
       .step-item { max-width: 100%; }
+      .quota-table th, .quota-table td { padding: 10px 12px; font-size: 12px; }
     }
   </style>
   <script>
@@ -275,7 +380,6 @@
         <span class="header-title-char header-title-w">w</span>
       </span>
     </a>
-    <a class="header-cta" href="/">免费使用</a>
   </div>
 </header>
 
@@ -294,57 +398,125 @@
     </svg>
     <h1 class="anim-fade-up-d1"><span>音视频转文字</span>，一键完成</h1>
     <p class="subtitle anim-fade-up-d2">
-      上传音视频文件或粘贴B站视频链接，AI 自动语音识别并智能优化文本，
-      支持字幕导出，完全免费。
+      上传音视频文件或粘贴 B 站链接，双引擎语音识别 + AI 智能优化，
+      自动生成标题与字幕，免费导出多种格式。
     </p>
     <div class="hero-actions anim-fade-up-d3">
-      <a href="/" class="btn btn-primary">免费开始使用</a>
+      <a href="/" class="btn btn-primary">
+        <svg width="18" height="18" viewBox="0 0 32 32" style="animation:spinSmooth 4s linear infinite;">
+          <path d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" fill="currentColor" opacity="0.9" transform="rotate(0,16,16)"/>
+          <path d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" fill="currentColor" opacity="0.5" transform="rotate(120,16,16)"/>
+          <path d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" fill="currentColor" opacity="0.3" transform="rotate(240,16,16)"/>
+          <circle cx="16" cy="16" r="2" fill="currentColor" opacity="0.95"/>
+        </svg>
+        免费开始使用
+      </a>
       <a href="#features" class="btn btn-secondary">了解更多</a>
     </div>
   </section>
 
-  <!-- Features -->
+  <!-- Core Features -->
   <section class="section wrapper" id="features">
     <h2 class="section-title anim-fade-up">核心功能</h2>
-    <p class="section-desc anim-fade-up-d1">一切围绕"让语音转文字更简单"而设计</p>
+    <p class="section-desc anim-fade-up-d1">从上传到导出，每一步都经过打磨</p>
     <div class="features-grid">
       <div class="feature-card glass anim-fade-up-d1">
         <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
-        <h3>音视频文件上传</h3>
-        <p>支持 MP4 / AVI / MKV / MOV 视频格式及 MP3 / WAV / FLAC / M4A 音频格式，最大 5GB 文件上传，满足绝大多数场景需求。</p>
+        <h3>批量上传，拖拽即传</h3>
+        <p>支持同时上传最多 3 个文件，拖拽或点击均可，单文件最大 5 GB。实时显示上传百分比，大文件也不用干等。</p>
+      </div>
+      <div class="feature-card glass anim-fade-up-d1">
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
+        <h3>B 站链接直接转写</h3>
+        <p>粘贴 bilibili.com 或 b23.tv 短链，自动提取音频并转写，无需下载视频再上传。多重反爬策略保障提取成功率。</p>
       </div>
       <div class="feature-card glass anim-fade-up-d2">
-        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
-        <h3>B站视频链接提取</h3>
-        <p>直接粘贴 Bilibili 视频链接，自动下载音频并转写文字，无需手动下载视频再上传，省时省力。</p>
-      </div>
-      <div class="feature-card glass anim-fade-up-d3">
         <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg></div>
-        <h3>火山引擎 ASR 语音识别</h3>
-        <p>豆包录音文件识别模型 2.0，支持最长 5 小时音频，识别准确率高，自动生成逐句时间轴。</p>
+        <h3>双引擎可选，按需切换</h3>
+        <p>豆包 ASR（云端高精度）与 Y2W ASR（本地 SenseVoice）自由选择。Y2W ASR 额度消耗仅为豆包的 1/10，适合大批量场景。</p>
       </div>
-      <div class="feature-card glass anim-fade-up-d3">
+      <div class="feature-card glass anim-fade-up-d2">
         <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"/><line x1="12" y1="22" x2="12" y2="15.5"/></svg></div>
-        <h3>AI 智能文本优化</h3>
-        <p>基于 DeepSeek 大模型自动修正标点、润色语句、智能分段，让转写结果更加流畅自然。</p>
+        <h3>AI 智能优化 + 自动标题</h3>
+        <p>DeepSeek 大模型自动修正标点、去除重复、智能分段，并生成 30 字以内的内容摘要标题，省去手动整理的麻烦。</p>
       </div>
       <div class="feature-card glass anim-fade-up-d3">
         <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
-        <h3>多格式导出</h3>
-        <p>支持原始转写、优化文本、SRT 字幕、JSON 四种格式一键导出下载，满足字幕制作、文档整理等不同用途。</p>
+        <h3>多格式一键导出</h3>
+        <p>每个任务自动生成 Word 文档、SRT 字幕、Markdown、JSON 四种格式，一键复制或下载，适配字幕制作、文档归档、数据分析等不同用途。</p>
       </div>
       <div class="feature-card glass anim-fade-up-d3">
-        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
-        <h3>实时任务状态追踪</h3>
-        <p>上传、处理、完成各阶段状态实时更新，支持随时取消任务，所有任务自动保存历史记录方便回溯。</p>
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg></div>
+        <h3>文档库管理</h3>
+        <p>创建个人文档库，将转写结果按主题归档。支持公开分享、全文搜索、置顶排序，打造你的语音知识库。</p>
       </div>
     </div>
   </section>
 
-  <!-- Formats -->
+  <!-- ASR Engines -->
+  <section class="section wrapper">
+    <h2 class="section-title anim-fade-up">双引擎语音识别</h2>
+    <p class="section-desc anim-fade-up-d1">两种 ASR 引擎自由选择，精度与成本由你决定</p>
+    <div class="engine-grid">
+      <div class="engine-card engine-doubao glass anim-fade-up-d1">
+        <h3>豆包 ASR v2</h3>
+        <span class="engine-tag">云端高精度</span>
+        <ul>
+          <li>火山引擎录音文件识别大模型</li>
+          <li>25+ 语种自动识别，含粤语及多方言</li>
+          <li>逐句时间戳 + 智能断句</li>
+          <li>适合对准确率要求高的场景</li>
+        </ul>
+      </div>
+      <div class="engine-card engine-y2w glass anim-fade-up-d2">
+        <h3>Y2W ASR</h3>
+        <span class="engine-tag">本地 SenseVoice</span>
+        <ul>
+          <li>阿里达摩院 SenseVoice 模型本地部署</li>
+          <li>额度消耗仅为豆包的 1/10</li>
+          <li>AI 辅助校对修正同音字错误</li>
+          <li>适合大批量、长音频、成本敏感场景</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Use Case Scenarios -->
+  <section class="section wrapper">
+    <h2 class="section-title anim-fade-up">适用场景</h2>
+    <p class="section-desc anim-fade-up-d1">无论你是内容创作者、学生还是职场人，Y2W 都能帮到你</p>
+    <div class="scenarios-grid">
+      <div class="scenario-card glass anim-fade-up-d1">
+        <h3>会议录音整理</h3>
+        <p>几小时的会议录音一键转文字，AI 自动分段去噪，快速提取关键决策和行动项。</p>
+      </div>
+      <div class="scenario-card glass anim-fade-up-d1">
+        <h3>视频字幕制作</h3>
+        <p>导出带时间轴的 SRT 字幕文件，直接导入剪辑软件，省去手动打轴的时间。</p>
+      </div>
+      <div class="scenario-card glass anim-fade-up-d2">
+        <h3>网课 / 讲座笔记</h3>
+        <p>录制的课程视频转为文字稿，配合 AI 优化生成可阅读的笔记，复习效率翻倍。</p>
+      </div>
+      <div class="scenario-card glass anim-fade-up-d2">
+        <h3>播客 / 访谈转录</h3>
+        <p>长时间音频自动分段处理，支持最长数小时的连续录音，结果完整不丢失。</p>
+      </div>
+      <div class="scenario-card glass anim-fade-up-d3">
+        <h3>B 站内容二次创作</h3>
+        <p>粘贴视频链接直接转写，快速获取文案素材，支持整理到文档库长期管理。</p>
+      </div>
+      <div class="scenario-card glass anim-fade-up-d3">
+        <h3>语音素材归档</h3>
+        <p>将散落的录音文件统一转写并归档到文档库，支持全文搜索，随时回溯查找。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Supported Formats -->
   <section class="section wrapper">
     <h2 class="section-title">支持格式</h2>
-    <p class="section-desc">覆盖主流音视频格式和平台</p>
+    <p class="section-desc">覆盖主流音视频格式，长音频自动分段处理</p>
     <div class="formats-wrap">
       <span class="format-tag highlight">MP4</span>
       <span class="format-tag highlight">MP3</span>
@@ -354,7 +526,7 @@
       <span class="format-tag">WAV</span>
       <span class="format-tag">FLAC</span>
       <span class="format-tag">M4A</span>
-      <span class="format-tag highlight">B站视频</span>
+      <span class="format-tag highlight">B 站视频链接</span>
     </div>
   </section>
 
@@ -365,46 +537,88 @@
     <div class="steps-row">
       <div class="step-item glass anim-fade-up-d1">
         <div class="step-num">1</div>
-        <h3>上传音视频</h3>
-        <p>上传本地文件或粘贴B站视频链接，支持批量任务管理和实时上传进度。</p>
+        <h3>上传或粘贴链接</h3>
+        <p>上传本地音视频文件，或粘贴 B 站视频链接。支持拖拽上传，最多 3 个文件同时处理。</p>
       </div>
       <div class="step-item glass anim-fade-up-d2">
         <div class="step-num">2</div>
         <h3>AI 自动处理</h3>
-        <p>语音识别引擎自动转写文字，DeepSeek AI 优化内容并生成智能标题。</p>
+        <p>语音识别引擎自动转写文字，DeepSeek AI 优化内容、修正标点、生成智能标题。</p>
       </div>
       <div class="step-item glass anim-fade-up-d3">
         <div class="step-num">3</div>
-        <h3>导出结果</h3>
-        <p>选择原始转写/优化文本/SRT 字幕/JSON 格式导出，支持一键复制和一键下载。</p>
+        <h3>导出或归档</h3>
+        <p>选择 Word / SRT / Markdown / JSON 格式导出，或添加到文档库长期管理和分享。</p>
       </div>
+    </div>
+  </section>
+
+  <!-- Quota Policy -->
+  <section class="section wrapper">
+    <h2 class="section-title anim-fade-up">额度与定价</h2>
+    <p class="section-desc anim-fade-up-d1">免费使用，注册即享更多额度，每月自动重置</p>
+    <div class="quota-wrap glass anim-fade-up-d2" style="padding:28px;">
+      <table class="quota-table">
+        <thead>
+          <tr><th>用户类型</th><th>月度额度</th><th>单次时长限制</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>游客（免注册）</td>
+            <td>1 小时 / 月</td>
+            <td>10 分钟</td>
+          </tr>
+          <tr>
+            <td>注册用户</td>
+            <td class="highlight-cell">5 小时 / 月</td>
+            <td>无限制</td>
+          </tr>
+          <tr>
+            <td>使用 Y2W ASR</td>
+            <td class="highlight-cell">等效 50 小时 / 月</td>
+            <td>无限制</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="quota-note">
+        Y2W ASR（SenseVoice）额度消耗仅为豆包 ASR 的 1/10，注册用户的 5 小时额度在 Y2W ASR 下等效 50 小时。<br>
+        额度每月 1 日自动重置，不累积。管理员可按需为用户调整额度。
+      </p>
     </div>
   </section>
 
   <!-- FAQ -->
   <section class="section wrapper">
     <h2 class="section-title">常见问题</h2>
-    <p class="section-desc">关于音视频转文字，你可能想了解的信息</p>
+    <p class="section-desc">关于 Y2W，你可能想了解的信息</p>
     <div class="faq-list">
       <div class="faq-item glass anim-fade-up-d1">
-        <h3>这个语音转文字工具真的免费吗？</h3>
-        <p>是的，Y2W 完全免费。我们使用火山引擎 ASR 和 DeepSeek AI 来处理转写和文本优化，目前不对用户收费。</p>
+        <h3>Y2W 真的免费吗？</h3>
+        <p>是的，Y2W 对所有用户免费开放。游客无需注册即可体验，注册后获得更多额度。我们使用火山引擎 ASR 和 DeepSeek AI 来处理转写和优化，目前不向用户收费。</p>
+      </div>
+      <div class="faq-item glass anim-fade-up-d1">
+        <h3>两种 ASR 引擎有什么区别？</h3>
+        <p>豆包 ASR 是火山引擎的云端大模型，识别精度高，支持 25+ 语种和方言；Y2W ASR 基于阿里达摩院 SenseVoice 本地部署，额度消耗仅为豆包的 1/10，适合大批量使用。两种引擎可按需切换，结果都支持 AI 优化。</p>
       </div>
       <div class="faq-item glass anim-fade-up-d2">
-        <h3>支持哪些语言的语音识别？</h3>
-        <p>基于豆包语音识别模型 2.0，支持中文普通话、英语、日语、韩语、德语、法语、西班牙语、葡萄牙语、粤语等 25 种语种的自动识别，同时支持四川话、上海话、闽南语等国内方言。详见<a href="https://www.volcengine.com/docs/6561/1354868" target="_blank" style="color:inherit;font-weight:700;">火山引擎官方文档</a>。</p>
+        <h3>支持哪些语言？</h3>
+        <p>豆包 ASR 支持中文普通话、英语、日语、韩语、德语、法语、西班牙语等 25 种语言的自动识别，同时支持四川话、上海话、闽南语等国内方言。详见<a href="https://www.volcengine.com/docs/6561/1354868" target="_blank">火山引擎官方文档</a>。</p>
       </div>
       <div class="faq-item glass anim-fade-up-d2">
-        <h3>上传的文件会保存多久？是否安全？</h3>
-        <p>上传的文件存储在你的个人账号下，只有你自己可以查看和管理。你可以随时删除任务及关联的音视频文件，数据安全有保障。</p>
+        <h3>能处理多长的音频？</h3>
+        <p>注册用户无单次时长限制，系统会自动将超长音频按 50 分钟分段处理并拼装结果，无需手动分割。单文件最大支持 5 GB。游客使用豆包 ASR 时单次限制 10 分钟，使用 Y2W ASR 无此限制。</p>
       </div>
-      <div class="faq-item glass anim-fade-up-d2">
-        <h3>可以处理多长的音频或视频？</h3>
-        <p>单次最多支持 5 小时时长的音频转写，最大文件体积为 5GB。系统会自动将长音频分段处理并拼装结果，无需手动分割。</p>
+      <div class="faq-item glass anim-fade-up-d3">
+        <h3>上传的文件安全吗？</h3>
+        <p>文件存储在你的个人账号下，仅自己可见。你可以随时删除任务及关联的所有文件。公开文档库需经 AI 内容审核 + 管理员复核才会对外展示。</p>
       </div>
-      <div class="faq-item glass anim-fade-up-d2">
-        <h3>B站视频转文字的成功率如何？</h3>
-        <p>绝大部分 B站视频可以成功提取音频并转写。我们采用了 Chrome Cookie 自动提取等多种反爬策略来保证链接提取的成功率。</p>
+      <div class="faq-item glass anim-fade-up-d3">
+        <h3>文档库是什么？</h3>
+        <p>文档库是 Y2W 的内容管理功能。你可以创建不同主题的文档库，将转写结果归档其中，支持公开分享、全文搜索、置顶排序，适合长期积累和团队协作。</p>
+      </div>
+      <div class="faq-item glass anim-fade-up-d4">
+        <h3>B 站视频转写成功率如何？</h3>
+        <p>绝大部分 B 站视频可以成功提取并转写。我们采用了 Chrome Cookie 自动提取等多种反爬策略来保证链接解析的稳定性。</p>
       </div>
     </div>
   </section>
@@ -413,7 +627,7 @@
 <footer class="site-footer">
   <div class="wrapper">
     <p>Powered by <span class="powered">xcyuor</span></p>
-    <p style="margin-top:4px;">基于火山引擎 ASR + DeepSeek AI 构建 · 免费在线语音转文字平台</p>
+    <p style="margin-top:4px;">基于火山引擎 ASR + SenseVoice + DeepSeek AI 构建 &middot; 免费在线语音转文字平台</p>
   </div>
 </footer>
 

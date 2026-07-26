@@ -61,31 +61,73 @@
         <div class="header-right">
           <template v-if="authState.user">
             <!-- 额度电池 -->
-            <el-tooltip
+            <el-popover
+              ref="quotaPopoverRef"
               v-if="quotaInfo"
               placement="bottom"
-              :show-after="200"
+              trigger="manual"
+              :visible="popoverVisible"
+              :width="180"
             >
-              <template #content>
-                <div class="quota-tooltip">
-                  <template v-if="quotaInfo.unlimited">
-                    <div class="quota-row"><span>额度状态</span><span>无限制</span></div>
-                  </template>
-                  <template v-else>
-                    <div class="quota-row"><span>总额度</span><span>{{ formatDuration(quotaInfo.total_seconds) }}</span></div>
-                    <div class="quota-row"><span>已消耗</span><span>{{ formatDuration(quotaInfo.used_seconds || 0) }}</span></div>
-                    <div class="quota-row quota-remaining"><span>剩余额度</span><span>{{ formatDuration(quotaInfo.remaining_seconds) }}</span></div>
-                  </template>
+              <template #reference>
+                <div
+                  class="quota-battery"
+                  :class="{ 'quota-critical': quotaPercent < 10, 'quota-low': quotaPercent < 50, 'quota-unlimited': quotaInfo.unlimited }"
+                  @mouseenter="onBatteryEnter"
+                  @mouseleave="onBatteryLeave"
+                >
+                  <div class="battery-body">
+                    <div class="battery-fill" :style="{ width: quotaPercent + '%' }"></div>
+                    <span class="battery-text">{{ quotaInfo.unlimited ? '∞' : quotaPercent + '%' }}</span>
+                  </div>
+                  <div class="battery-cap"></div>
                 </div>
               </template>
-              <div class="quota-battery" :class="{ 'quota-critical': quotaPercent < 10, 'quota-low': quotaPercent < 50, 'quota-unlimited': quotaInfo.unlimited }">
-                <div class="battery-body">
-                  <div class="battery-fill" :style="{ width: quotaPercent + '%' }"></div>
-                  <span class="battery-text">{{ quotaInfo.unlimited ? '∞' : quotaPercent + '%' }}</span>
-                </div>
-                <div class="battery-cap"></div>
+              <div class="quota-tooltip" @mouseenter="onPopoverContentEnter" @mouseleave="onBatteryLeave">
+                <template v-if="quotaInfo.unlimited">
+                  <div class="quota-row"><span>额度状态</span><span>无限制</span></div>
+                </template>
+                <template v-else>
+                  <div class="quota-row"><span>总额度</span><span>{{ formatDuration(quotaInfo.total_seconds) }}</span></div>
+                  <div class="quota-row"><span>已消耗</span><span>{{ formatDuration(quotaInfo.used_seconds || 0) }}</span></div>
+                  <div class="quota-row quota-remaining"><span>剩余额度</span><span>{{ formatDuration(quotaInfo.remaining_seconds) }}</span></div>
+                </template>
+                <div class="quota-rules-link" @click="openQuotaRules">查看额度规则</div>
               </div>
-            </el-tooltip>
+            </el-popover>
+
+            <!-- 额度规则弹窗 -->
+            <el-dialog v-model="showQuotaRules" title="额度规则" width="520" class="quota-rules-dialog" :show-close="false" :lock-scroll="false" @closed="suppressPopover = false">
+              <div class="rules-section">
+                <h4 class="rules-title">用户额度对比</h4>
+                <table class="rules-table">
+                  <thead>
+                    <tr><th></th><th>游客</th><th>正式用户</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>月度额度</td><td>1 小时</td><td>5 小时</td></tr>
+                    <tr><td>单次时长上限</td><td>10 分钟</td><td>无限制</td></tr>
+                    <tr><td>每日任务数</td><td>1 个</td><td>无限制</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="rules-section">
+                <h4 class="rules-title">ASR 引擎对比</h4>
+                <table class="rules-table">
+                  <thead>
+                    <tr><th></th><th>豆包 ASR</th><th>y2w ASR</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>调用方式</td><td>云端 API（火山引擎）</td><td>本地部署（SenseVoice）</td></tr>
+                    <tr><td>额度倍率</td><td>1.0x（1小时音频扣1小时额度）</td><td>0.1x（1小时音频仅扣6分钟额度）</td></tr>
+                    <tr><td>识别准确率</td><td>更高（约高 2-3%）</td><td>良好，日常场景足够</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <template #footer>
+                <el-button class="action-btn" @click="showQuotaRules = false">知道了</el-button>
+              </template>
+            </el-dialog>
 
             <el-dropdown trigger="click" @command="handleCommand">
               <span class="user-trigger">
@@ -154,6 +196,30 @@ const globalSearch = ref('')
 
 // 额度信息
 const quotaInfo = ref(null)
+const showQuotaRules = ref(false)
+const quotaPopoverRef = ref(null)
+const popoverVisible = ref(false)
+let popoverTimer = null
+
+function onBatteryEnter() {
+  if (showQuotaRules.value) return
+  clearTimeout(popoverTimer)
+  popoverTimer = setTimeout(() => { popoverVisible.value = true }, 200)
+}
+
+function onBatteryLeave() {
+  clearTimeout(popoverTimer)
+  popoverTimer = setTimeout(() => { popoverVisible.value = false }, 100)
+}
+
+function onPopoverContentEnter() {
+  clearTimeout(popoverTimer)
+}
+
+function openQuotaRules() {
+  popoverVisible.value = false
+  showQuotaRules.value = true
+}
 const quotaPercent = computed(() => {
   if (!quotaInfo.value) return 0
   if (quotaInfo.value.unlimited) return 100
@@ -637,6 +703,18 @@ watch(() => authState.user, (newUser) => {
   color: var(--y2w-green);
   font-weight: 500;
 }
+.quota-rules-link {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  font-size: 12px;
+  color: var(--y2w-green);
+  cursor: pointer;
+  text-align: center;
+}
+.quota-rules-link:hover {
+  color: var(--y2w-green-light);
+}
 
 .dropdown-info {
   color: var(--y2w-text-muted);
@@ -703,5 +781,51 @@ watch(() => authState.user, (newUser) => {
   .user-name { max-width: 60px; }
   .user-type-tag { display: none; }
   .app-main { padding: 12px 10px 24px; }
+}
+</style>
+
+<!-- 非 scoped: el-dialog teleport 到 body -->
+<style>
+.rules-section { margin-bottom: 12px; }
+.rules-section:first-child { margin-top: 8px; }
+.rules-title {
+  font-size: 13px; font-weight: 600; color: var(--y2w-text-h, #e0e0e0);
+  margin: 0 0 10px;
+}
+.rules-table {
+  width: 100%; border-collapse: collapse; font-size: 12px;
+}
+.rules-table th, .rules-table td {
+  padding: 6px 10px; text-align: center;
+  border: 1px solid rgba(255,255,255,0.08);
+}
+.rules-table th {
+  background: rgba(255,255,255,0.04);
+  color: var(--y2w-text-muted, #999);
+  font-weight: 500;
+}
+.rules-table td {
+  color: var(--y2w-text-primary, #d9d9d6);
+}
+.rules-table td:first-child {
+  text-align: left; color: var(--y2w-text-muted, #999);
+  background: rgba(255,255,255,0.02);
+}
+.quota-rules-dialog .el-dialog__footer {
+  text-align: center;
+  padding-top: 0;
+  padding-bottom: 0px;
+}
+.quota-rules-dialog .el-dialog__body {
+  padding-bottom: 0;
+}
+@media (max-width: 640px) {
+  .quota-rules-dialog {
+    width: 92vw !important;
+  }
+  .rules-table th, .rules-table td {
+    padding: 4px 6px;
+    font-size: 11px;
+  }
 }
 </style>

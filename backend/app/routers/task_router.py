@@ -674,6 +674,77 @@ async def retry_optimization(
     }
 
 
+@router.post("/{task_id}/retry-smart-title", summary="重试生成智能标题")
+async def retry_smart_title(
+    task_id: str,
+    background_tasks: BackgroundTasks,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """
+    重试生成智能标题：当智能标题为空时，重新调用 LLM 生成智能标题
+
+    - 仅支持 status=COMPLETED 的任务
+    - 需要有原始转写文本（transcript.txt）
+    """
+    logger.info(f"重试智能标题: task_id={task_id}")
+    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+    if not task:
+        raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
+    _check_task_ownership(task, user)
+
+    if task.status != TaskStatus.COMPLETED:
+        raise HTTPException(status_code=400, detail="只能对已完成的任务重试智能标题")
+
+    if task.smart_title and task.smart_title.strip():
+        raise HTTPException(status_code=400, detail="智能标题已存在，无需重试")
+
+    if not task.result_path:
+        raise HTTPException(status_code=400, detail="任务缺少转写结果，无法重试")
+
+    result_dir = Path(task.result_path)
+    transcript_file = result_dir / "transcript.txt"
+    if not transcript_file.exists():
+        raise HTTPException(status_code=400, detail="原始转写文本不存在，无法重试")
+
+    async def _do_generate_title():
+        from app.services.llm_service import LLMTextService
+
+        try:
+            transcript = transcript_file.read_text(encoding="utf-8")
+            if not transcript.strip():
+                logger.warning(f"[{task_id}] Transcript is empty, skip smart title generation")
+                return
+
+            logger.info(f"[{task_id}] Retrying smart title generation, transcript_len={len(transcript)}...")
+            llm_service = LLMTextService()
+            smart_title = await llm_service.generate_title(transcript)
+
+            if smart_title and smart_title.strip():
+                # 重新打开数据库会话更新
+                from app.database import SessionLocal
+                update_db = SessionLocal()
+                try:
+                    update_task = update_db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+                    if update_task:
+                        update_task.smart_title = smart_title
+                        update_db.commit()
+                        logger.info(f"[{task_id}] Smart title retry succeeded: {smart_title}")
+                finally:
+                    update_db.close()
+            else:
+                logger.warning(f"[{task_id}] Smart title generation returned empty result")
+        except Exception as e:
+            logger.error(f"[{task_id}] Smart title retry failed: {type(e).__name__}: {e}", exc_info=True)
+
+    background_tasks.add_task(_do_generate_title)
+
+    return {
+        "task_id": task_id,
+        "message": "智能标题重新生成中，请稍后刷新页面查看",
+    }
+
+
 @router.delete("/{task_id}", summary="删除转写任务")
 async def delete_task(
     task_id: str,
