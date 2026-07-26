@@ -763,10 +763,6 @@ function startPolling() {
       (t) => t.status === 'uploading' || t.status === 'pending' || t.status === 'processing'
     )
     if (activeTasks.length > 0) {
-      // 给所有活跃任务发送心跳
-      activeTasks.forEach(t => {
-        api.post(`/tasks/${t.task_id}/heartbeat`).catch(() => {})
-      })
       loadTasks({ silent: true })
     } else {
       stopPolling()
@@ -838,7 +834,8 @@ function beforeUnloadHandler(e) {
 
 onMounted(async () => {
   await loadTasks()
-  // 如果页面加载时已有活跃任务，自动启动轮询
+  // 如果页面加载时已有活跃任务，自动启动轮询（只拉列表，不发心跳）
+  // uploading/pending/processing 的清理全由后端定时任务负责（90秒无心跳自动标记失败）
   const hasActive = tasks.value.some(
     (t) => t.status === 'uploading' || t.status === 'pending' || t.status === 'processing'
   )

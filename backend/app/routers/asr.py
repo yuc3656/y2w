@@ -1,6 +1,9 @@
 """ASR 模型管理接口"""
 
+import logging
 from fastapi import APIRouter
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -26,4 +29,5 @@ ASR_MODELS = [
 @router.get("/models")
 async def get_asr_models():
     """获取可用的 ASR 模型列表"""
+    logger.info("获取ASR模型列表")
     return ASR_MODELS

@@ -70,6 +70,7 @@ async def upgrade_guest(
     db: Session = Depends(get_db),
 ):
     """游客升级为正式用户（需绑定手机号）"""
+    logger.info(f"游客转正: user_no={user.user_no}")
     if user.user_type != UserType.GUEST:
         raise HTTPException(status_code=400, detail="仅游客可升级为正式用户")
     if not body.username or len(body.username) < 3 or len(body.username) > 20:
@@ -113,6 +114,7 @@ async def change_display_name(
     db: Session = Depends(get_db),
 ):
     """修改当前用户的显示名"""
+    logger.info(f"修改昵称: user_no={user.user_no}")
     if not body.display_name or len(body.display_name.strip()) == 0:
         raise HTTPException(status_code=400, detail="显示名不能为空")
     updated = update_display_name(db, user, body.display_name.strip())
@@ -126,6 +128,7 @@ async def change_password(
     db: Session = Depends(get_db),
 ):
     """修改当前用户密码"""
+    logger.info(f"修改密码: user_no={user.user_no}")
     if not body.new_password or len(body.new_password) < 6 or len(body.new_password) > 20:
         raise HTTPException(status_code=400, detail="新密码长度需为6-20位")
     try:
@@ -142,6 +145,7 @@ async def bind_phone(
     db: Session = Depends(get_db),
 ):
     """已登录用户绑定手机号"""
+    logger.info(f"绑定手机: user_no={user.user_no}")
     if not body.phone or not body.phone.isdigit() or len(body.phone) != 11:
         raise HTTPException(status_code=400, detail="请输入正确的手机号")
 
@@ -172,6 +176,7 @@ async def get_my_quota(
     db: Session = Depends(get_db),
 ):
     """获取当前用户的月度配额信息"""
+    logger.info(f"获取配额: user_no={user.user_no}")
     return get_quota_info(db, user.user_no)
 
 
@@ -186,6 +191,7 @@ async def set_default_asr_model(
     db: Session = Depends(get_db),
 ):
     """设置用户的默认ASR模型偏好"""
+    logger.info(f"设置默认ASR: user_no={user.user_no}, model={body.asr_model}")
     user.default_asr_model = body.asr_model
     db.commit()
     return {"message": "默认模型已更新", "default_asr_model": body.asr_model}
@@ -201,6 +207,7 @@ async def list_users(
     db: Session = Depends(get_db),
 ):
     """获取用户列表，仅管理员和 TOP 可访问。排序: TOP→管理员→正式→游客，组内按编号升序。"""
+    logger.info(f"获取用户列表: page={page}")
     if user.user_type not in (UserType.ADMIN, UserType.TOP):
         raise HTTPException(status_code=403, detail="无权限")
 
@@ -254,6 +261,7 @@ async def set_user_type(
     db: Session = Depends(get_db),
 ):
     """指定/取消管理员身份，仅 TOP 可操作"""
+    logger.info(f"设置用户类型: target_user_no={body.user_no}, user_type={body.user_type}")
     if current_user.user_type != UserType.TOP:
         raise HTTPException(status_code=403, detail="仅 TOP 用户可操作")
 
@@ -282,6 +290,7 @@ async def set_user_status(
     db: Session = Depends(get_db),
 ):
     """禁用/启用用户"""
+    logger.info(f"设置用户状态: target_user_no={body.user_no}, status={body.status}")
     if current_user.user_type not in (UserType.ADMIN, UserType.TOP):
         raise HTTPException(status_code=403, detail="无权限")
 
@@ -319,6 +328,7 @@ async def reset_user_quota(
     db: Session = Depends(get_db),
 ):
     """编辑用户月度配额，管理员和 TOP 可操作"""
+    logger.info(f"编辑用户配额: target_user_no={body.user_no}, limit={body.monthly_limit_seconds}s, used={body.used_seconds}s")
     if current_user.user_type not in (UserType.ADMIN, UserType.TOP):
         raise HTTPException(status_code=403, detail="无权限")
 

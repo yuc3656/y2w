@@ -59,8 +59,9 @@ class SenseVoiceASRService(BaseASRService):
 
         logger.info(f"SenseVoice transcribing: {file_path}")
 
+        # 在后台线程运行 generate，同时在主线程定期发送心跳
         loop = asyncio.get_event_loop()
-        result = await loop.run_in_executor(
+        generate_task = loop.run_in_executor(
             None,
             lambda: model.generate(
                 input=file_path,
@@ -71,6 +72,14 @@ class SenseVoiceASRService(BaseASRService):
                 merge_vad=True,
             ),
         )
+
+        # generate 运行期间定期发心跳，防止被误判为超时
+        while not generate_task.done():
+            if heartbeat_callback:
+                heartbeat_callback()
+            await asyncio.sleep(5)
+
+        result = await generate_task
 
         if not result:
             logger.warning(f"SenseVoice returned empty result for: {file_path}")

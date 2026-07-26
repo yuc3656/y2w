@@ -101,6 +101,7 @@ async def upload_init(
     前端先调用此接口获取 task_id，再通过 /upload/{task_id}/file 上传文件内容。
     任务立即出现在列表中，状态为"上传中"。
     """
+    logger.info(f"初始化上传: {filename}, size={file_size}, asr_model={asr_model}")
     # 校验文件格式
     ext = Path(filename).suffix.lower()
     if ext not in settings.supported_formats.all_extensions:
@@ -138,6 +139,7 @@ async def upload_init(
         task.oss_key = oss_key
         db.commit()
 
+        logger.info(f"OSS上传任务创建完成: task_id={task.task_id}")
         return {
             "task_id": task.task_id,
             "status": task.status.value,
@@ -156,6 +158,7 @@ async def upload_init(
         asr_model=asr_model,
     )
 
+    logger.info(f"上传任务创建完成: task_id={task.task_id}")
     return {
         "task_id": task.task_id,
         "status": task.status.value,
@@ -178,6 +181,7 @@ async def upload_file_content(
     上传成功后任务状态从 UPLOADING → PENDING → PROCESSING。
     上传失败后任务状态变为 FAILED，并记录失败原因。
     """
+    logger.info(f"上传文件: task_id={task_id}, filename={file.filename}")
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
@@ -210,6 +214,7 @@ async def upload_file_content(
 
         # 上传完成，更新任务为 PENDING
         finalize_upload(db, task_id, str(file_path), actual_size)
+        logger.info(f"文件上传完成: task_id={task_id}, size={actual_size}")
 
         # 提交后台转写任务
         background_tasks.add_task(run_transcribe_task, task_id)
@@ -244,6 +249,7 @@ async def finalize_oss(
     后端校验 oss_key 与任务记录一致，然后将状态从 UPLOADING → PENDING，
     并触发后台转写任务。
     """
+    logger.info(f"OSS上传确认: task_id={task_id}")
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
@@ -280,6 +286,7 @@ async def cancel_task(
     - 等待中 (pending): 取消排队
     - 转写中 (processing): 取消转写（后台任务会检测到并停止）
     """
+    logger.info(f"取消任务: task_id={task_id}")
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
@@ -312,6 +319,7 @@ async def task_heartbeat(
     db: Session = Depends(get_db),
 ):
     """进行中的任务定期发送心跳，后端检测超时未收到心跳的任务自动标记为失败"""
+    logger.debug(f"心跳更新: task_id={task_id}")
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
@@ -341,6 +349,7 @@ async def retry_task(
     - 上传任务：使用已上传的文件重新处理
     - 仅支持 status=FAILED 的任务
     """
+    logger.info(f"重试任务: task_id={task_id}")
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
@@ -376,6 +385,7 @@ async def submit_url(
     - 支持 Bilibili 等视频网站
     - 系统自动提取视频并转写
     """
+    logger.info(f"URL转写: {url}, asr_model={asr_model}")
     # 校验 URL 格式
     if not url or not url.startswith(("http://", "https://")):
         raise HTTPException(
@@ -407,6 +417,7 @@ async def submit_url(
 
     # 提交后台任务处理
     background_tasks.add_task(run_transcribe_task, task.task_id)
+    logger.info(f"URL任务创建完成: task_id={task.task_id}")
 
     return {
         "task_id": task.task_id,
@@ -424,6 +435,7 @@ async def list_tasks(
     db: Session = Depends(get_db),
 ):
     """获取转写任务列表，支持分页和状态筛选"""
+    logger.info(f"获取任务列表: status={status}, page={page}, page_size={page_size}")
     query = db.query(TranscribeTask)
 
     # 普通用户只能查看自己的任务
@@ -473,6 +485,7 @@ async def get_task(
     db: Session = Depends(get_db),
 ):
     """获取指定任务的详细信息"""
+    logger.info(f"获取任务详情: task_id={task_id}")
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
@@ -523,6 +536,7 @@ async def download_result(
 
     - format: txt (= docx) / optimized (= docx) / srt / md / json
     """
+    logger.info(f"下载结果: task_id={task_id}, format={format}")
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
@@ -598,6 +612,7 @@ async def retry_optimization(
     - 仅支持 status=COMPLETED 的任务
     - 需要有原始转写文本（transcript.txt）
     """
+    logger.info(f"重试优化文本: task_id={task_id}")
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
@@ -666,6 +681,7 @@ async def delete_task(
     db: Session = Depends(get_db),
 ):
     """删除转写任务及其文件"""
+    logger.info(f"删除任务: task_id={task_id}")
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
@@ -705,6 +721,7 @@ async def delete_task(
     # 删除数据库记录
     db.delete(task)
     db.commit()
+    logger.info(f"任务已删除: task_id={task_id}")
 
     return {"message": f"任务 {task_id} 已删除"}
 

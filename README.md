@@ -474,7 +474,11 @@ Bilibili 链接使用 yt-dlp `bestaudio` 纯音频流下载，三级 Cookie 反�
 - 自动轮转：单文件超 10MB 自动轮转（`.1` → `.2` → ...），保留 5 个备份
 - 编码：UTF-8
 - 配置：`Y2W_LOG_DIR` / `Y2W_LOG_LEVEL`
+- **结构化日志**：所有日志自动携带 `request_id`（8 位短 UUID）和 `user_no`，格式：`[a3f7c1b2 user=10136]`
 - **请求日志**：HTTP 中间件自动记录每个 API 请求 — `METHOD /path -> STATUS (耗时ms) [客户端IP]`，4xx/5xx 使用 WARNING 级别
+- **流水线日志**：转写各阶段（音频提取、ASR、LLM 优化）均有结构化日志，后台任务用 task_id 追踪
+- **异常日志**：全局异常处理器确保所有异常（HTTP/业务/系统）记录到日志，系统异常带完整堆栈
+- **grep 排查**：`grep "a3f7c1b2" app_8001.log` 可追踪单次请求完整链路；`grep "user=10136"` 可查看某用户所有操作
 
 ## 安全防护
 

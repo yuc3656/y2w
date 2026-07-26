@@ -4,12 +4,13 @@ import asyncio
 import logging
 import re
 import time
+import uuid
 from datetime import datetime, timedelta
 from logging.handlers import RotatingFileHandler
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, PlainTextResponse, Response, JSONResponse
@@ -25,7 +26,7 @@ from app.routers.asr import router as asr_router
 
 # 配置日志（控制台 + 文件持久化）
 log_level = getattr(logging, settings.logging.level.upper(), logging.INFO)
-log_format = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+log_format = "%(asctime)s [%(levelname)s] [%(request_id)s user=%(user_no)s] %(name)s: %(message)s"
 
 # 确保日志目录存在，日志文件按端口隔离、按日期分目录
 log_file = settings.logging.log_path
@@ -41,11 +42,21 @@ handlers = [
     ),
 ]
 
+_formatter = logging.Formatter(log_format, defaults={"request_id": "-", "user_no": "-"})
+for h in handlers:
+    h.setFormatter(_formatter)
 logging.basicConfig(
     level=log_level,
-    format=log_format,
     handlers=handlers,
 )
+
+# 注册请求上下文过滤器（自动注入 request_id + user_no）
+# 必须加到每个 handler 上，而非 root logger — child logger 不继承 root 的 filters
+from app.logging_context import RequestContextFilter
+_ctx_filter = RequestContextFilter()
+for h in handlers:
+    h.addFilter(_ctx_filter)
+
 logger = logging.getLogger(__name__)
 
 # 启动横幅 - 醒目标记每次重启
@@ -81,9 +92,9 @@ def _cleanup_stale_tasks_on_startup():
     """启动时清理卡住的任务（有心跳机制，可准确判断）"""
     from app.database import SessionLocal
     from app.models.task import TranscribeTask, TaskStatus
-    from app.services.oss_service import delete_object
+    from app.services.task_service import cleanup_oss_file
 
-    STALE_THRESHOLD = timedelta(seconds=90)  # 90秒未收到心跳视为超时
+    STALE_THRESHOLD = timedelta(seconds=30)  # 30秒未收到心跳视为超时
 
     db = SessionLocal()
     try:
@@ -101,17 +112,15 @@ def _cleanup_stale_tasks_on_startup():
             old_status = task.status
             task.error_message = f"{status_msg.get(old_status, '处理')}时发生异常，任务失败，请重试"
             task.status = TaskStatus.FAILED
-            logger.warning(f"[{task.task_id}] Stale task cleaned up on startup: {old_status.value} -> FAILED (last update: {task.updated_at})")
-            # 清理 OSS 文件
+            logger.warning(
+                f"[{task.task_id}] 启动清理过期任务: {old_status.value} -> FAILED, "
+                f"user_no={task.user_no}, file={task.original_filename}, last_update={task.updated_at}"
+            )
             if task.oss_key:
-                try:
-                    delete_object(task.oss_key)
-                    logger.info(f"[{task.task_id}] OSS file deleted on startup cleanup: {task.oss_key}")
-                except Exception as e:
-                    logger.warning(f"[{task.task_id}] Failed to delete OSS file on startup cleanup: {e}")
+                cleanup_oss_file(task.task_id, task.oss_key)
         if stale_tasks:
             db.commit()
-            logger.info(f"Cleaned up {len(stale_tasks)} stale tasks on startup")
+            logger.info(f"启动清理完成, 共清理 {len(stale_tasks)} 个过期任务")
     finally:
         db.close()
 
@@ -120,14 +129,17 @@ async def _cleanup_stale_tasks():
     """定期检查超时的任务，自动标记为失败"""
     from app.database import SessionLocal
     from app.models.task import TranscribeTask, TaskStatus
-    from app.services.oss_service import delete_object
+    from app.services.task_service import cleanup_oss_file
 
-    STALE_THRESHOLD = timedelta(seconds=90)  # 90秒未收到心跳视为超时
-    CHECK_INTERVAL = 30  # 每30秒检查一次
+    STALE_THRESHOLD = timedelta(seconds=30)  # 30秒未收到心跳视为超时
+    CHECK_INTERVAL = 10  # 每10秒检查一次
+
+    logger.info("[后台任务] 过期任务清理已启动 (间隔10s, 阈值30s)")
 
     while True:
         try:
             await asyncio.sleep(CHECK_INTERVAL)
+            logger.debug("[后台任务] 开始检查过期任务...")
             db = SessionLocal()
             try:
                 cutoff = datetime.now() - STALE_THRESHOLD
@@ -144,20 +156,19 @@ async def _cleanup_stale_tasks():
                     old_status = task.status
                     task.error_message = f"{status_msg.get(old_status, '处理')}时发生异常，任务失败，请重试"
                     task.status = TaskStatus.FAILED
-                    logger.warning(f"[{task.task_id}] Task stale, auto-marked as FAILED: {old_status.value} (last update: {task.updated_at})")
-                    # 清理 OSS 文件
+                    logger.warning(
+                        f"[{task.task_id}] 过期任务清理: {old_status.value} -> FAILED, "
+                        f"user_no={task.user_no}, file={task.original_filename}, last_update={task.updated_at}"
+                    )
                     if task.oss_key:
-                        try:
-                            delete_object(task.oss_key)
-                            logger.info(f"[{task.task_id}] OSS file deleted on stale: {task.oss_key}")
-                        except Exception as e:
-                            logger.warning(f"[{task.task_id}] Failed to delete OSS file on stale: {e}")
+                        cleanup_oss_file(task.task_id, task.oss_key)
                 if stale_tasks:
                     db.commit()
+                    logger.info(f"[后台任务] 过期任务清理完成, 共清理 {len(stale_tasks)} 个任务")
             finally:
                 db.close()
         except Exception as e:
-            logger.error(f"Stale task cleanup error: {e}")
+            logger.error(f"[后台任务] 过期任务清理异常: {type(e).__name__}: {e}", exc_info=True)
 
 
 @asynccontextmanager
@@ -189,7 +200,7 @@ async def lifespan(app: FastAPI):
 
     # 启动上传超时检测后台任务
     cleanup_task = asyncio.create_task(_cleanup_stale_tasks())
-    logger.info("超时检测已启动（90秒无心跳自动标记失败）")
+    logger.info("超时检测已启动（30秒无心跳自动标记失败）")
 
     yield
 
@@ -215,12 +226,19 @@ app.add_middleware(
 )
 
 # —— 请求日志中间件 ——
+from app.logging_context import request_id_var, user_no_var
+
 @app.middleware("http")
 async def access_log_middleware(request: Request, call_next):
     path = request.url.path
     # 跳过静态资源和健康检查，减少日志噪音
     if path.startswith("/assets") or path == "/api/health":
         return await call_next(request)
+
+    # 生成请求编号（8位短UUID）并写入上下文
+    req_id = uuid.uuid4().hex[:8]
+    request_id_var.set(req_id)
+    user_no_var.set("-")  # 默认未认证
 
     method = request.method
     client = request.client.host if request.client else "unknown"
@@ -239,16 +257,27 @@ async def access_log_middleware(request: Request, call_next):
 # 业务异常：消息直接返回给前端展示
 @app.exception_handler(BusinessException)
 async def business_exception_handler(request: Request, exc: BusinessException):
+    logger.warning(f"BusinessException: {request.method} {request.url.path} -> {exc.status_code}, {exc.message}")
     return JSONResponse(
         status_code=exc.status_code,
         content={"detail": exc.message},
     )
 
 
+# HTTP 异常：记录请求路径和状态码
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    logger.warning(f"HTTPException: {request.method} {request.url.path} -> {exc.status_code}, {exc.detail}")
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail},
+    )
+
+
 # 未预期的系统异常：日志记录完整堆栈，前端仅返回通用提示
 @app.exception_handler(Exception)
 async def general_exception_handler(request: Request, exc: Exception):
-    logger.error(f"Unhandled exception: {type(exc).__name__}: {exc}", exc_info=True)
+    logger.error(f"Unhandled exception: {request.method} {request.url.path} -> {type(exc).__name__}: {exc}", exc_info=True)
     return JSONResponse(
         status_code=500,
         content={"detail": "处理异常，请稍后重试"},

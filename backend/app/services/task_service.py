@@ -40,6 +40,15 @@ from app.services.quota_service import (
 logger = logging.getLogger(__name__)
 
 
+def cleanup_oss_file(task_id: str, oss_key: str):
+    """清理 OSS 文件（非关键操作，失败仅警告）"""
+    try:
+        delete_object(oss_key)
+        logger.info(f"[{task_id}] OSS文件已清理: {oss_key}")
+    except Exception as e:
+        logger.warning(f"[{task_id}] OSS文件清理失败: {e}")
+
+
 def generate_task_id() -> str:
     """生成任务唯一标识"""
     return f"y2w_{uuid.uuid4().hex[:16]}"
@@ -208,12 +217,7 @@ def fail_upload_task(db: Session, task_id: str, error_message: str) -> Transcrib
 
     # 清理 OSS 文件（如果有）
     if task.oss_key:
-        try:
-            from app.services.oss_service import delete_object
-            delete_object(task.oss_key)
-            logger.info(f"[{task_id}] OSS file deleted on failure: {task.oss_key}")
-        except Exception as e:
-            logger.warning(f"[{task_id}] Failed to delete OSS file on failure: {e}")
+        cleanup_oss_file(task_id, task.oss_key)
 
     return task
 
@@ -418,6 +422,12 @@ async def process_transcribe_task(task_id: str):
         task.updated_at = datetime.now()
         db.commit()
 
+    async def _periodic_heartbeat(interval=10):
+        """定期发送心跳，用于长时间运行的 LLM 调用期间"""
+        while True:
+            await asyncio.sleep(interval)
+            _heartbeat()
+
     try:
         task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
         if not task:
@@ -432,6 +442,7 @@ async def process_transcribe_task(task_id: str):
         # 更新状态为处理中
         task.status = TaskStatus.PROCESSING
         db.commit()
+        logger.info(f"[{task_id}] 开始处理, type={task.task_type.value}, asr_model={task.asr_model or 'doubao_v2'}")
 
         try:
             # Step 0: 如果是 URL 任务，先提取视频
@@ -506,6 +517,7 @@ async def process_transcribe_task(task_id: str):
             duration = await get_media_duration(task.audio_path)
             task.duration = duration
             db.commit()
+            logger.info(f"[{task_id}] 音频提取完成, duration={duration:.0f}s")
 
             # 时长限制检查（游客 & 未绑定手机号的用户）
             # y2w ASR (sensevoice) 对游客不限制时长
@@ -543,19 +555,29 @@ async def process_transcribe_task(task_id: str):
 
             if task.duration > CHUNK_DURATION:
                 chunk_dir = str(Path(task.audio_path).parent / "chunks")
-                logger.info(f"[{task_id}] Audio duration {task.duration:.0f}s exceeds {CHUNK_DURATION}s, splitting into chunks")
+                logger.info(f"[{task_id}] 音频时长 {task.duration:.0f}s 超过 {CHUNK_DURATION}s，分段处理")
                 chunk_paths = await split_audio(task.audio_path, chunk_dir, task.duration)
                 asr_result = await asr_service.transcribe_chunks(chunk_paths, heartbeat_callback=_heartbeat)
             else:
                 asr_result = await asr_service.transcribe_local_file(task.audio_path, heartbeat_callback=_heartbeat)
+
+            logger.info(f"[{task_id}] ASR转写完成, text_len={len(asr_result.text)}, utterances={len(asr_result.utterances)}")
 
             # Step 2.5: SenseVoice 错字校正（仅本地 ASR）
             proofread_text = asr_result.text
             if task.asr_model == "sensevoice":
                 try:
                     logger.info(f"[{task_id}] Proofreading SenseVoice transcription...")
+                    _heartbeat()
                     llm_service = LLMTextService()
-                    proofread_text = await llm_service.proofread_text(asr_result.text)
+                    # LLM 调用期间定期发心跳，防止被误判为超时
+                    async def _proofread_with_heartbeat():
+                        heartbeat_task = asyncio.create_task(_periodic_heartbeat())
+                        try:
+                            return await llm_service.proofread_text(asr_result.text)
+                        finally:
+                            heartbeat_task.cancel()
+                    proofread_text = await _proofread_with_heartbeat()
                 except Exception as e:
                     logger.warning(f"[{task_id}] Text proofread failed (non-critical), using original: {e}")
                     proofread_text = asr_result.text
@@ -563,6 +585,7 @@ async def process_transcribe_task(task_id: str):
             # Step 3: 生成智能标题（非关键步骤）
             try:
                 logger.info(f"[{task_id}] Generating smart title...")
+                _heartbeat()
                 llm_service = LLMTextService()
                 smart_title = await llm_service.generate_title(proofread_text)
                 if smart_title:
@@ -575,8 +598,15 @@ async def process_transcribe_task(task_id: str):
             optimized_text = None
             try:
                 logger.info(f"[{task_id}] Starting text optimization...")
+                _heartbeat()
                 llm_service = LLMTextService()
-                optimized_text = await llm_service.optimize_text(proofread_text)
+                async def _optimize_with_heartbeat():
+                    heartbeat_task = asyncio.create_task(_periodic_heartbeat())
+                    try:
+                        return await llm_service.optimize_text(proofread_text)
+                    finally:
+                        heartbeat_task.cancel()
+                optimized_text = await _optimize_with_heartbeat()
             except Exception as e:
                 logger.warning(f"[{task_id}] Text optimization failed (non-critical): {e}")
 
@@ -605,7 +635,7 @@ async def process_transcribe_task(task_id: str):
                 except Exception as e:
                     logger.error(f"[{task_id}] Failed to consume quota (non-critical): {e}")
 
-            logger.info(f"[{task_id}] Task completed successfully")
+            logger.info(f"[{task_id}] 任务处理完成, title={task.smart_title or '-'}, text_len={len(asr_result.text)}, duration={task.duration:.0f}s")
 
         except BusinessException as e:
             # 业务异常：消息可安全展示给用户

@@ -174,7 +174,6 @@ function formatDuration(seconds) {
 async function loadQuota() {
   try {
     const data = await api.get('/user/quota')
-    console.log('Quota data:', data)
     quotaInfo.value = data
   } catch (e) {
     console.error('Failed to load quota:', e)

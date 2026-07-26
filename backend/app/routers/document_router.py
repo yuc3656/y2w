@@ -36,6 +36,7 @@ router = APIRouter(prefix="/api/documents", tags=["文档库"])
 @router.get("/covers/{year}/{month}/{filename}")
 def serve_cover(year: str, month: str, filename: str):
     """提供封面图片"""
+    logger.info(f"获取封面: {year}/{month}/{filename}")
     path = settings.storage.covers_dir / year / month / filename
     if not path.exists():
         raise HTTPException(status_code=404)
@@ -59,6 +60,7 @@ async def get_cover_oss_upload_url(
     filename: str = Form(...),
     user: SysUser = Depends(get_current_user_dep),
 ):
+    logger.info("获取封面预签名上传URL")
     _check_not_guest(user)
     if not settings.oss.is_configured:
         raise HTTPException(status_code=500, detail="OSS 未配置")
@@ -82,6 +84,7 @@ async def create_library_endpoint(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"创建文档库: {title}, is_public={is_public}")
     _check_not_guest(user)
     if user.user_type != UserType.TOP and not verify_captcha(captcha_verify_param):
         raise HTTPException(status_code=400, detail="人机验证未通过")
@@ -93,6 +96,7 @@ async def create_library_endpoint(
     else:
         cover_data, ext = None, ""
     lib = create_library(db, user.user_no, title, description, is_public, cover_data, ext)
+    logger.info(f"文档库创建完成: lib_id={lib.id}")
     if lib.review_status.value == "pending":
         return {
             "library": lib.to_dict(),
@@ -114,6 +118,7 @@ async def update_library_endpoint(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"编辑文档库: lib_id={lib_id}")
     if user.user_type != UserType.TOP and not verify_captcha(captcha_verify_param):
         raise HTTPException(status_code=400, detail="人机验证未通过")
     kwargs = {}
@@ -129,6 +134,7 @@ async def update_library_endpoint(
         kwargs["cover_data"] = await cover.read()
         kwargs["cover_ext"] = Path(cover.filename).suffix if cover.filename else ""
     lib = update_library(db, lib_id, user.user_no, **kwargs)
+    logger.info(f"文档库已更新: lib_id={lib_id}")
     return {"library": lib.to_dict(), "message": "文档库已更新"}
 
 
@@ -139,6 +145,7 @@ async def my_libraries(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"获取文档库列表: page={page}, sort_by={sort_by}")
     return list_my_libraries(db, user.user_no, page, page_size, sort_by)
 
 
@@ -149,6 +156,7 @@ async def shared_libraries(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"获取共享文档库: page={page}, sort_by={sort_by}")
     return list_shared_libraries(db, page, page_size, sort_by)
 
 
@@ -159,6 +167,7 @@ async def search_shared(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"搜索文档库: keyword={keyword}")
     return search_libraries(db, keyword, page, page_size)
 
 
@@ -168,6 +177,7 @@ async def library_detail(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"获取文档库详情: lib_id={lib_id}")
     return get_library_detail(db, lib_id, user.user_no)
 
 
@@ -177,7 +187,9 @@ async def delete_library(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"删除文档库: lib_id={lib_id}")
     soft_delete_library(db, lib_id, user.user_no)
+    logger.info(f"文档库已删除: lib_id={lib_id}")
     return {"message": "文档库已删除"}
 
 
@@ -188,6 +200,7 @@ async def pin_library_endpoint(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"置顶文档库: lib_id={lib_id}, pinned={pinned}")
     pin_library(db, lib_id, user.user_no, pinned)
     return {"message": "已置顶" if pinned else "已取消置顶"}
 
@@ -199,6 +212,7 @@ async def sort_library(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"更新文档库排序: lib_id={lib_id}, sort_order={sort_order}")
     update_library_sort(db, lib_id, user.user_no, sort_order)
     return {"message": "排序已更新"}
 
@@ -218,6 +232,7 @@ async def add_item_endpoint(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"添加文档到库: lib_id={lib_id}, task_id={task_id}")
     _check_not_guest(user)
     if user.user_type != UserType.TOP and not verify_captcha(captcha_verify_param):
         raise HTTPException(status_code=400, detail="人机验证未通过")
@@ -229,6 +244,7 @@ async def add_item_endpoint(
     else:
         cover_data, ext = None, ""
     item = add_item(db, lib_id, user.user_no, task_id, title_type, custom_title, description, cover_data, ext)
+    logger.info(f"文档已添加: item_id={item.id}, lib_id={lib_id}")
     return {"item": item.to_dict(), "message": "文档已添加"}
 
 
@@ -240,6 +256,7 @@ async def item_list(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"获取文档列表: lib_id={lib_id}, page={page}")
     return list_items(db, lib_id, user.user_no, page, page_size, sort_by)
 
 
@@ -256,6 +273,7 @@ async def edit_item(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"编辑文档: item_id={item_id}")
     _check_not_guest(user)
     if user.user_type != UserType.TOP and not verify_captcha(captcha_verify_param):
         raise HTTPException(status_code=400, detail="人机验证未通过")
@@ -274,6 +292,7 @@ async def edit_item(
         kwargs["cover_data"] = await cover.read()
         kwargs["cover_ext"] = Path(cover.filename).suffix if cover.filename else ""
     item = update_item(db, item_id, user.user_no, **kwargs)
+    logger.info(f"文档已更新: item_id={item_id}")
     return {"item": item.to_dict(), "message": "文档已更新"}
 
 
@@ -283,8 +302,10 @@ async def remove_item(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"删除文档: item_id={item_id}")
     _check_not_guest(user)
     result = delete_item(db, item_id, user.user_no)
+    logger.info(f"文档已删除: item_id={item_id}")
     return {"message": "文档已移除", **result}
 
 
@@ -295,6 +316,7 @@ async def pin_item_endpoint(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"置顶文档: item_id={item_id}, pinned={pinned}")
     pin_item(db, item_id, user.user_no, pinned)
     return {"message": "已置顶" if pinned else "已取消置顶"}
 
@@ -306,6 +328,7 @@ async def sort_item(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"更新文档排序: item_id={item_id}, sort_order={sort_order}")
     update_item_sort(db, item_id, user.user_no, sort_order)
     return {"message": "排序已更新"}
 
@@ -318,8 +341,10 @@ async def add_bookmark(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"收藏文档库: lib_id={lib_id}")
     _check_not_guest(user)
     bookmark_library(db, lib_id, user.user_no)
+    logger.info(f"收藏成功: lib_id={lib_id}")
     return {"message": "已收藏"}
 
 
@@ -329,7 +354,9 @@ async def del_bookmark(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"取消收藏: lib_id={lib_id}")
     remove_bookmark(db, lib_id, user.user_no)
+    logger.info(f"已取消收藏: lib_id={lib_id}")
     return {"message": "已取消收藏"}
 
 
@@ -339,6 +366,7 @@ async def my_bookmarks(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"获取收藏列表: page={page}")
     return list_bookmarks(db, user.user_no, page, page_size)
 
 
@@ -350,6 +378,7 @@ async def my_reviews(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info("获取我发起的审核")
     return list_my_reviews(db, user.user_no, page, page_size)
 
 
@@ -359,6 +388,7 @@ async def pending_reviews(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info("获取待审批列表")
     _check_admin_or_top(user)
     return list_pending_reviews(db, page, page_size)
 
@@ -369,8 +399,10 @@ async def do_approve(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"审核通过: review_id={review_id}")
     _check_admin_or_top(user)
     approve_review(db, review_id, user.user_no)
+    logger.info(f"审核已通过: review_id={review_id}")
     return {"message": "已审核通过"}
 
 
@@ -381,8 +413,10 @@ async def do_reject(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"审核驳回: review_id={review_id}")
     _check_admin_or_top(user)
     reject_review(db, review_id, user.user_no, reason)
+    logger.info(f"审核已驳回: review_id={review_id}")
     return {"message": "已驳回"}
 
 
@@ -397,4 +431,5 @@ async def search_tasks(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
+    logger.info(f"搜索转写任务: keyword={keyword}, date_from={date_from}, date_to={date_to}")
     return search_completed_tasks(db, user.user_no, keyword, date_from, date_to, page, page_size)

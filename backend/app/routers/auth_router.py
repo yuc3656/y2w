@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.logging_context import user_no_var
 from app.models.user import SysUser, UserType
 from app.services.auth_service import (
     create_guest_user, register_user, login_user,
@@ -94,7 +95,7 @@ def _set_token_cookie(response: Response, token: str):
     )
 
 
-def get_current_user_dep(
+async def get_current_user_dep(
     request: Request,
     db: Session = Depends(get_db),
 ) -> SysUser:
@@ -105,6 +106,7 @@ def get_current_user_dep(
     user = get_current_user(db, token)
     if not user:
         raise HTTPException(status_code=401, detail="登录已过期")
+    user_no_var.set(str(user.user_no))
     return user
 
 
@@ -122,8 +124,10 @@ def get_optional_user_dep(
 @router.get("/captcha", summary="获取验证码配置")
 async def get_captcha():
     """返回阿里云验证码2.0的 SDK 初始化配置"""
+    logger.info("获取验证码配置")
     cfg = settings.captcha
     if not cfg.app_key or not cfg.scene_id:
+        logger.info("验证码未配置，返回 disabled")
         return {"disabled": True}
     return {
         "disabled": False,
@@ -138,9 +142,17 @@ class SmsSendRequest(BaseModel):
     purpose: str = ""  # reset_password / register / bind / upgrade
 
 
+def _mask_phone(phone: str) -> str:
+    """脱敏手机号: 138****1234"""
+    if len(phone) >= 7:
+        return phone[:3] + "****" + phone[-4:]
+    return phone
+
+
 @router.post("/sms/send", summary="发送短信验证码")
 async def sms_send(request: Request, body: SmsSendRequest, db: Session = Depends(get_db)):
     """发送短信验证码（需先过人机验证，TOP用户免验证）"""
+    logger.info(f"发送短信: {_mask_phone(body.phone)}, purpose={body.purpose}")
     # 通过手机号查询用户，TOP用户免人机验证
     phone_user = db.query(SysUser).filter(SysUser.phone == body.phone).first()
     if not phone_user or phone_user.user_type != UserType.TOP:
@@ -161,7 +173,9 @@ async def sms_send(request: Request, body: SmsSendRequest, db: Session = Depends
     try:
         send_sms_code(db, body.phone, ip)
     except BusinessException as e:
+        logger.warning(f"短信发送失败: {e.message}")
         raise HTTPException(status_code=e.status_code, detail=e.message)
+    logger.info(f"短信已发送: {_mask_phone(body.phone)}")
     return {"message": "验证码已发送"}
 
 
@@ -172,31 +186,40 @@ async def guest_login(
     db: Session = Depends(get_db),
 ):
     """创建临时用户并自动登录（需人机验证）"""
+    logger.info("游客自动注册")
     if not verify_captcha(body.captcha_verify_param):
+        logger.warning("游客注册: 人机验证未通过")
         raise HTTPException(status_code=400, detail="人机验证未通过")
     ip = _get_client_ip(request)
     user, token = create_guest_user(db, ip=ip)
+    user_no_var.set(str(user.user_no))
     _set_token_cookie(response, token)
+    logger.info(f"游客登录成功, user_no={user.user_no}, username={user.username}")
     return {"message": "游客登录成功", "user": user.to_dict()}
 
 
 @router.post("/login", summary="用户登录")
 async def login(request: Request, response: Response, body: LoginRequest, db: Session = Depends(get_db)):
     """账号密码登录"""
+    logger.info(f"用户登录: {body.username}")
     # 先查询用户，TOP用户免人机验证
     target_user = db.query(SysUser).filter(SysUser.username == body.username).first()
     if not target_user or target_user.user_type != UserType.TOP:
         # 非TOP用户需要人机验证
         if not verify_captcha(body.captcha_verify_param):
+            logger.warning(f"登录失败: 人机验证未通过, username={body.username}")
             raise HTTPException(status_code=400, detail="人机验证未通过")
 
     ip = _get_client_ip(request)
     try:
         user, token = login_user(db, body.username, body.password, ip=ip)
     except BusinessException as e:
+        logger.warning(f"登录失败: {e.message}, username={body.username}")
         raise HTTPException(status_code=e.status_code, detail=e.message)
 
+    user_no_var.set(str(user.user_no))
     _set_token_cookie(response, token)
+    logger.info(f"登录成功, user_no={user.user_no}, username={user.username}")
     return {"message": "登录成功", "user": user.to_dict()}
 
 
@@ -206,26 +229,33 @@ async def phone_login(
     body: PhoneLoginRequest, db: Session = Depends(get_db),
 ):
     """通过手机号+短信验证码登录"""
+    logger.info(f"手机号登录: {_mask_phone(body.phone)}")
     if not verify_captcha(body.captcha_verify_param):
+        logger.warning(f"手机号登录: 人机验证未通过, phone={_mask_phone(body.phone)}")
         raise HTTPException(status_code=400, detail="人机验证未通过")
     if not settings.sms.enabled:
         raise HTTPException(status_code=400, detail="短信服务未启用")
     if not verify_sms_code(db, body.phone, body.sms_code):
+        logger.warning(f"手机号登录: 验证码错误, phone={_mask_phone(body.phone)}")
         raise HTTPException(status_code=400, detail="短信验证码错误或已过期")
 
     ip = _get_client_ip(request)
     try:
         user, token = login_by_phone(db, body.phone, ip=ip)
     except BusinessException as e:
+        logger.warning(f"手机号登录失败: {e.message}")
         raise HTTPException(status_code=e.status_code, detail=e.message)
 
+    user_no_var.set(str(user.user_no))
     _set_token_cookie(response, token)
+    logger.info(f"手机号登录成功, user_no={user.user_no}")
     return {"message": "登录成功", "user": user.to_dict()}
 
 
 @router.post("/register", summary="用户注册")
 async def register(request: Request, response: Response, body: RegisterRequest, db: Session = Depends(get_db)):
     """注册正式用户"""
+    logger.info(f"用户注册: {body.username}")
     if not verify_captcha(body.captcha_verify_param):
         raise HTTPException(status_code=400, detail="人机验证未通过")
 
@@ -258,15 +288,19 @@ async def register(request: Request, response: Response, body: RegisterRequest, 
             db.commit()
             db.refresh(user)
     except BusinessException as e:
+        logger.warning(f"注册失败: {e.message}, username={body.username}")
         raise HTTPException(status_code=e.status_code, detail=e.message)
 
+    user_no_var.set(str(user.user_no))
     _set_token_cookie(response, token)
+    logger.info(f"注册成功, user_no={user.user_no}, username={user.username}")
     return {"message": "注册成功", "user": user.to_dict()}
 
 
 @router.post("/reset-password", summary="忘记密码 - 通过手机号重置")
 async def reset_password(request: Request, body: ResetPasswordRequest, db: Session = Depends(get_db)):
     """通过已认证的手机号重置密码"""
+    logger.info(f"重置密码: {_mask_phone(body.phone)}")
     if not verify_captcha(body.captcha_verify_param):
         raise HTTPException(status_code=400, detail="人机验证未通过")
     if not body.phone or not body.sms_code or not body.new_password:
@@ -290,23 +324,26 @@ async def reset_password(request: Request, body: ResetPasswordRequest, db: Sessi
 
     target.password_hash = hash_password(body.new_password)
     db.commit()
-    logger.info(f"Password reset for user {target.user_no} via phone")
+    logger.info(f"密码重置成功, user_no={target.user_no}")
     return {"message": "密码重置成功，请返回登录"}
 
 
 @router.post("/logout", summary="退出登录")
 async def logout(request: Request, response: Response, db: Session = Depends(get_db)):
     """退出登录，清除 Cookie"""
+    logger.info("退出登录")
     token = request.cookies.get(TOKEN_COOKIE)
     if token:
         logout_user(db, token)
     response.delete_cookie(key=TOKEN_COOKIE)
+    logger.info("退出成功")
     return {"message": "已退出登录"}
 
 
 @router.get("/me", summary="获取当前用户信息")
 async def get_me(user: SysUser = Depends(get_current_user_dep), db: Session = Depends(get_db)):
     """获取当前登录用户信息（含配额）"""
+    logger.info("获取当前用户信息")
     from app.services.quota_service import get_quota_info
     result = user.to_dict()
     result["quota"] = get_quota_info(db, user.user_no)
