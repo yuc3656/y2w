@@ -418,15 +418,20 @@ async def process_transcribe_task(task_id: str):
     db = SessionLocal()
 
     def _heartbeat():
-        """更新任务心跳时间"""
+        """更新任务心跳时间（在线程池中调用，避免阻塞事件循环）"""
         task.updated_at = datetime.now()
         db.commit()
+
+    async def _async_heartbeat():
+        """异步版本心跳，通过线程池执行 DB 操作"""
+        loop = asyncio.get_event_loop()
+        await loop.run_in_executor(None, _heartbeat)
 
     async def _periodic_heartbeat(interval=10):
         """定期发送心跳，用于长时间运行的 LLM 调用期间"""
         while True:
             await asyncio.sleep(interval)
-            _heartbeat()
+            await _async_heartbeat()
 
     try:
         task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
@@ -449,7 +454,7 @@ async def process_transcribe_task(task_id: str):
             if task.task_type == TaskType.URL and task.source_url:
                 # 取消检测 + 心跳
                 db.refresh(task)
-                _heartbeat()
+                await _async_heartbeat()
                 if task.status == TaskStatus.FAILED:
                     logger.info(f"[{task_id}] Task cancelled before URL extraction")
                     return
@@ -472,7 +477,7 @@ async def process_transcribe_task(task_id: str):
             # Step 0.5: OSS 直传模式 —— 从 OSS 下载文件到本地
             if task.oss_key and "_uploading" in (task.file_path or ""):
                 db.refresh(task)
-                _heartbeat()
+                await _async_heartbeat()
                 if task.status == TaskStatus.FAILED:
                     logger.info(f"[{task_id}] Task cancelled before OSS download")
                     return
@@ -501,7 +506,7 @@ async def process_transcribe_task(task_id: str):
             # Step 1: 如果是视频文件，提取音频
             # 取消检测 + 心跳
             db.refresh(task)
-            _heartbeat()
+            await _async_heartbeat()
             if task.status == TaskStatus.FAILED:
                 logger.info(f"[{task_id}] Task cancelled before audio extraction")
                 return
@@ -544,7 +549,7 @@ async def process_transcribe_task(task_id: str):
 
             # 取消检测：ASR 转写前 + 心跳
             db.refresh(task)
-            _heartbeat()
+            await _async_heartbeat()
             if task.status == TaskStatus.FAILED:
                 logger.info(f"[{task_id}] Task cancelled before ASR transcription")
                 return
@@ -568,7 +573,7 @@ async def process_transcribe_task(task_id: str):
             if task.asr_model == "sensevoice":
                 try:
                     logger.info(f"[{task_id}] Proofreading SenseVoice transcription...")
-                    _heartbeat()
+                    await _async_heartbeat()
                     llm_service = LLMTextService()
                     # LLM 调用期间定期发心跳，防止被误判为超时
                     async def _proofread_with_heartbeat():
@@ -585,7 +590,7 @@ async def process_transcribe_task(task_id: str):
             # Step 3: 生成智能标题（非关键步骤）
             try:
                 logger.info(f"[{task_id}] Generating smart title...")
-                _heartbeat()
+                await _async_heartbeat()
                 llm_service = LLMTextService()
                 smart_title = await llm_service.generate_title(proofread_text)
                 if smart_title:
@@ -598,7 +603,7 @@ async def process_transcribe_task(task_id: str):
             optimized_text = None
             try:
                 logger.info(f"[{task_id}] Starting text optimization...")
-                _heartbeat()
+                await _async_heartbeat()
                 llm_service = LLMTextService()
                 async def _optimize_with_heartbeat():
                     heartbeat_task = asyncio.create_task(_periodic_heartbeat())
@@ -612,7 +617,7 @@ async def process_transcribe_task(task_id: str):
 
             # 取消检测：保存结果前 + 心跳
             db.refresh(task)
-            _heartbeat()
+            await _async_heartbeat()
             if task.status == TaskStatus.FAILED:
                 logger.info(f"[{task_id}] Task cancelled before saving results")
                 return
