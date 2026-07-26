@@ -158,8 +158,8 @@
       </el-form>
       <template #footer>
         <div class="doc-dialog-footer">
-          <el-button class="cancel-btn" @click="showFormDialog = false">取消</el-button>
-          <el-button type="primary" class="create-btn" @click="handleSubmit" :loading="submitting" :disabled="submitting">
+          <el-button class="action-btn action-btn-cancel" @click="showFormDialog = false">取消</el-button>
+          <el-button class="action-btn action-btn-retry" @click="handleSubmit" :loading="submitting" :disabled="submitting">
             <template v-if="submitting && form.is_public">AI审核中，请稍候...</template>
             <template v-else>{{ submitting ? (editingLib ? '保存中...' : '创建中...') : (editingLib ? '保存' : '创建') }}</template>
           </el-button>
@@ -612,52 +612,6 @@ watch(() => route.query.search, (val) => {
 .doc-dialog-footer {
   display: flex; justify-content: flex-end;
 }
-.doc-dialog-footer .cancel-btn {
-  margin-right: -1px !important;
-  background: rgba(255,255,255,0.06) !important;
-  border: 1px solid rgba(255,255,255,0.10) !important;
-  border-radius: var(--y2w-r-sm) !important;
-  color: var(--y2w-text-muted) !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.10),
-    inset 0 -1px 0 rgba(255,255,255,0.04),
-    inset 1px 0 0 rgba(255,255,255,0.04),
-    inset -1px 0 0 rgba(255,255,255,0.04),
-    0 1px 3px rgba(0,0,0,0.15) !important;
-}
-.doc-dialog-footer .cancel-btn:hover {
-  background: rgba(245,108,108,0.1) !important;
-  border-color: rgba(245,108,108,0.25) !important;
-  color: var(--y2w-text-muted) !important;
-}
-.doc-dialog-footer .cancel-btn:focus-visible {
-  background: rgba(245,108,108,0.1) !important;
-  border-color: rgba(245,108,108,0.25) !important;
-  color: var(--y2w-text-muted) !important;
-}
-.doc-dialog-footer .create-btn {
-  background: rgba(255,255,255,0.06) !important;
-  border-color: rgba(255,255,255,0.10) !important;
-  color: var(--y2w-text-muted) !important; font-weight: 600;
-  border-radius: var(--y2w-r-sm) !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.10),
-    inset 0 -1px 0 rgba(255,255,255,0.04),
-    inset 1px 0 0 rgba(255,255,255,0.04),
-    inset -1px 0 0 rgba(255,255,255,0.04),
-    0 1px 3px rgba(0,0,0,0.15) !important;
-}
-.el-button.doc-dialog-footer .create-btn:hover {
-  background: rgba(255,255,255,0.10) !important;
-  border-color: rgba(255,255,255,0.16) !important;
-  color: #fff !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.14),
-    inset 0 -1px 0 rgba(255,255,255,0.06),
-    inset 1px 0 0 rgba(255,255,255,0.06),
-    inset -1px 0 0 rgba(255,255,255,0.06),
-    0 2px 6px rgba(0,0,0,0.2) !important;
-}
 
 /* -- Mobile -- */
 @media (max-width: 640px) {
@@ -668,5 +622,29 @@ watch(() => route.query.search, (val) => {
   .doc-form { padding-top: 16px; }
   .doc-form-item { margin-bottom: 16px; }
   .cover-upload { width: 100%; }
+}
+</style>
+
+<!-- 非 scoped: el-dialog teleport 到 body 后 scoped 样式无法穿透 -->
+<style>
+.doc-dialog-footer .action-btn-cancel {
+  background: rgba(255,255,255,0.04) !important;
+  border-color: rgba(255,255,255,0.08) !important;
+  color: var(--y2w-text-muted, #999) !important;
+}
+.doc-dialog-footer .action-btn-cancel:hover {
+  background: rgba(245,108,108,0.1) !important;
+  border-color: rgba(245,108,108,0.25) !important;
+  color: #f56c6c !important;
+}
+.doc-dialog-footer .action-btn-retry {
+  background: rgba(255,255,255,0.04) !important;
+  border-color: rgba(255,255,255,0.08) !important;
+  color: var(--y2w-text-h, #e0e0e0) !important;
+}
+.doc-dialog-footer .action-btn-retry:hover {
+  background: rgba(255,255,255,0.08) !important;
+  border-color: rgba(255,255,255,0.15) !important;
+  color: #fff !important;
 }
 </style>

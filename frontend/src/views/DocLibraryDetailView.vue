@@ -180,9 +180,9 @@
         </el-form>
       </div>
       <template #footer>
-        <el-button v-if="selectedTask" class="cancel-btn" @click="selectedTask = null">上一步</el-button>
-        <el-button class="cancel-btn" @click="showAddDialog = false">取消</el-button>
-        <el-button v-if="selectedTask" type="primary" class="confirm-btn" @click="handleAdd" :loading="adding">添加</el-button>
+        <el-button v-if="selectedTask" class="action-btn action-btn-cancel" @click="selectedTask = null">上一步</el-button>
+        <el-button class="action-btn action-btn-cancel" @click="showAddDialog = false">取消</el-button>
+        <el-button v-if="selectedTask" class="action-btn action-btn-retry" @click="handleAdd" :loading="adding">添加</el-button>
       </template>
     </el-dialog>
 
@@ -244,8 +244,8 @@
       </el-form>
       <template #footer>
         <div class="doc-dialog-footer">
-          <el-button class="cancel-btn" @click="showEditDialog = false">取消</el-button>
-          <el-button type="primary" class="create-btn" @click="handleItemEdit" :loading="editing">保存</el-button>
+          <el-button class="action-btn action-btn-cancel" @click="showEditDialog = false">取消</el-button>
+          <el-button class="action-btn action-btn-retry" @click="handleItemEdit" :loading="editing">保存</el-button>
         </div>
       </template>
     </el-dialog>
@@ -821,5 +821,29 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
     inset 0 -2px 2px rgba(0,0,0,0.25),
     0 0 8px rgba(42,219,92,0.4),
     0 0 2px rgba(255,255,255,0.2) !important;
+}
+</style>
+
+<!-- 非 scoped: el-dialog teleport 到 body 后 scoped 样式无法穿透 -->
+<style>
+.doc-dialog-footer .action-btn-cancel {
+  background: rgba(255,255,255,0.04) !important;
+  border-color: rgba(255,255,255,0.08) !important;
+  color: var(--y2w-text-muted, #999) !important;
+}
+.doc-dialog-footer .action-btn-cancel:hover {
+  background: rgba(245,108,108,0.1) !important;
+  border-color: rgba(245,108,108,0.25) !important;
+  color: #f56c6c !important;
+}
+.doc-dialog-footer .action-btn-retry {
+  background: rgba(255,255,255,0.04) !important;
+  border-color: rgba(255,255,255,0.08) !important;
+  color: var(--y2w-text-h, #e0e0e0) !important;
+}
+.doc-dialog-footer .action-btn-retry:hover {
+  background: rgba(255,255,255,0.08) !important;
+  border-color: rgba(255,255,255,0.15) !important;
+  color: #fff !important;
 }
 </style>

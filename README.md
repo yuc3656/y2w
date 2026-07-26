@@ -182,7 +182,7 @@ DeepSeek 智能标题 → 文本优化（非关键步骤）
 保存结果（txt/srt/md/json） → 扣减配额（y2w ASR 按 0.1 倍率） → COMPLETED
 ```
 
-> 转写处理通过 `BackgroundTasks` + `asyncio.ensure_future()` 异步执行。前端每 5 秒静默轮询，行级 diff 更新。关键步骤前检查任务是否被取消（FAILED 状态）。
+> 转写处理通过 `BackgroundTasks` + `asyncio.ensure_future()` 异步执行。pipeline 启动时自动创建 asyncio 守护协程，每 10 秒更新心跳，pipeline 结束时取消。过期任务清理（60 秒无心跳）自动标记 FAILED 并清理 OSS 文件。前端每 5 秒静默轮询，行级 diff 更新。
 
 ## 快速开始
 
@@ -329,7 +329,7 @@ npm install
 
 ## 数据库
 
-启动时自动执行：`CREATE DATABASE IF NOT EXISTS` → `create_all()` → 增量列迁移（ENUM 修正、`UPLOADING` 状态扩展）→ TOP 账号初始化 → 历史任务归属迁移。
+启动时自动执行：`CREATE DATABASE IF NOT EXISTS` → `create_all()` → 增量列迁移（ENUM 修正、`UPLOADING` 状态扩展）→ TOP 账号初始化 → 历史任务归属迁移。连接池默认 `pool_size=15, max_overflow=30`（上限 45），支持 3+ 并发任务。
 
 ### 核心表
 

@@ -77,6 +77,7 @@ class SenseVoiceASRService(BaseASRService):
         while not generate_task.done():
             if heartbeat_callback:
                 heartbeat_callback()
+                logger.debug("SenseVoice generate heartbeat ok")
             await asyncio.sleep(5)
 
         result = await generate_task
@@ -113,6 +114,7 @@ class SenseVoiceASRService(BaseASRService):
             results.append(result)
             if heartbeat_callback:
                 heartbeat_callback()
+                logger.debug(f"SenseVoice chunk {i + 1}/{len(chunk_paths)} heartbeat ok")
             logger.info(f"SenseVoice chunk {i + 1}/{len(chunk_paths)} completed, text length={len(result.text)}")
 
         return self._merge_chunk_results(results)

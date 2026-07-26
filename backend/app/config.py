@@ -22,8 +22,8 @@ class DatabaseConfig(BaseModel):
     username: str = "root"
     password: str = ""
     database: str = "y2w"
-    pool_size: int = 5
-    max_overflow: int = 10
+    pool_size: int = 15
+    max_overflow: int = 30
 
     @property
     def url(self) -> str:

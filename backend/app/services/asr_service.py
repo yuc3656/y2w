@@ -257,6 +257,7 @@ class VolcengineASRService(BaseASRService):
                 return asr_result
             if heartbeat_callback:
                 heartbeat_callback()
+                logger.debug(f"ASR polling heartbeat ok, request_id={task_id}")
             await asyncio.sleep(POLL_INTERVAL)
 
         raise TimeoutError(f"ASR task {task_id} timed out after {POLL_TIMEOUT}s")

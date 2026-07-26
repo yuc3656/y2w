@@ -8,8 +8,8 @@ database:
   username: "${Y2W_DB_USERNAME}"
   password: "${Y2W_DB_PASSWORD}"
   database: "${Y2W_DB_DATABASE}"
-  pool_size: 5
-  max_overflow: 10
+  pool_size: 15
+  max_overflow: 30
 
 storage:
   base_path: "${Y2W_STORAGE_BASE_PATH}"

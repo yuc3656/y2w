@@ -12,6 +12,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+from app.logging_context import request_id_var, user_no_var
+
 from docx import Document
 
 
@@ -241,8 +243,10 @@ def reset_task_for_retry(db: Session, task_id: str) -> TranscribeTask:
     if task.task_type == TaskType.URL:
         if not task.source_url:
             raise ValueError("该任务缺少视频来源地址，无法重试")
-        task.file_path = str(settings.storage.dated_upload_dir / task_id / f"retry_{task_id}")
-        task.file_size = 0
+        # 文件还在就不清空，让 pipeline 跳过重复下载
+        if not task.file_path or not _os.path.exists(task.file_path):
+            task.file_path = str(settings.storage.dated_upload_dir / task_id / f"retry_{task_id}")
+            task.file_size = 0
     else:
         if not task.file_path or not _os.path.exists(task.file_path):
             raise ValueError("原始文件已不存在，请重新上传")
@@ -415,29 +419,32 @@ async def process_transcribe_task(task_id: str):
     """
     from datetime import datetime
 
+    # 用 task_id 作为后台任务的 request_id，让整个 pipeline 日志可串联
+    request_id_var.set(task_id)
+
     db = SessionLocal()
+    heartbeat_guardian = None
 
-    def _heartbeat():
-        """更新任务心跳时间（在线程池中调用，避免阻塞事件循环）"""
-        task.updated_at = datetime.now()
-        db.commit()
-
-    async def _async_heartbeat():
-        """异步版本心跳，通过线程池执行 DB 操作"""
-        loop = asyncio.get_event_loop()
-        await loop.run_in_executor(None, _heartbeat)
-
-    async def _periodic_heartbeat(interval=10):
-        """定期发送心跳，用于长时间运行的 LLM 调用期间"""
+    async def _heartbeat_guardian():
+        """守护心跳：每10秒更新一次 updated_at，直到 pipeline 结束"""
         while True:
-            await asyncio.sleep(interval)
-            await _async_heartbeat()
+            await asyncio.sleep(10)
+            try:
+                task.updated_at = datetime.now()
+                db.commit()
+                logger.debug(f"[{task_id}] guardian heartbeat ok")
+            except Exception as e:
+                logger.warning(f"[{task_id}] guardian heartbeat failed: {e}")
 
     try:
         task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
         if not task:
             logger.error(f"Task not found: {task_id}")
             return
+
+        # 设置 user_no 到日志上下文
+        if task.user_no:
+            user_no_var.set(str(task.user_no))
 
         # 检查任务是否已被取消
         if task.status == TaskStatus.FAILED:
@@ -447,54 +454,69 @@ async def process_transcribe_task(task_id: str):
         # 更新状态为处理中
         task.status = TaskStatus.PROCESSING
         db.commit()
-        logger.info(f"[{task_id}] 开始处理, type={task.task_type.value}, asr_model={task.asr_model or 'doubao_v2'}")
+
+        # 启动守护心跳（整个 pipeline 期间持续运行）
+        heartbeat_guardian = asyncio.create_task(_heartbeat_guardian())
+        logger.info(f"[{task_id}] 开始处理, type={task.task_type.value}, asr_model={task.asr_model or 'doubao_v2'}, 守护心跳已启动")
 
         try:
             # Step 0: 如果是 URL 任务，先提取视频
             if task.task_type == TaskType.URL and task.source_url:
-                # 取消检测 + 心跳
                 db.refresh(task)
-                await _async_heartbeat()
                 if task.status == TaskStatus.FAILED:
                     logger.info(f"[{task_id}] Task cancelled before URL extraction")
                     return
 
-                logger.info(f"[{task_id}] Extracting video from URL: {task.source_url}")
-                video_id = extract_video_id(task.source_url) or task_id
-                output_dir = str(settings.storage.dated_upload_dir / task_id)
-                downloaded_path, video_title = await extract_video_from_url(
-                    url=task.source_url,
-                    output_dir=output_dir,
-                    video_id=video_id,
-                    prefer_audio=True,
-                )
-                task.file_path = downloaded_path
-                task.original_filename = sanitize_filename(video_title or Path(downloaded_path).name)
-                task.file_size = Path(downloaded_path).stat().st_size
-                db.commit()
-                logger.info(f"[{task_id}] Video extracted: {downloaded_path}")
+                # 重试时本地可能已下载过（URL任务重试时file_size被清零，只能检查文件是否存在且非空）
+                if task.file_path and Path(task.file_path).exists() and Path(task.file_path).stat().st_size > 0:
+                    logger.info(f"[{task_id}] 本地文件已存在，跳过URL下载: {task.file_path}")
+                else:
+                    logger.info(f"[{task_id}] Extracting video from URL: {task.source_url}")
+                    video_id = extract_video_id(task.source_url) or task_id
+                    output_dir = str(settings.storage.dated_upload_dir / task_id)
+                    downloaded_path, video_title = await extract_video_from_url(
+                        url=task.source_url,
+                        output_dir=output_dir,
+                        video_id=video_id,
+                        prefer_audio=True,
+                    )
+                    task.file_path = downloaded_path
+                    task.original_filename = sanitize_filename(video_title or Path(downloaded_path).name)
+                    task.file_size = Path(downloaded_path).stat().st_size
+                    db.commit()
+                logger.info(f"[{task_id}] Video ready: {task.file_path}")
 
             # Step 0.5: OSS 直传模式 —— 从 OSS 下载文件到本地
             if task.oss_key and "_uploading" in (task.file_path or ""):
                 db.refresh(task)
-                await _async_heartbeat()
                 if task.status == TaskStatus.FAILED:
                     logger.info(f"[{task_id}] Task cancelled before OSS download")
                     return
 
-                logger.info(f"[{task_id}] Downloading file from OSS: {task.oss_key}")
-                file_ext = Path(task.original_filename).suffix
-                local_path = str(
-                    settings.storage.dated_upload_dir
-                    / task_id
-                    / f"{task_id}{file_ext}"
-                )
-                Path(local_path).parent.mkdir(parents=True, exist_ok=True)
-                await asyncio.to_thread(download_to_local, task.oss_key, local_path)
-                task.file_path = local_path
-                task.file_size = Path(local_path).stat().st_size
-                db.commit()
-                logger.info(f"[{task_id}] OSS download complete: {local_path}")
+                # 查DB看是否已有真实文件路径（重试场景）
+                if task.file_path and "_uploading" not in task.file_path and Path(task.file_path).exists():
+                    actual_size = Path(task.file_path).stat().st_size
+                    if task.file_size and actual_size == task.file_size:
+                        logger.info(f"[{task_id}] 文件已存在，跳过OSS下载: {task.file_path}")
+                    else:
+                        logger.info(f"[{task_id}] 文件不完整(expected={task.file_size}, actual={actual_size})，重新下载")
+                        await asyncio.to_thread(download_to_local, task.oss_key, task.file_path)
+                        task.file_size = Path(task.file_path).stat().st_size
+                        db.commit()
+                else:
+                    logger.info(f"[{task_id}] Downloading file from OSS: {task.oss_key}")
+                    file_ext = Path(task.original_filename).suffix
+                    local_path = str(
+                        settings.storage.dated_upload_dir
+                        / task_id
+                        / f"{task_id}{file_ext}"
+                    )
+                    Path(local_path).parent.mkdir(parents=True, exist_ok=True)
+                    await asyncio.to_thread(download_to_local, task.oss_key, local_path)
+                    task.file_path = local_path
+                    task.file_size = Path(local_path).stat().st_size
+                    db.commit()
+                logger.info(f"[{task_id}] OSS download ready: {task.file_path}")
 
                 # 下载完成后清理 OSS 中的文件（非关键，失败仅警告）
                 try:
@@ -504,9 +526,7 @@ async def process_transcribe_task(task_id: str):
                     logger.warning(f"[{task_id}] Failed to delete OSS file (non-critical): {e}")
 
             # Step 1: 如果是视频文件，提取音频
-            # 取消检测 + 心跳
             db.refresh(task)
-            await _async_heartbeat()
             if task.status == TaskStatus.FAILED:
                 logger.info(f"[{task_id}] Task cancelled before audio extraction")
                 return
@@ -515,7 +535,10 @@ async def process_transcribe_task(task_id: str):
             audio_filename = sanitize_filename(Path(task.original_filename).stem) + ".wav"
             audio_path = str(settings.storage.dated_audio_dir / task_id / audio_filename)
             Path(audio_path).parent.mkdir(parents=True, exist_ok=True)
-            await extract_audio(file_path, audio_path)
+            if Path(audio_path).exists():
+                logger.info(f"[{task_id}] 音频文件已存在，跳过提取: {audio_path}")
+            else:
+                await extract_audio(file_path, audio_path)
             task.audio_path = audio_path
             db.commit()
 
@@ -547,9 +570,8 @@ async def process_transcribe_task(task_id: str):
             if task.user_no:
                 check_user_quota_for_duration(db, task.user_no, duration, task.asr_model or "doubao_v2")
 
-            # 取消检测：ASR 转写前 + 心跳
+            # 取消检测：ASR 转写前
             db.refresh(task)
-            await _async_heartbeat()
             if task.status == TaskStatus.FAILED:
                 logger.info(f"[{task_id}] Task cancelled before ASR transcription")
                 return
@@ -562,9 +584,9 @@ async def process_transcribe_task(task_id: str):
                 chunk_dir = str(Path(task.audio_path).parent / "chunks")
                 logger.info(f"[{task_id}] 音频时长 {task.duration:.0f}s 超过 {CHUNK_DURATION}s，分段处理")
                 chunk_paths = await split_audio(task.audio_path, chunk_dir, task.duration)
-                asr_result = await asr_service.transcribe_chunks(chunk_paths, heartbeat_callback=_heartbeat)
+                asr_result = await asr_service.transcribe_chunks(chunk_paths)
             else:
-                asr_result = await asr_service.transcribe_local_file(task.audio_path, heartbeat_callback=_heartbeat)
+                asr_result = await asr_service.transcribe_local_file(task.audio_path)
 
             logger.info(f"[{task_id}] ASR转写完成, text_len={len(asr_result.text)}, utterances={len(asr_result.utterances)}")
 
@@ -573,16 +595,8 @@ async def process_transcribe_task(task_id: str):
             if task.asr_model == "sensevoice":
                 try:
                     logger.info(f"[{task_id}] Proofreading SenseVoice transcription...")
-                    await _async_heartbeat()
                     llm_service = LLMTextService()
-                    # LLM 调用期间定期发心跳，防止被误判为超时
-                    async def _proofread_with_heartbeat():
-                        heartbeat_task = asyncio.create_task(_periodic_heartbeat())
-                        try:
-                            return await llm_service.proofread_text(asr_result.text)
-                        finally:
-                            heartbeat_task.cancel()
-                    proofread_text = await _proofread_with_heartbeat()
+                    proofread_text = await llm_service.proofread_text(asr_result.text)
                 except Exception as e:
                     logger.warning(f"[{task_id}] Text proofread failed (non-critical), using original: {e}")
                     proofread_text = asr_result.text
@@ -590,7 +604,6 @@ async def process_transcribe_task(task_id: str):
             # Step 3: 生成智能标题（非关键步骤）
             try:
                 logger.info(f"[{task_id}] Generating smart title...")
-                await _async_heartbeat()
                 llm_service = LLMTextService()
                 smart_title = await llm_service.generate_title(proofread_text)
                 if smart_title:
@@ -603,21 +616,13 @@ async def process_transcribe_task(task_id: str):
             optimized_text = None
             try:
                 logger.info(f"[{task_id}] Starting text optimization...")
-                await _async_heartbeat()
                 llm_service = LLMTextService()
-                async def _optimize_with_heartbeat():
-                    heartbeat_task = asyncio.create_task(_periodic_heartbeat())
-                    try:
-                        return await llm_service.optimize_text(proofread_text)
-                    finally:
-                        heartbeat_task.cancel()
-                optimized_text = await _optimize_with_heartbeat()
+                optimized_text = await llm_service.optimize_text(proofread_text)
             except Exception as e:
                 logger.warning(f"[{task_id}] Text optimization failed (non-critical): {e}")
 
-            # 取消检测：保存结果前 + 心跳
+            # 取消检测：保存结果前
             db.refresh(task)
-            await _async_heartbeat()
             if task.status == TaskStatus.FAILED:
                 logger.info(f"[{task_id}] Task cancelled before saving results")
                 return
@@ -643,7 +648,6 @@ async def process_transcribe_task(task_id: str):
             logger.info(f"[{task_id}] 任务处理完成, title={task.smart_title or '-'}, text_len={len(asr_result.text)}, duration={task.duration:.0f}s")
 
         except BusinessException as e:
-            # 业务异常：消息可安全展示给用户
             logger.warning(f"[{task_id}] Business error: {e.message}")
             db.refresh(task)
             if task.status == TaskStatus.FAILED:
@@ -653,7 +657,6 @@ async def process_transcribe_task(task_id: str):
             task.error_message = e.message
             db.commit()
         except Exception as e:
-            # 系统异常：日志记录完整堆栈，前端只给通用提示
             logger.error(f"[{task_id}] Task failed: {type(e).__name__}: {e}", exc_info=True)
             db.refresh(task)
             if task.status == TaskStatus.FAILED:
@@ -666,4 +669,6 @@ async def process_transcribe_task(task_id: str):
     except Exception as e:
         logger.error(f"[{task_id}] Unexpected error in task processing: {type(e).__name__}: {e}", exc_info=True)
     finally:
+        if heartbeat_guardian:
+            heartbeat_guardian.cancel()
         db.close()
