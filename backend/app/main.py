@@ -94,7 +94,7 @@ def _cleanup_stale_tasks_on_startup():
     from app.models.task import TranscribeTask, TaskStatus
     from app.services.task_service import cleanup_oss_file
 
-    STALE_THRESHOLD = timedelta(seconds=30)  # 30秒未收到心跳视为超时
+    STALE_THRESHOLD = timedelta(seconds=60)  # 60秒未收到心跳视为超时
 
     db = SessionLocal()
     try:
@@ -131,10 +131,10 @@ async def _cleanup_stale_tasks():
     from app.models.task import TranscribeTask, TaskStatus
     from app.services.task_service import cleanup_oss_file
 
-    STALE_THRESHOLD = timedelta(seconds=30)  # 30秒未收到心跳视为超时
-    CHECK_INTERVAL = 10  # 每10秒检查一次
+    STALE_THRESHOLD = timedelta(seconds=60)  # 60秒未收到心跳视为超时
+    CHECK_INTERVAL = 20  # 每20秒检查一次
 
-    logger.info("[后台任务] 过期任务清理已启动 (间隔10s, 阈值30s)")
+    logger.info("[后台任务] 过期任务清理已启动 (间隔20s, 阈值60s)")
 
     while True:
         try:
@@ -200,7 +200,7 @@ async def lifespan(app: FastAPI):
 
     # 启动上传超时检测后台任务
     cleanup_task = asyncio.create_task(_cleanup_stale_tasks())
-    logger.info("超时检测已启动（30秒无心跳自动标记失败）")
+    logger.info("超时检测已启动（60秒无心跳自动标记失败）")
 
     yield
 
