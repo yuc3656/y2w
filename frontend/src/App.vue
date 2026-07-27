@@ -312,6 +312,7 @@ async function handleCommand(cmd) {
       await ElMessageBox.confirm('确定要退出登录吗？', '退出确认', {
         confirmButtonText: '退出',
         cancelButtonText: '取消',
+        showClose: false,
         type: '',
       })
       await logout()
