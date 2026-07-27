@@ -12,6 +12,36 @@ $PackagesDir = Join-Path $ReleaseDir "packages"
 $CurrentFile = Join-Path $ReleaseDir "current.txt"
 $ProdPort = 3000
 
+# --- Helper: Check admin privileges ---
+function Test-AdminPrivileges {
+    $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($currentUser)
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+# --- Helper: Kill process with error detection ---
+function Stop-ProcessSafely($procId, $description) {
+    $result = cmd /c "taskkill /F /T /PID $procId 2>&1"
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "  [WARNING] Failed to kill PID $procId ($description)" -ForegroundColor Red
+        Write-Host "    Error: $result" -ForegroundColor Gray
+        return $false
+    }
+    Write-Host "  Stopped PID $procId ($description)" -ForegroundColor Green
+    return $true
+}
+
+# --- Helper: Wait for port to be free ---
+function Wait-PortFree($port, $maxRetries = 10) {
+    for ($i = 1; $i -le $maxRetries; $i++) {
+        $live = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue |
+            Where-Object { $_.OwningProcess -ne 0 -and $_.State -ne 'TimeWait' }
+        if (-not $live) { return $true }
+        Start-Sleep -Milliseconds 500
+    }
+    return $false
+}
+
 $Timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $PackageDir = Join-Path $PackagesDir $Timestamp
 
@@ -68,6 +98,12 @@ Write-Host "  Current set to $Timestamp" -ForegroundColor Green
 Write-Host ""
 Write-Host "Restarting production from new package..." -ForegroundColor Yellow
 
+# Check admin privileges
+if (-not (Test-AdminPrivileges)) {
+    Write-Host "  [WARNING] Not running as Administrator - process kill may fail!" -ForegroundColor Red
+    Write-Host "  Tip: Right-click VSCode -> Run as Administrator" -ForegroundColor Yellow
+}
+
 # Stop old production
 $conns = Get-NetTCPConnection -LocalPort $ProdPort -ErrorAction SilentlyContinue
 foreach ($c in $conns) {
@@ -75,9 +111,7 @@ foreach ($c in $conns) {
     if ($procId -eq 0) { continue }
     $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
     if ($proc) {
-        Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
-        $null = cmd /c "taskkill /F /T /PID $procId 2>&1"
-        Write-Host "  Stopped PID $procId ($($proc.ProcessName))" -ForegroundColor Green
+        Stop-ProcessSafely $procId $proc.ProcessName | Out-Null
     }
 }
 # Also kill orphaned uvicorn children that are still on the production port
@@ -87,12 +121,21 @@ foreach ($c in $conns2) { $prodPortPids[$c.OwningProcess] = $true }
 Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='python3.exe'" -ErrorAction SilentlyContinue | ForEach-Object {
     $cmdLine = $_.CommandLine
     if ($cmdLine -and $cmdLine -match 'uvicorn' -and $prodPortPids.ContainsKey($_.ProcessId)) {
-        Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
-        $null = cmd /c "taskkill /F /T /PID $($_.ProcessId) 2>&1"
-        Write-Host "  Stopped PID $($_.ProcessId) (orphaned uvicorn)" -ForegroundColor Green
+        Stop-ProcessSafely $_.ProcessId "orphaned uvicorn" | Out-Null
     }
 }
-Start-Sleep -Seconds 3
+
+# Verify port is actually free
+if (-not (Wait-PortFree $ProdPort)) {
+    Write-Host ""
+    Write-Host "  [ERROR] Port $ProdPort is still in use after kill attempts!" -ForegroundColor Red
+    Write-Host "  Possible causes:" -ForegroundColor Yellow
+    Write-Host "    1. Not running as Administrator (most common)" -ForegroundColor Yellow
+    Write-Host "    2. Process is protected or locked" -ForegroundColor Yellow
+    Write-Host "  Solution: Run this script from an Administrator PowerShell" -ForegroundColor Yellow
+    Write-Host ""
+    exit 1
+}
 
 # Start from frozen package
 $env:Y2W_SERVER_PORT = $ProdPort

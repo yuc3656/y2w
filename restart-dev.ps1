@@ -11,6 +11,25 @@ $DevFrontendPort = 3001
 # Only clean dev ports, never touch production (3000)
 $DevPorts = @(8001, 3001)
 
+# --- Helper: Check admin privileges ---
+function Test-AdminPrivileges {
+    $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($currentUser)
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+# --- Helper: Kill process with error detection ---
+function Stop-ProcessSafely($procId, $description) {
+    $result = cmd /c "taskkill /F /T /PID $procId 2>&1"
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "  [WARNING] Failed to kill PID $procId ($description)" -ForegroundColor Red
+        Write-Host "    Error: $result" -ForegroundColor Gray
+        return $false
+    }
+    Write-Host "  Killed PID $procId ($description)" -ForegroundColor Green
+    return $true
+}
+
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host "  Y2W Dev Environment Restart" -ForegroundColor Cyan
 Write-Host "  Production (port 3000) will NOT be affected" -ForegroundColor Cyan
@@ -19,6 +38,12 @@ Write-Host "========================================" -ForegroundColor Cyan
 # --- 1. Kill all dev processes and wait for ports to be truly free ---
 Write-Host "[1/4] Cleaning dev ports ($($DevPorts -join ', '))..." -ForegroundColor Yellow
 
+# Check admin privileges
+if (-not (Test-AdminPrivileges)) {
+    Write-Host "  [WARNING] Not running as Administrator - process kill may fail!" -ForegroundColor Red
+    Write-Host "  Tip: Right-click VSCode -> Run as Administrator" -ForegroundColor Yellow
+}
+
 # Step 1a: Kill processes holding dev ports (by port ownership), with full process tree
 $killedPids = @{}
 foreach ($port in $DevPorts) {
@@ -26,8 +51,7 @@ foreach ($port in $DevPorts) {
     foreach ($c in $conns) {
         $procId = $c.OwningProcess
         if ($procId -eq 0 -or $killedPids.ContainsKey($procId)) { continue }
-        cmd /c "taskkill /F /T /PID $procId >nul 2>&1"
-        Write-Host "  Killed PID $procId (port $port)" -ForegroundColor Green
+        Stop-ProcessSafely $procId "port $port" | Out-Null
         $killedPids[$procId] = $true
     }
 }
@@ -42,8 +66,7 @@ foreach ($port in $DevPorts) {
 Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='python3.exe'" -ErrorAction SilentlyContinue | ForEach-Object {
     if ($_.CommandLine -and $_.CommandLine -match 'uvicorn' -and $devPortPids.ContainsKey($_.ProcessId)) {
         if (-not $killedPids.ContainsKey($_.ProcessId)) {
-            cmd /c "taskkill /F /T /PID $($_.ProcessId) >nul 2>&1"
-            Write-Host "  Killed orphan PID $($_.ProcessId) (uvicorn)" -ForegroundColor Green
+            Stop-ProcessSafely $_.ProcessId "orphaned uvicorn" | Out-Null
             $killedPids[$_.ProcessId] = $true
         }
     }
@@ -55,14 +78,26 @@ function Wait-PortFree($port, $maxRetries = 20) {
     for ($i = 1; $i -le $maxRetries; $i++) {
         $live = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue |
             Where-Object { $_.OwningProcess -ne 0 -and $_.State -ne 'TimeWait' }
-        if (-not $live) { return }
+        if (-not $live) { return $true }
         foreach ($c in $live) {
-            cmd /c "taskkill /F /T /PID $($c.OwningProcess) >nul 2>&1"
+            Stop-ProcessSafely $c.OwningProcess "retry kill" | Out-Null
         }
         Start-Sleep -Milliseconds 500
     }
+    return $false
 }
-foreach ($port in $DevPorts) { Wait-PortFree $port }
+foreach ($port in $DevPorts) {
+    if (-not (Wait-PortFree $port)) {
+        Write-Host ""
+        Write-Host "  [ERROR] Port $port is still in use after kill attempts!" -ForegroundColor Red
+        Write-Host "  Possible causes:" -ForegroundColor Yellow
+        Write-Host "    1. Not running as Administrator (most common)" -ForegroundColor Yellow
+        Write-Host "    2. Process is protected or locked" -ForegroundColor Yellow
+        Write-Host "  Solution: Run this script from an Administrator PowerShell" -ForegroundColor Yellow
+        Write-Host ""
+        exit 1
+    }
+}
 
 # --- 2. Start dev backend ---
 Write-Host "[2/4] Starting dev backend (port $DevBackendPort)..." -ForegroundColor Yellow
