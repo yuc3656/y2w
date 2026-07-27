@@ -564,6 +564,94 @@ body > .el-dropdown-menu {
 .el-tooltip__popper .el-tooltip__arrow::before { background: rgba(10,10,10,0.93) !important; border: 1px solid rgba(255,255,255,0.10) !important; }
 
 /* ==============================
+   阿里云验证码 2.0 暗色主题覆盖
+   匹配 Y2W 液态玻璃设计系统
+   ============================== */
+/* 弹窗外层遮罩 */
+body > div[style*="z-index: 10000001"] {
+  background-color: rgba(0, 0, 0, 0.30) !important;
+}
+
+/* 弹窗主容器 */
+#aliyunCaptcha-window-popup {
+  background: rgba(10, 10, 10, 0.93) !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  border-radius: var(--y2w-r-md) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+
+/* 标题栏 */
+.aliyunCaptcha-top {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+  border-radius: var(--y2w-r-md) var(--y2w-r-md) 0 0 !important;
+}
+
+/* 标题文字 */
+#aliyunCaptcha-title {
+  color: var(--y2w-text-h) !important;
+}
+
+/* 隐藏关闭按钮 */
+#aliyunCaptcha-btn-close {
+  display: none !important;
+}
+
+/* 标题栏底部加大间距 */
+.aliyunCaptcha-top {
+  padding-bottom: 12px !important;
+}
+
+/* 滑块验证区域 */
+#aliyunCaptcha-sliding-wrapper {
+  background: transparent !important;
+  padding-top: 8px !important;
+}
+
+/* 滑块轨道背景 */
+#aliyunCaptcha-sliding-body {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  border-radius: var(--y2w-r-sm) !important;
+}
+
+/* 滑块已滑过部分（绿色进度） */
+#aliyunCaptcha-sliding-left {
+  background: rgba(42, 219, 92, 0.20) !important;
+  border-radius: var(--y2w-r-sm) !important;
+}
+
+/* 滑块按钮 */
+#aliyunCaptcha-sliding-slider {
+  background: var(--y2w-green) !important;
+  color: #fff !important;
+  border-radius: var(--y2w-r-sm) !important;
+}
+
+/* 滑块提示文字 */
+#aliyunCaptcha-sliding-text {
+  color: var(--y2w-text-muted) !important;
+}
+
+/* 隐藏错误码 */
+#aliyunCaptcha-sliding-errorCode {
+  display: none !important;
+}
+
+/* 错误提示框 */
+#aliyunCaptcha-common-errorTip {
+  background: rgba(10, 10, 10, 0.93) !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  border-radius: var(--y2w-r-sm) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+
+/* 错误文字 */
+.aliyunCaptcha-common-errorText {
+  color: var(--y2w-text) !important;
+}
+
+/* ==============================
    Misc Utilities
    ============================== */
 .glass { background: rgba(30,30,30,0.08); box-shadow: 0 2px 12px rgba(0,0,0,0.1), inset 0 1px 0 rgba(255,255,255,0.04); }

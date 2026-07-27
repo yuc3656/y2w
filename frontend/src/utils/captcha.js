@@ -22,24 +22,57 @@ _sdkPromise = new Promise((resolve) => {
   document.head.appendChild(s)
 })
 
-export async function loadCaptchaConfig() {
-  try {
-    const api = (await import('./api')).default
-    _cfg = await api.get('/auth/captcha')
-    if (_cfg.app_key && !_cfg.disabled) {
-      window.AliyunCaptchaConfig = { region: 'cn', prefix: _cfg.app_key }
-    }
-    // 确保 SDK 已加载
-    await _sdkPromise
-  } catch {
-    _cfg = { disabled: true }
-    return
+/** 修补验证码弹窗样式 */
+function _patchCaptchaStyles() {
+  // 标题栏间距
+  const titleBar = document.querySelector('.aliyunCaptcha-top')
+  if (titleBar) {
+    titleBar.style.setProperty('padding', '9px 16px', 'important')
+    titleBar.style.setProperty('height', 'auto', 'important')
   }
+  // 滑块容器布局修复
+  const slidingBody = document.getElementById('aliyunCaptcha-sliding-body')
+  if (slidingBody) {
+    slidingBody.style.setProperty('display', 'flex', 'important')
+    slidingBody.style.setProperty('align-items', 'center', 'important')
+    slidingBody.style.setProperty('flex-wrap', 'nowrap', 'important')
+  }
+  // 滑块按钮：液态玻璃效果 + 中心图标
+  const slider = document.getElementById('aliyunCaptcha-sliding-slider')
+  if (slider && !slider.dataset.y2wPatched) {
+    slider.dataset.y2wPatched = '1'
+    slider.style.setProperty('background', 'rgba(255,255,255,0.06)', 'important')
+    slider.style.setProperty('border', '1px solid rgba(255,255,255,0.10)', 'important')
+    slider.style.setProperty('border-radius', '8px', 'important')
+    slider.style.setProperty('box-shadow',
+      'inset 0 1px 0 rgba(255,255,255,0.10), ' +
+      'inset 0 -1px 0 rgba(255,255,255,0.04), ' +
+      'inset 1px 0 0 rgba(255,255,255,0.04), ' +
+      'inset -1px 0 0 rgba(255,255,255,0.04), ' +
+      '0 1px 3px rgba(0,0,0,0.15)', 'important')
+    slider.style.setProperty('position', 'relative', 'important')
+    slider.style.setProperty('overflow', 'hidden', 'important')
+    slider.style.setProperty('flex-shrink', '0', 'important')
+    // 漩涡花瓣图标
+    const icon = document.createElement('div')
+    icon.className = 'y2w-slider-icon'
+    icon.innerHTML = `<svg viewBox="0 0 32 32" width="20" height="20" xmlns="http://www.w3.org/2000/svg">
+      <defs><path id="p" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
+      <g transform="rotate(-20,16,16)">
+        <use href="#p" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
+        <use href="#p" fill="#555" opacity="0.55" transform="rotate(300,16,16)"/>
+        <use href="#p" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
+        <use href="#p" fill="#444" opacity="0.35" transform="rotate(120,16,16)"/>
+      </g>
+      <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
+    </svg>`
+    icon.style.cssText = 'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;pointer-events:none;'
+    slider.appendChild(icon)
+  }
+}
 
-  if (!_cfg || _cfg.disabled) return
-
-  // 预初始化：获取验证码实例，后续通过 captcha.show() 直接弹出
-  // button 参数 SDK 要求合法，但实际通过 captcha.show() 触发，不依赖按钮
+/** 初始化验证码实例（可重复调用，失败后重试） */
+function _initCaptcha() {
   const btnId = '_y2w_captcha_btn'
   if (!document.getElementById(btnId)) {
     const btn = document.createElement('button')
@@ -53,6 +86,8 @@ export async function loadCaptchaConfig() {
     prefix: _cfg.app_key,
     mode: 'popup',
     button: '#' + btnId,
+    slideStyle: { width: 360, height: 40 },
+    rem: 1,
     captchaVerifyCallback(captchaVerifyParam) {
       if (_resolve) {
         const r = _resolve
@@ -61,11 +96,36 @@ export async function loadCaptchaConfig() {
       }
       return new Promise((r) => r({ captchaResult: true }))
     },
+    closeCallback() {
+      if (_resolve) {
+        const r = _resolve
+        _resolve = null
+        r('')
+      }
+    },
     getInstance(instance) {
       _captcha = instance
     },
     language: 'cn',
   })
+}
+
+export async function loadCaptchaConfig() {
+  try {
+    const api = (await import('./api')).default
+    _cfg = await api.get('/auth/captcha')
+    if (_cfg.app_key && !_cfg.disabled) {
+      window.AliyunCaptchaConfig = { region: 'cn', prefix: _cfg.app_key }
+    }
+    await _sdkPromise
+  } catch {
+    _cfg = { disabled: true }
+    return
+  }
+
+  if (!_cfg || _cfg.disabled) return
+
+  _initCaptcha()
 }
 
 /**
@@ -75,10 +135,8 @@ export function showCaptcha() {
   if (!_cfg || _cfg.disabled) return Promise.resolve('')
 
   return new Promise(async (resolve, reject) => {
-    // 等待 SDK 脚本加载完成
     await _sdkPromise
 
-    // 如果预初始化还未完成（极端情况），需要初始化
     if (!_cfg || _cfg.disabled) {
       resolve('')
       return
@@ -87,14 +145,21 @@ export function showCaptcha() {
     _resolve = resolve
 
     if (_captcha) {
-      // 已有实例，直接弹出
+      // 在弹窗出现前就开始监听，第一时间修补样式
+      const observer = new MutationObserver(() => {
+        const popup = document.getElementById('aliyunCaptcha-window-popup')
+        if (popup && popup.style.display !== 'none') {
+          observer.disconnect()
+          _patchCaptchaStyles()
+        }
+      })
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] })
       _captcha.show()
     } else {
-      // 实例还未获取到（预初始化正在进行），等 getInstance 回调
-      // 初始化完成后 SDK 会自动弹出
+      // 实例未就绪，重新初始化（首次失败后重试）
+      _initCaptcha()
     }
 
-    // 超时兜底
     setTimeout(() => {
       if (_resolve === resolve) {
         _resolve = null
