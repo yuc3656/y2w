@@ -18,8 +18,8 @@
           </div>
           <!-- 右侧操作 -->
           <div class="header-actions">
-            <el-button v-if="activeTab === 'my'" class="create-btn" @click="openCreate">
-              <el-icon :size="16"><Plus /></el-icon>创建文档库
+            <el-button v-if="activeTab === 'my'" size="small" class="create-btn" @click="openCreate">
+              <el-icon :size="14"><Plus /></el-icon>创建文档库
             </el-button>
             <el-dropdown v-if="activeTab === 'shared'" @command="sortBy = $event; loadData()">
               <el-button size="small" class="sort-btn">排序</el-button>
