@@ -325,7 +325,7 @@ async function handleCommand(cmd) {
 
 // 监听 401 事件
 onMounted(async () => {
-  loadCaptchaConfig()
+  await loadCaptchaConfig()
 
   // 等待用户登录完成后再加载额度信息
   if (!authState.loaded) {
