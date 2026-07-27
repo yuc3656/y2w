@@ -6,6 +6,7 @@
 import asyncio
 import logging
 import re
+import threading
 from pathlib import Path
 
 from app.config import settings
@@ -13,8 +14,9 @@ from app.services.asr_service import BaseASRService, ASRResult
 
 logger = logging.getLogger(__name__)
 
-# 全局模型实例（懒加载）
+# 全局模型实例（懒加载 + 线程安全）
 _model = None
+_model_lock = threading.Lock()
 
 # SenseVoice 特殊标签模式
 _SENSEVOICE_TAGS = re.compile(r"<\|[^|]*\|>")
@@ -30,24 +32,32 @@ def _clean_text(text: str) -> str:
 
 
 def _get_model():
-    """懒加载 SenseVoice 模型"""
+    """懒加载 SenseVoice 模型（线程安全）"""
     global _model
     if _model is None:
-        from funasr import AutoModel
+        with _model_lock:
+            # 双重检查：另一个线程可能已经加载完了
+            if _model is None:
+                from funasr import AutoModel
 
-        model_path = settings.sensevoice.model_path
-        device = settings.sensevoice.device
+                model_path = settings.sensevoice.model_path
+                device = settings.sensevoice.device
 
-        logger.info(f"Loading SenseVoice model: {model_path} on {device}...")
-        _model = AutoModel(
-            model=model_path,
-            vad_model="fsmn-vad",
-            vad_kwargs={"max_single_segment_time": 30000},
-            trust_remote_code=True,
-            device=device,
-        )
-        logger.info("SenseVoice model loaded successfully")
+                logger.info(f"Loading SenseVoice model: {model_path} on {device}...")
+                _model = AutoModel(
+                    model=model_path,
+                    vad_model="fsmn-vad",
+                    vad_kwargs={"max_single_segment_time": 30000},
+                    trust_remote_code=True,
+                    device=device,
+                )
+                logger.info("SenseVoice model loaded successfully")
     return _model
+
+
+def preload_model():
+    """预加载 SenseVoice 模型（应在后台线程中调用，避免阻塞事件循环）"""
+    _get_model()
 
 
 class SenseVoiceASRService(BaseASRService):
@@ -55,12 +65,12 @@ class SenseVoiceASRService(BaseASRService):
 
     async def transcribe_local_file(self, file_path: str, heartbeat_callback=None) -> ASRResult:
         """识别本地音频文件"""
-        model = _get_model()
+        loop = asyncio.get_event_loop()
+        model = await loop.run_in_executor(None, _get_model)
 
         logger.info(f"SenseVoice transcribing: {file_path}")
 
         # 在后台线程运行 generate，同时在主线程定期发送心跳
-        loop = asyncio.get_event_loop()
         generate_task = loop.run_in_executor(
             None,
             lambda: model.generate(

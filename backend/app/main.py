@@ -198,6 +198,12 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"Failed to cleanup stale tasks on startup: {e}")
 
+    # 预加载 SenseVoice 模型（后台线程，不阻塞事件循环）
+    from app.services.sensevoice_service import preload_model
+    loop = asyncio.get_event_loop()
+    loop.run_in_executor(None, preload_model)
+    logger.info("SenseVoice 模型预加载已启动（后台线程）")
+
     # 启动上传超时检测后台任务
     cleanup_task = asyncio.create_task(_cleanup_stale_tasks())
     logger.info("超时检测已启动（60秒无心跳自动标记失败）")
