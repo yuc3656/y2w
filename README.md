@@ -26,6 +26,8 @@
 - **短信验证码**：基于阿里云号码认证（个人开发者可用），注册/转正/绑定/重置密码均需验证
 - **错误脱敏**：系统异常统一返回通用提示，完整堆栈仅记录日志
 - **异常监控**：高频任务检测 + 邮件告警，30 分钟内同类异常不重复
+- **定时任务框架**：统一的后台定时任务管理，支持动态间隔，启动时立即执行一次
+- **失败预警邮件**：系统异常导致的转写失败自动发送预警邮件，用户限制/取消类失败不预警
 - **请求日志**：全量 API 请求记录（方法、路径、状态码、耗时、客户端 IP），4xx/5xx 自动升级为 WARNING
 - **移动端适配**：首页、文档库弹窗、日期选择器全面响应式，≤640px 自动布局调整
 - **任务取消**：支持 uploading / pending / processing 三种状态即时取消
@@ -83,6 +85,11 @@ agent-y2w-py/
 │   │   ├── config.py             # Pydantic 配置模型 + YAML + ${ENV} 解析
 │   │   ├── database.py           # 自动建库建表、列迁移、TOP 账号初始化
 │   │   ├── exceptions.py         # BusinessException 自定义异常
+│   │   ├── tasks/
+│   │   │   ├── __init__.py       # 定时任务模块入口
+│   │   │   ├── scheduler.py      # 任务调度器（统一注册表）
+│   │   │   ├── stale_cleanup_task.py  # 过期任务清理（20s）
+│   │   │   └── failure_alert_task.py  # 转写失败预警邮件（10min）
 │   │   ├── models/
 │   │   │   ├── task.py           # TranscribeTask（含 UPLOADING 状态）
 │   │   │   ├── user.py           # SysUser / SysUserSession
@@ -333,7 +340,7 @@ npm install
 
 ### 核心表
 
-**transcribe_task** — `task_id`、`user_no`、`smart_title`、`original_filename`、`asr_model`、`status`（ENUM: UPLOADING/PENDING/PROCESSING/COMPLETED/FAILED）、`duration`、`error_message`
+**transcribe_task** — `task_id`、`user_no`、`smart_title`、`original_filename`、`asr_model`、`status`（ENUM: UPLOADING/PENDING/PROCESSING/COMPLETED/FAILED）、`duration`、`error_message`、`alerted`（是否已发送失败预警邮件）
 
 **sys_user** — `user_no`（10001+）、`username`、`password_hash`（bcrypt）、`phone`、`phone_verified`、`default_asr_model`、`user_type`（guest/user/admin/top）
 
@@ -485,7 +492,7 @@ Bilibili 链接使用 yt-dlp `bestaudio` 纯音频流下载，三级 Cookie 反�
 - **入口层**：阿里云验证码 2.0 滑块，所有关键操作均需人机验证
 - **配额层**：月度免费时长上限（正式用户 5h/月，游客 1h/月），每月 1 日刷新
 - **速率层**：三级限流（分钟/小时/天）+ 短信防刷（60s/IP/天）
-- **监控层**：高频任务检测 + 邮件告警，30 分钟内同类不重复
+- **监控层**：高频任务检测 + 邮件告警，30 分钟内同类不重复；转写失败预警邮件（10分钟检查一次）
 - **错误脱敏**：统一返回通用提示，完整堆栈仅记录日志
 
 ## 依赖

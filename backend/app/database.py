@@ -101,6 +101,11 @@ def _ensure_columns_exist():
                 "ALTER TABLE `transcribe_task` ADD COLUMN `oss_key` "
                 "VARCHAR(512) DEFAULT NULL COMMENT 'OSS对象存储key（OSS直传模式）' AFTER `file_path`",
             ),
+            (
+                "alerted",
+                "ALTER TABLE `transcribe_task` ADD COLUMN `alerted` "
+                "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否已发送失败预警邮件' AFTER `error_message`",
+            ),
         ]
 
         for col_name, alter_sql in migrations:

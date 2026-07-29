@@ -4,7 +4,7 @@ import enum
 from datetime import datetime
 
 from sqlalchemy import (
-    BigInteger, DateTime, Enum, Float, Integer, String, Text, func
+    BigInteger, Boolean, DateTime, Enum, Float, Integer, String, Text, func
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -50,6 +50,7 @@ class TranscribeTask(Base):
     )
     asr_model: Mapped[str | None] = mapped_column(String(64), comment="使用的ASR模型")
     error_message: Mapped[str | None] = mapped_column(Text, comment="错误信息")
+    alerted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="是否已发送失败预警邮件")
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), comment="创建时间"
     )
@@ -75,6 +76,7 @@ class TranscribeTask(Base):
             "status": self.status.value if self.status else None,
             "asr_model": self.asr_model,
             "error_message": self.error_message,
+            "alerted": self.alerted,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }

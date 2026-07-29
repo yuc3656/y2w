@@ -10,6 +10,34 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 
+def _send_email(subject: str, body: str) -> bool:
+    """底层邮件发送。返回是否成功，发送失败不抛异常。"""
+    cfg = settings.email
+    if not cfg.enabled or not cfg.to_addrs:
+        logger.warning("邮件未启用或收件人为空，跳过发送")
+        return False
+
+    try:
+        msg = MIMEText(body, "plain", "utf-8")
+        msg["Subject"] = subject
+        msg["From"] = cfg.from_addr
+        msg["To"] = cfg.to_addrs
+
+        if cfg.smtp_port == 587:
+            server = smtplib.SMTP(cfg.smtp_host, cfg.smtp_port, timeout=10)
+            server.starttls()
+        else:
+            server = smtplib.SMTP_SSL(cfg.smtp_host, cfg.smtp_port, timeout=10)
+
+        server.login(cfg.username, cfg.password)
+        server.sendmail(cfg.from_addr, cfg.to_addrs.split(","), msg.as_string())
+        server.quit()
+        return True
+    except Exception as e:
+        logger.error(f"Failed to send email: {e}")
+        return False
+
+
 def send_anomaly_alert(user_no: int | None, anomaly_type: str, detail: str):
     """发送异常告警邮件。发送失败不抛异常，仅记录日志。"""
     cfg = settings.email
@@ -27,21 +55,69 @@ def send_anomaly_alert(user_no: int | None, anomaly_type: str, detail: str):
             f"\n---\n此邮件由 Y2W 异常检测系统自动发送"
         )
 
-        msg = MIMEText(body, "plain", "utf-8")
-        msg["Subject"] = subject
-        msg["From"] = cfg.from_addr
-        msg["To"] = cfg.to_addrs
-
-        if cfg.smtp_port == 587:
-            server = smtplib.SMTP(cfg.smtp_host, cfg.smtp_port, timeout=10)
-            server.starttls()
+        if _send_email(subject, body):
+            logger.info(f"Anomaly alert email sent: {anomaly_type}")
         else:
-            server = smtplib.SMTP_SSL(cfg.smtp_host, cfg.smtp_port, timeout=10)
-
-        server.login(cfg.username, cfg.password)
-        server.sendmail(cfg.from_addr, cfg.to_addrs.split(","), msg.as_string())
-        server.quit()
-
-        logger.info(f"Anomaly alert email sent: {anomaly_type}")
+            logger.error(f"Anomaly alert email send failed: {anomaly_type}")
     except Exception as e:
         logger.error(f"Failed to send anomaly alert email: {e}")
+
+
+def send_failure_alert(tasks: list[dict]):
+    """发送转写任务失败预警邮件。
+
+    Args:
+        tasks: 失败任务列表，每个元素包含:
+            - task_id: 任务ID
+            - created_at: 创建时间
+            - error_message: 错误信息
+            - user_no: 用户编号
+            - original_filename: 文件名
+            - asr_model: ASR模型
+    """
+    cfg = settings.email
+    if not cfg.enabled or not cfg.to_addrs:
+        return
+
+    try:
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        count = len(tasks)
+        subject = f"[Y2W 预警] {count} 个转写任务失败 - {now_str}"
+
+        lines = [
+            "⚠️ Y2W 转写任务失败预警",
+            "",
+            f"检测时间：{now_str}",
+            f"失败数量：{count} 个任务",
+            "",
+            "────────────────────────────────────",
+        ]
+
+        for i, t in enumerate(tasks, 1):
+            created = t.get("created_at", "")
+            if hasattr(created, "strftime"):
+                created = created.strftime("%Y-%m-%d %H:%M:%S")
+            lines.extend([
+                f"【任务 #{i}】",
+                f"  任务ID：{t.get('task_id', '-')}",
+                f"  文件名：{t.get('original_filename', '-')}",
+                f"  创建时间：{created}",
+                f"  ASR模型：{t.get('asr_model', '-')}",
+                f"  错误信息：{t.get('error_message', '-')}",
+                f"  用户：{t.get('user_no', '-')}",
+                "",
+            ])
+
+        lines.extend([
+            "────────────────────────────────────",
+            "",
+            "请及时排查系统问题。",
+        ])
+
+        body = "\n".join(lines)
+        if _send_email(subject, body):
+            logger.info(f"Failure alert email sent: {count} tasks")
+        else:
+            logger.error(f"Failure alert email send failed: {count} tasks")
+    except Exception as e:
+        logger.error(f"Failed to send failure alert email: {e}")

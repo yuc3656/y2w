@@ -5,8 +5,7 @@ import logging
 import re
 import time
 import uuid
-from datetime import datetime, timedelta
-from logging.handlers import RotatingFileHandler
+from datetime import date, datetime
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -28,16 +27,87 @@ from app.routers.asr import router as asr_router
 log_level = getattr(logging, settings.logging.level.upper(), logging.INFO)
 log_format = "%(asctime)s [%(levelname)s] [%(request_id)s user=%(user_no)s] %(name)s: %(message)s"
 
+
+class DailyRotatingFileHandler(logging.Handler):
+    """按日期自动切换日志文件的 handler，同一天内按文件大小滚动备份"""
+
+    def __init__(self, log_dir: str, port: int, max_bytes: int, backup_count: int, encoding: str = "utf-8"):
+        super().__init__()
+        self._log_dir = log_dir
+        self._port = port
+        self._max_bytes = max_bytes
+        self._backup_count = backup_count
+        self._encoding = encoding
+        self._current_date: date | None = None
+        self._stream = None
+        self._rollover()
+
+    def _get_log_path(self, d: date) -> Path:
+        return Path(self._log_dir) / str(d.year) / f"{d.month:02d}" / f"{d.day:02d}" / f"app_{self._port}.log"
+
+    def _rollover(self):
+        today = date.today()
+        if today == self._current_date and self._stream is not None:
+            return
+        if self._stream:
+            self._stream.close()
+        log_path = self._get_log_path(today)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        self._stream = open(log_path, "a", encoding=self._encoding)
+        self._current_date = today
+
+    def _size_rollover(self):
+        """同一天内文件过大时滚动备份"""
+        if self._stream is None:
+            return
+        try:
+            if self._stream.tell() < self._max_bytes:
+                return
+        except (ValueError, OSError):
+            return
+        self._stream.close()
+        log_path = self._get_log_path(self._current_date)
+        for i in range(self._backup_count, 0, -1):
+            src = log_path.with_suffix(f".log.{i}" if i > 1 else ".log.1") if i > 1 else log_path.with_suffix(".log.1")
+            dst = log_path.with_suffix(f".log.{i + 1}")
+            if src.exists():
+                if dst.exists():
+                    dst.unlink()
+                src.rename(dst)
+        # 当前文件 → .1
+        backup1 = log_path.with_suffix(".log.1")
+        if backup1.exists():
+            backup1.unlink()
+        log_path.rename(backup1)
+        self._stream = open(log_path, "a", encoding=self._encoding)
+
+    def emit(self, record):
+        try:
+            self._rollover()
+            self._size_rollover()
+            msg = self.format(record)
+            self._stream.write(msg + "\n")
+            self._stream.flush()
+        except Exception:
+            self.handleError(record)
+
+    def close(self):
+        if self._stream:
+            self._stream.close()
+        super().close()
+
+
 # 确保日志目录存在，日志文件按端口隔离、按日期分目录
 log_file = settings.logging.log_path
 log_file.parent.mkdir(parents=True, exist_ok=True)
 
 handlers = [
     logging.StreamHandler(),  # 控制台输出
-    RotatingFileHandler(  # 文件持久化（自动滚动）
-        str(log_file),
-        maxBytes=settings.logging.max_size_mb * 1024 * 1024,
-        backupCount=settings.logging.backup_count,
+    DailyRotatingFileHandler(  # 按日期自动切换 + 同日大小滚动
+        log_dir=settings.logging.log_dir,
+        port=settings.server.port,
+        max_bytes=settings.logging.max_size_mb * 1024 * 1024,
+        backup_count=settings.logging.backup_count,
         encoding="utf-8",
     ),
 ]
@@ -88,87 +158,6 @@ else:
     logger.info("运行模式: 开发环境（从源码运行）")
 
 
-def _cleanup_stale_tasks_on_startup():
-    """启动时清理卡住的任务（有心跳机制，可准确判断）"""
-    from app.database import SessionLocal
-    from app.models.task import TranscribeTask, TaskStatus
-    from app.services.task_service import cleanup_oss_file
-
-    STALE_THRESHOLD = timedelta(seconds=60)  # 60秒未收到心跳视为超时
-
-    db = SessionLocal()
-    try:
-        cutoff = datetime.now() - STALE_THRESHOLD
-        stale_tasks = db.query(TranscribeTask).filter(
-            TranscribeTask.status.in_([TaskStatus.UPLOADING, TaskStatus.PENDING, TaskStatus.PROCESSING]),
-            TranscribeTask.updated_at < cutoff,
-        ).all()
-        status_msg = {
-            TaskStatus.UPLOADING: "上传",
-            TaskStatus.PENDING: "等待处理",
-            TaskStatus.PROCESSING: "转写",
-        }
-        for task in stale_tasks:
-            old_status = task.status
-            task.error_message = f"{status_msg.get(old_status, '处理')}时发生异常，任务失败，请重试"
-            task.status = TaskStatus.FAILED
-            logger.warning(
-                f"[{task.task_id}] 启动清理过期任务: {old_status.value} -> FAILED, "
-                f"user_no={task.user_no}, file={task.original_filename}, last_update={task.updated_at}"
-            )
-            if task.oss_key:
-                cleanup_oss_file(task.task_id, task.oss_key)
-        if stale_tasks:
-            db.commit()
-            logger.info(f"启动清理完成, 共清理 {len(stale_tasks)} 个过期任务")
-    finally:
-        db.close()
-
-
-async def _cleanup_stale_tasks():
-    """定期检查超时的任务，自动标记为失败"""
-    from app.database import SessionLocal
-    from app.models.task import TranscribeTask, TaskStatus
-    from app.services.task_service import cleanup_oss_file
-
-    STALE_THRESHOLD = timedelta(seconds=60)  # 60秒未收到心跳视为超时
-    CHECK_INTERVAL = 20  # 每20秒检查一次
-
-    logger.info("[后台任务] 过期任务清理已启动 (间隔20s, 阈值60s)")
-
-    while True:
-        try:
-            await asyncio.sleep(CHECK_INTERVAL)
-            logger.debug("[后台任务] 开始检查过期任务...")
-            db = SessionLocal()
-            try:
-                cutoff = datetime.now() - STALE_THRESHOLD
-                stale_tasks = db.query(TranscribeTask).filter(
-                    TranscribeTask.status.in_([TaskStatus.UPLOADING, TaskStatus.PENDING, TaskStatus.PROCESSING]),
-                    TranscribeTask.updated_at < cutoff,
-                ).all()
-                status_msg = {
-                    TaskStatus.UPLOADING: "上传",
-                    TaskStatus.PENDING: "等待处理",
-                    TaskStatus.PROCESSING: "转写",
-                }
-                for task in stale_tasks:
-                    old_status = task.status
-                    task.error_message = f"{status_msg.get(old_status, '处理')}时发生异常，任务失败，请重试"
-                    task.status = TaskStatus.FAILED
-                    logger.warning(
-                        f"[{task.task_id}] 过期任务清理: {old_status.value} -> FAILED, "
-                        f"user_no={task.user_no}, file={task.original_filename}, last_update={task.updated_at}"
-                    )
-                    if task.oss_key:
-                        cleanup_oss_file(task.task_id, task.oss_key)
-                if stale_tasks:
-                    db.commit()
-                    logger.info(f"[后台任务] 过期任务清理完成, 共清理 {len(stale_tasks)} 个任务")
-            finally:
-                db.close()
-        except Exception as e:
-            logger.error(f"[后台任务] 过期任务清理异常: {type(e).__name__}: {e}", exc_info=True)
 
 
 @asynccontextmanager
@@ -193,8 +182,9 @@ async def lifespan(app: FastAPI):
     logger.info(f"默认 LLM 服务: {settings.llm.default_provider}")
 
     # 启动时清理卡住的任务（服务异常停机遗留）
+    from app.tasks.stale_cleanup_task import cleanup_stale_tasks_on_startup
     try:
-        _cleanup_stale_tasks_on_startup()
+        cleanup_stale_tasks_on_startup()
     except Exception as e:
         logger.error(f"Failed to cleanup stale tasks on startup: {e}")
 
@@ -204,14 +194,15 @@ async def lifespan(app: FastAPI):
     loop.run_in_executor(None, preload_model)
     logger.info("SenseVoice 模型预加载已启动（后台线程）")
 
-    # 启动上传超时检测后台任务
-    cleanup_task = asyncio.create_task(_cleanup_stale_tasks())
-    logger.info("超时检测已启动（60秒无心跳自动标记失败）")
+    # 启动定时任务调度器（过期清理 + 失败预警等）
+    from app.tasks import start_scheduler
+    scheduler_tasks = await start_scheduler()
 
     yield
 
     # 关闭时
-    cleanup_task.cancel()
+    for t in scheduler_tasks:
+        t.cancel()
     logger.info("Y2W AI 工具站已关闭")
 
 
