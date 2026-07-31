@@ -529,7 +529,7 @@ defineExpose({ confirmDiscard })
 
 .note-md-editor {
   height: 560px;
-  --md-bk-color: rgba(10,10,10,.88);
+  --md-bk-color: rgba(30,30,30,.08);
   --md-border-color: rgba(255,255,255,.06);
   --md-color: var(--y2w-text);
   --md-hover-color: rgba(255,255,255,.08);
@@ -567,14 +567,14 @@ defineExpose({ confirmDiscard })
 }
 
 .note-md-editor :deep(.md-editor-toolbar-wrapper) {
-  background: rgba(15,15,15,.55) !important;
+  background: rgba(255,255,255,.03) !important;
   border-bottom-color: rgba(255,255,255,.06) !important;
 }
 
 .note-md-editor :deep(.cm-editor),
 .note-md-editor :deep(.md-editor-input-wrapper),
 .note-md-editor :deep(.md-editor-preview-wrapper) {
-  background: rgba(10,10,10,.55) !important;
+  background: transparent !important;
 }
 
 .note-editor-footer {

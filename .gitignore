@@ -39,5 +39,6 @@ data/
 # ===== 私密文档 =====
 pri_doc/
 CLAUDE.md
+AGENTS.md
 start-services.bat
 data.ms
