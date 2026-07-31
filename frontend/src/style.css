@@ -73,18 +73,15 @@
 }
 
 html {
+  background: var(--y2w-bg);
   scroll-behavior: smooth;
   scrollbar-gutter: stable;
 }
 
 body {
   font-family: var(--y2w-font);
-  background:
-    radial-gradient(ellipse 700px 500px at 15% 20%, rgba(42,219,92,0.08) 0%, transparent 70%),
-    radial-gradient(ellipse 600px 600px at 85% 70%, rgba(42,219,92,0.05) 0%, transparent 70%),
-    radial-gradient(ellipse 500px 400px at 50% 90%, rgba(42,219,92,0.03) 0%, transparent 70%),
-    var(--y2w-bg);
-  background-attachment: fixed;
+  background: var(--y2w-bg);
+  isolation: isolate;
   color: var(--y2w-text);
   line-height: 1.6;
   font-size: 14px;
@@ -93,6 +90,20 @@ body {
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
   scrollbar-gutter: stable;
+}
+
+/* iOS WebKit 不支持 background-attachment: fixed。
+   用独立固定层承载装饰渐变，避免页面高度变化时渐变随 body 百分比位置漂移。 */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 700px 500px at 15% 20%, rgba(42,219,92,0.08) 0%, transparent 70%),
+    radial-gradient(ellipse 600px 600px at 85% 70%, rgba(42,219,92,0.05) 0%, transparent 70%),
+    radial-gradient(ellipse 500px 400px at 50% 90%, rgba(42,219,92,0.03) 0%, transparent 70%);
 }
 
 /* 弹窗 lock-scroll 给 body 加 overflow:hidden 会消除滚动条空间导致页面抖动。

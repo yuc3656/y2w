@@ -67,6 +67,7 @@
         </div>
         <div class="note-preview-shell">
           <MdPreview
+            class="note-md-preview"
             :model-value="note.content"
             language="zh-CN"
             theme="dark"
@@ -560,6 +561,13 @@ defineExpose({ confirmDiscard })
   --md-border-color: rgba(255,255,255,.06);
   --md-color: var(--y2w-text);
   --md-hover-color: rgba(255,255,255,.08);
+}
+
+/* MdPreview 的 dark 主题默认把 --md-bk-color 设为 #000。
+   阅读态直接覆盖变量，避免 iOS WebKit 的独立绘制层重新露出纯黑背景。 */
+.note-md-preview {
+  --md-bk-color: transparent !important;
+  background-color: transparent !important;
 }
 
 /* 页面全屏和浏览器原生全屏都必须脱离普通卡片固定高度。 */
