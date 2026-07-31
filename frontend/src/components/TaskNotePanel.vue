@@ -148,19 +148,17 @@ const dirty = computed(() => editing.value && (!note.value?.exists || draft.valu
 const draftBytes = computed(() => new TextEncoder().encode(draft.value).length)
 
 function sanitizeMarkdownHtml(html) {
-  // 先提取 mermaid SVG，绕过 DOMPurify 对 foreignObject 内 HTML 的限制
-  // 用 DOM 解析提取 mermaid 容器（正则无法处理嵌套 div）
+  // 用 DOMParser 提取 mermaid 容器，绕过 DOMPurify 对 SVG 内容的限制
   const mermaidSlots = []
   const doc = new DOMParser().parseFromString(html, 'text/html')
   doc.querySelectorAll('[class*="mermaid"]').forEach((el) => {
     const idx = mermaidSlots.length
-    mermaidSlots.push(el.innerHTML)
+    mermaidSlots.push(el.outerHTML)
     el.replaceWith(`__MERMAID_SLOT_${idx}__`)
   })
-  const withSlots = doc.body.innerHTML
 
-  const clean = DOMPurify.sanitize(withSlots, {
-    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'style'],
+  const clean = DOMPurify.sanitize(doc.body.innerHTML, {
+    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form'],
     FORBID_ATTR: [/^on/i],
     ADD_TAGS: ['foreignObject'],
     ADD_ATTR: ['style', 'fill', 'stroke', 'transform', 'viewBox', 'xmlns'],
@@ -615,6 +613,15 @@ defineExpose({ confirmDiscard })
   color: #e8e8e8 !important;
 }
 
+/* 编辑器内预览面板 mermaid foreignObject 文字颜色 */
+.note-md-editor :deep(.mermaid foreignObject),
+.note-md-editor :deep(.mermaid foreignObject body),
+.note-md-editor :deep(.mermaid foreignObject div),
+.note-md-editor :deep(.mermaid foreignObject span),
+.note-md-editor :deep(.mermaid foreignObject p) {
+  color: #e8e8e8 !important;
+}
+
 .note-md-editor :deep(.md-editor-toolbar-wrapper) {
   background: rgba(255,255,255,.03) !important;
   border-bottom-color: rgba(255,255,255,.06) !important;
@@ -663,10 +670,19 @@ defineExpose({ confirmDiscard })
 
 <!-- 非 scoped：Mermaid foreignObject 文字颜色，编辑器和预览都需要 -->
 <style>
+foreignObject,
 foreignObject body,
 foreignObject div,
 foreignObject span,
 foreignObject p {
+  color: #e8e8e8 !important;
+}
+/* 编辑器内预览面板的 mermaid 文字颜色 */
+.md-editor-dark foreignObject,
+.md-editor-dark foreignObject body,
+.md-editor-dark foreignObject div,
+.md-editor-dark foreignObject span,
+.md-editor-dark foreignObject p {
   color: #e8e8e8 !important;
 }
 </style>
