@@ -148,20 +148,32 @@ const dirty = computed(() => editing.value && (!note.value?.exists || draft.valu
 const draftBytes = computed(() => new TextEncoder().encode(draft.value).length)
 
 function sanitizeMarkdownHtml(html) {
-  const clean = DOMPurify.sanitize(html, {
-    FORBID_TAGS: ['style', 'iframe', 'object', 'embed', 'form'],
-    // Mermaid SVG 依赖内联 style 定位着色，只对非 SVG 元素剥离
-    FORBID_ATTR: [],
-    hooks: {
-      uponSanitizeAttribute: (_node, data) => {
-        if (data.attrName === 'style' && !(_node instanceof SVGElement)) {
-          data.keepAttr = false
-        }
-      },
-    },
+  // 先提取 mermaid SVG，绕过 DOMPurify 对 foreignObject 内 HTML 的限制
+  // 用 DOM 解析提取 mermaid 容器（正则无法处理嵌套 div）
+  const mermaidSlots = []
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  doc.querySelectorAll('[class*="mermaid"]').forEach((el) => {
+    const idx = mermaidSlots.length
+    mermaidSlots.push(el.innerHTML)
+    el.replaceWith(`__MERMAID_SLOT_${idx}__`)
   })
+  const withSlots = doc.body.innerHTML
+
+  const clean = DOMPurify.sanitize(withSlots, {
+    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'style'],
+    FORBID_ATTR: [/^on/i],
+    ADD_TAGS: ['foreignObject'],
+    ADD_ATTR: ['style', 'fill', 'stroke', 'transform', 'viewBox', 'xmlns'],
+  })
+
+  // 还原 mermaid SVG
+  const withMermaid = clean.replace(
+    /__MERMAID_SLOT_(\d+)__/g,
+    (_match, idx) => mermaidSlots[Number(idx)] ?? '',
+  )
+
   const template = document.createElement('template')
-  template.innerHTML = clean
+  template.innerHTML = withMermaid
   template.content.querySelectorAll('img').forEach((img) => {
     if (!/^https?:\/\//i.test(img.getAttribute('src') || '')) img.removeAttribute('src')
   })
@@ -646,5 +658,15 @@ defineExpose({ confirmDiscard })
   .note-preview-shell :deep(.md-editor-preview-wrapper) {
     padding: 16px !important;
   }
+}
+</style>
+
+<!-- 非 scoped：Mermaid foreignObject 文字颜色，编辑器和预览都需要 -->
+<style>
+foreignObject body,
+foreignObject div,
+foreignObject span,
+foreignObject p {
+  color: #e8e8e8 !important;
 }
 </style>
