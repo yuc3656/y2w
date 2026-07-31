@@ -26,6 +26,7 @@ from app.services.anomaly_service import check_rapid_tasks, detect_and_alert
 from app.services.video_extractor_service import is_supported_url
 from app.services import oss_service
 from app.exceptions import BusinessException
+from app.services.task_access_service import check_task_read_access
 
 logger = logging.getLogger(__name__)
 
@@ -36,36 +37,6 @@ def _check_task_ownership(task: TranscribeTask, user: SysUser) -> None:
     """检查任务归属权限，非所有者且非管理员则拒绝"""
     if task.user_no != user.user_no and user.user_type not in (UserType.ADMIN, UserType.TOP):
         raise HTTPException(status_code=403, detail="无权访问该任务")
-
-
-def _check_task_in_shared_library(task: TranscribeTask, db: Session) -> bool:
-    """检查任务是否在公开且审核通过的文档库中（共享库中的任务允许其他用户只读访问）"""
-    from app.models.document import DocItem, DocLibrary, ReviewStatus
-
-    items = db.query(DocItem).filter(DocItem.task_id == task.task_id).all()
-    if not items:
-        return False
-
-    lib_ids = list({i.library_id for i in items})
-    approved = db.query(DocLibrary).filter(
-        DocLibrary.id.in_(lib_ids),
-        DocLibrary.is_public == True,
-        DocLibrary.review_status == ReviewStatus.APPROVED,
-        DocLibrary.is_deleted == False,
-    ).first()
-    return approved is not None
-
-
-def _check_lib_public_access(db: Session, lib_id: int) -> bool:
-    """检查指定文档库是否为公开且审核通过的（允许非归属人只读访问）"""
-    from app.models.document import DocLibrary, ReviewStatus
-    lib = db.query(DocLibrary).filter(
-        DocLibrary.id == lib_id,
-        DocLibrary.is_public == True,
-        DocLibrary.review_status == ReviewStatus.APPROVED,
-        DocLibrary.is_deleted == False,
-    ).first()
-    return lib is not None
 
 
 def _enforce_task_limits(db: Session, user: SysUser, asr_model: str = "doubao_v2") -> None:
@@ -490,13 +461,7 @@ async def get_task(
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
 
-    # 权限：所有者/管理员可访问，或在公开共享库中也可访问
-    if lib_id and _check_lib_public_access(db, lib_id):
-        pass  # 通过公共库链接访问，放行
-    elif _check_task_in_shared_library(task, db):
-        pass  # 任务关联了公共库，放行
-    else:
-        _check_task_ownership(task, user)
+    check_task_read_access(task, user, db, lib_id)
 
     result = task.to_dict()
 
@@ -541,13 +506,7 @@ async def download_result(
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
 
-    # 权限：所有者/管理员可访问，或在公开共享库中也可访问
-    if lib_id and _check_lib_public_access(db, lib_id):
-        pass
-    elif _check_task_in_shared_library(task, db):
-        pass
-    else:
-        _check_task_ownership(task, user)
+    check_task_read_access(task, user, db, lib_id)
 
     if task.status != TaskStatus.COMPLETED:
         raise HTTPException(status_code=400, detail="任务未完成，无法下载")
@@ -761,6 +720,8 @@ async def delete_task(
 
     # 删除关联的文档库条目（如果存在）
     from app.models.document import DocItem, DocLibrary
+    from app.models.note import TaskNote
+    db.query(TaskNote).filter(TaskNote.task_id == task_id).delete(synchronize_session=False)
     doc_items = db.query(DocItem).filter(DocItem.task_id == task_id).all()
     for di in doc_items:
         # 清理 Meilisearch 索引 + 封面文件

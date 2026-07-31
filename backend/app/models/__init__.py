@@ -4,10 +4,11 @@ from app.models.quota import UserQuota
 from app.models.sms_code import SmsCode
 from app.models.anomaly_log import AnomalyLog
 from app.models.document import DocLibrary, DocItem, DocBookmark, DocReview
+from app.models.note import TaskNote
 
 __all__ = [
     "Base", "TranscribeTask", "TaskStatus",
     "SysUser", "SysUserSession", "UserType", "UserStatus",
     "UserQuota", "SmsCode", "AnomalyLog",
-    "DocLibrary", "DocItem", "DocBookmark", "DocReview",
+    "DocLibrary", "DocItem", "DocBookmark", "DocReview", "TaskNote",
 ]

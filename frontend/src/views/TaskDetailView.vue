@@ -129,18 +129,28 @@
             <span>转写结果</span>
             <div class="header-actions">
               <div class="view-mode-tabs">
-                <div class="view-mode-slider" :style="{ left: `calc(3px + ${viewTabIndex} * (100% - 6px) / 3)` }"></div>
+                <div class="view-mode-slider" :style="{ left: `calc(3px + ${viewTabIndex} * (100% - 6px) / 4)` }"></div>
                 <button
                   v-for="(tab, idx) in viewTabs"
                   :key="tab.value"
                   class="view-mode-tab"
                   :class="{ active: viewMode === tab.value }"
-                  @click="viewMode = tab.value"
+                  @click="changeViewMode(tab.value)"
                 >{{ tab.label }}</button>
               </div>
             </div>
           </div>
         </template>
+
+          <!-- 笔记 -->
+          <TaskNotePanel
+            v-if="notePanelOpened"
+            v-show="viewMode === 'note'"
+            ref="notePanelRef"
+            :task-id="taskId"
+            :lib-id="libId"
+            :active="viewMode === 'note'"
+          />
 
         <!-- 原始转写 -->
           <div v-show="viewMode === 'raw'" class="text-content">
@@ -224,7 +234,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, defineAsyncComponent, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '../utils/api.js'
@@ -233,20 +243,34 @@ const route = useRoute()
 const router = useRouter()
 const taskId = route.params.taskId
 const libId = route.query.lib_id
+const TaskNotePanel = defineAsyncComponent(() => import('../components/TaskNotePanel.vue'))
 
 const task = ref(null)
 const loading = ref(false)
 const infoExpanded = ref(false)
 const viewMode = ref('raw')
 const viewTabs = [
+  { value: 'note', label: '笔记' },
   { value: 'raw', label: '原始转写' },
   { value: 'optimized', label: '优化文本' },
   { value: 'utterances', label: '逐句时间轴' },
 ]
 const viewTabIndex = computed(() => viewTabs.findIndex(t => t.value === viewMode.value))
+const notePanelOpened = ref(false)
+const notePanelRef = ref(null)
 let pollTimer = null
 const retrying = ref(false)
 const retryingOpt = ref(false)
+
+async function changeViewMode(nextMode) {
+  if (nextMode === viewMode.value) return
+  if (viewMode.value === 'note' && notePanelRef.value) {
+    const canLeave = await notePanelRef.value.confirmDiscard()
+    if (!canLeave) return
+  }
+  if (nextMode === 'note') notePanelOpened.value = true
+  viewMode.value = nextMode
+}
 
 async function handleRetry() {
   retrying.value = true
@@ -514,7 +538,7 @@ onUnmounted(stopPolling)
   position: absolute;
   top: 3px;
   left: 3px;
-  width: calc((100% - 6px) / 3);
+  width: calc((100% - 6px) / 4);
   height: calc(100% - 6px);
   background: rgba(255,255,255,0.08);
   border: 1px solid rgba(255,255,255,0.12);
@@ -685,6 +709,22 @@ onUnmounted(stopPolling)
 }
 
 @media (max-width: 560px) {
+  .card-header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .header-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+  .view-mode-tabs {
+    display: flex;
+    width: 100%;
+  }
+  .view-mode-tab {
+    padding: 5px 3px;
+    font-size: 11px;
+  }
   .export-actions {
     display: grid;
     grid-template-columns: 1fr 1fr;

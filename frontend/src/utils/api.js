@@ -11,14 +11,19 @@ api.interceptors.response.use(
   (response) => response.data,
   (error) => {
     const status = error.response?.status
-    const msg = error.response?.data?.detail || error.message || '请求失败'
+    const detail = error.response?.data?.detail
+    const msg = (typeof detail === 'object' ? detail?.message : detail) || error.message || '请求失败'
 
     // 401 未登录或登录过期，触发全局事件
     if (status === 401) {
       window.dispatchEvent(new CustomEvent('auth:unauthorized', { detail: msg }))
     }
 
-    return Promise.reject(new Error(msg))
+    const apiError = new Error(msg)
+    apiError.status = status
+    apiError.code = error.response?.data?.code || (typeof detail === 'object' ? detail?.code : undefined)
+    apiError.data = error.response?.data
+    return Promise.reject(apiError)
   }
 )
 

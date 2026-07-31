@@ -15,6 +15,7 @@
 - **智能标题**：转写完成后自动生成 30 字以内中文摘要标题
 - **多格式导出**：原始转写 / 优化文本下载为 DOCX 格式，SRT / JSON / MD 保持原格式
 - **文档库**：收藏转写结果到个人文档库，支持搜索、分类、公开分享、书签收藏、审核机制，封面图片走 OSS 直传
+- **任务笔记**：已完成任务可创建一篇 Markdown 笔记，支持实时预览、本地 `.md` 导入、下载、编辑与删除；公开文档库访问者可只读查看和下载
 - **账号体系**：游客自动登录、账号密码 / 手机号验证码登录、HttpOnly Cookie 认证
 - **四级角色**：游客 / 正式用户 / 管理员 / TOP，权限逐级隔离
 - **游客限制**：每日 1 次、单次最长 10 分钟（可配置），y2w ASR 不计次数，失败不计配额，右上角一键转正
@@ -74,6 +75,7 @@
 | 认证 | bcrypt + HttpOnly Cookie | 64 位随机 Token，端口隔离 |
 | 存储 | 本地磁盘 + 阿里云 OSS | 按日期分层，OSS 直传绕过带宽瓶颈 |
 | 文档生成 | python-docx | 下载时 TXT → DOCX 懒转换，含中文字体 |
+| Markdown 笔记 | md-editor-v3 + DOMPurify | Markdown 编辑/预览，危险 HTML 与非安全 URL 清洗 |
 
 ## 项目结构
 
@@ -92,6 +94,7 @@ agent-y2w-py/
 │   │   │   └── failure_alert_task.py  # 转写失败预警邮件（10min）
 │   │   ├── models/
 │   │   │   ├── task.py           # TranscribeTask（含 UPLOADING 状态）
+│   │   │   ├── note.py           # TaskNote（任务单篇 Markdown 笔记）
 │   │   │   ├── user.py           # SysUser / SysUserSession
 │   │   │   ├── quota.py          # UserQuota 月度配额
 │   │   │   ├── document.py       # DocLibrary / DocBookmark 文档库
@@ -99,12 +102,15 @@ agent-y2w-py/
 │   │   │   └── anomaly_log.py    # AnomalyLog 异常行为日志
 │   │   ├── routers/
 │   │   │   ├── task_router.py    # 任务 CRUD + 上传 + 下载 + 取消
+│   │   │   ├── note_router.py    # 笔记 CRUD + Markdown 下载
 │   │   │   ├── auth_router.py    # 登录/注册/游客/短信/验证码/重置密码
 │   │   │   ├── user_router.py    # 用户管理/转正/配额
 │   │   │   ├── document_router.py # 文档库 CRUD + 分享 + 审核
 │   │   │   └── asr.py            # ASR 模型列表接口
 │   │   └── services/
 │   │       ├── task_service.py       # 核心转写流程编排
+│   │       ├── task_access_service.py # 任务所有者/公开文档库访问校验
+│   │       ├── note_service.py       # 笔记保存、版本冲突与下载处理
 │   │       ├── audio_service.py      # FFmpeg 音频提取/切分
 │   │       ├── asr_service.py        # 火山引擎 ASR + ASR 工厂（双引擎调度）
 │   │       ├── sensevoice_service.py # SenseVoice 本地 ASR（FunASR）
@@ -132,13 +138,15 @@ agent-y2w-py/
 │   │   │   ├── api.js            # Axios 封装（withCredentials、401 分发）
 │   │   │   ├── auth.js           # 全局认证状态（reactive）
 │   │   │   └── captcha.js        # 阿里云验证码 2.0 工具
-│   │   └── views/
-│   │       ├── HomeView.vue      # 首页：上传 + 网址提取 + 任务列表 + ASR 模型选择
-│   │       ├── TaskDetailView.vue # 详情：结果展示 + 导出 + 复制 + 收藏到文档库
-│   │       ├── DocLibraryView.vue # 文档库：搜索/筛选/批量操作
-│   │       ├── DocLibraryDetailView.vue # 文档详情：查看/编辑/分享
-│   │       ├── LoginView.vue     # 登录/注册（全屏独立页面）
-│   │       └── ProfileView.vue   # 个人主页：转正/改密/用户管理
+│   │   ├── views/
+│   │   │   ├── HomeView.vue      # 首页：上传 + 网址提取 + 任务列表 + ASR 模型选择
+│   │   │   ├── TaskDetailView.vue # 详情：结果展示 + 导出 + 复制 + 收藏到文档库
+│   │   │   ├── DocLibraryView.vue # 文档库：搜索/筛选/批量操作
+│   │   │   ├── DocLibraryDetailView.vue # 文档详情：查看/编辑/分享
+│   │   │   ├── LoginView.vue     # 登录/注册（全屏独立页面）
+│   │   │   └── ProfileView.vue   # 个人主页：转正/改密/用户管理
+│   │   └── components/
+│   │       └── TaskNotePanel.vue # Markdown 笔记编辑、预览、导入与下载
 │   └── package.json
 ├── restart-dev.ps1                # 开发环境重启（8001 后端 + 3001 前端，含端口清理）
 ├── restart-prod.ps1               # 生产环境重启（从冻结包启动，端口 3000）
@@ -190,6 +198,14 @@ DeepSeek 智能标题 → 文本优化（非关键步骤）
 ```
 
 > 转写处理通过 `BackgroundTasks` + `asyncio.ensure_future()` 异步执行。pipeline 启动时自动创建 asyncio 守护协程，每 10 秒更新心跳，pipeline 结束时取消。过期任务清理（60 秒无心跳）自动标记 FAILED 并清理 OSS 文件。前端每 5 秒静默轮询，行级 diff 更新。
+
+### 任务笔记
+
+- 仅已完成任务开放笔记功能，每个任务最多一篇 Markdown 笔记。
+- 正文以 UTF-8 文本保存在 MySQL `task_note.content`，下载时动态生成 `.md` 响应，不在服务器额外保存笔记文件。
+- 创建、编辑、删除仅允许任务所有者；公开且审核通过的文档库访问者可以只读查看和下载。
+- 保存和删除携带 `version` 乐观锁，多个页面同时编辑时会阻止旧版本覆盖新内容。
+- 本地 `.md` 导入只在浏览器读取为文本；Markdown 预览通过 DOMPurify 清洗危险 HTML、事件属性及非安全链接。
 
 ## 快速开始
 

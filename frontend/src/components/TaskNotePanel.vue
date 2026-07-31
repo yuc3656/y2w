@@ -1,0 +1,613 @@
+<template>
+  <section class="task-note-panel" v-loading="loading || saving || deleting">
+    <div v-if="loadError" class="note-empty-state">
+      <div class="note-empty-icon">!</div>
+      <h3>笔记加载失败</h3>
+      <p>{{ loadError }}</p>
+      <button class="note-btn" @click="loadNote">重新加载</button>
+    </div>
+
+    <template v-else-if="loaded">
+      <div v-if="editing" class="note-editor-state">
+        <div class="note-toolbar">
+          <div class="note-status">
+            <span :class="['note-status-dot', { dirty }]" aria-hidden="true"></span>
+            {{ dirty ? '有未保存的修改' : '内容已保存' }}
+          </div>
+          <div class="note-actions">
+            <button class="note-btn" @click="triggerImport">导入</button>
+            <button class="note-btn note-btn-cancel" @click="cancelEditing">取消</button>
+            <button class="note-btn" :disabled="saving || !dirty" @click="saveNote">保存</button>
+          </div>
+        </div>
+
+        <MdEditor
+          ref="mdEditorRef"
+          v-model="draft"
+          class="note-md-editor"
+          language="zh-CN"
+          theme="dark"
+          preview-theme="default"
+          code-theme="atom"
+          :sanitize="sanitizeMarkdownHtml"
+          :no-upload-img="true"
+          :no-mermaid="true"
+          :no-katex="true"
+          :toolbars-exclude="['image', 'mermaid', 'katex', 'github', 'htmlPreview', 'catalog', 'save']"
+          :show-code-row-number="true"
+          :show-toolbar-name="true"
+          @on-save="saveNote"
+        />
+        <div class="note-editor-footer">
+          <span>Markdown · UTF-8 · 最大 1 MiB</span>
+          <span>{{ formatBytes(draftBytes) }} / 1 MiB</span>
+        </div>
+      </div>
+
+      <div v-else-if="note?.exists" class="note-read-state">
+        <div class="note-toolbar">
+          <div class="note-status">最后更新：{{ formatTime(note.updated_at) }}</div>
+          <div class="note-actions">
+            <button class="note-btn" @click="downloadNote">下载</button>
+            <template v-if="note.can_edit">
+              <button class="note-btn" @click="triggerImport">导入</button>
+              <button class="note-btn" @click="startEditing">编辑</button>
+              <el-popconfirm
+                title="删除后无法恢复，确定删除这篇笔记吗？"
+                confirm-button-text="删除"
+                cancel-button-text="取消"
+                width="260"
+                @confirm="removeNote"
+              >
+                <template #reference>
+                  <button class="note-btn note-btn-delete">删除</button>
+                </template>
+              </el-popconfirm>
+            </template>
+          </div>
+        </div>
+        <div class="note-preview-shell">
+          <MdPreview
+            :model-value="note.content"
+            language="zh-CN"
+            theme="dark"
+            preview-theme="default"
+            code-theme="atom"
+            :sanitize="sanitizeMarkdownHtml"
+            :show-code-row-number="true"
+            :no-mermaid="true"
+            :no-katex="true"
+          />
+        </div>
+      </div>
+
+      <div v-else class="note-empty-state">
+        <svg viewBox="0 0 24 24" width="42" height="42" fill="none" aria-hidden="true">
+          <path d="M6 3h9l3 3v15H6z" fill="rgba(42,219,92,.08)" stroke="#2ADB5C" stroke-width="1.4"/>
+          <path d="M15 3v4h4M9 11h6M9 15h5" stroke="#2ADB5C" stroke-width="1.4" stroke-linecap="round" opacity=".65"/>
+        </svg>
+        <h3>{{ note?.can_edit ? '还没有笔记' : '该任务暂无笔记' }}</h3>
+        <p v-if="note?.can_edit">用 Markdown 整理这次转写的重点内容</p>
+        <div v-if="note?.can_edit" class="note-empty-actions">
+          <button class="note-btn" @click="startEditing">新建笔记</button>
+          <button class="note-btn" @click="triggerImport">导入 Markdown</button>
+        </div>
+      </div>
+    </template>
+
+    <input
+      ref="fileInput"
+      class="note-file-input"
+      type="file"
+      accept=".md,.markdown,.txt,text/markdown,text/plain"
+      @change="handleImport"
+    />
+  </section>
+</template>
+
+<script setup>
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import DOMPurify from 'dompurify'
+import { MdEditor, MdPreview } from 'md-editor-v3'
+import 'md-editor-v3/lib/style.css'
+import api from '../utils/api.js'
+
+const MAX_NOTE_BYTES = 1024 * 1024
+// 编辑器 maxlength 按 UTF-16 字符计数；服务端仍以 UTF-8 字节做最终限制。
+const props = defineProps({
+  taskId: { type: String, required: true },
+  libId: { type: [String, Number], default: null },
+  active: { type: Boolean, default: false },
+})
+
+const note = ref(null)
+const draft = ref('')
+const loaded = ref(false)
+const loading = ref(false)
+const saving = ref(false)
+const deleting = ref(false)
+const editing = ref(false)
+const loadError = ref('')
+const fileInput = ref(null)
+const mdEditorRef = ref(null)
+let fullscreenObserver = null
+
+const originalContent = computed(() => note.value?.content ?? '')
+const dirty = computed(() => editing.value && (!note.value?.exists || draft.value !== originalContent.value))
+const draftBytes = computed(() => new TextEncoder().encode(draft.value).length)
+
+function sanitizeMarkdownHtml(html) {
+  const clean = DOMPurify.sanitize(html, {
+    FORBID_TAGS: ['style', 'iframe', 'object', 'embed', 'form'],
+    FORBID_ATTR: ['style'],
+  })
+  const template = document.createElement('template')
+  template.innerHTML = clean
+  template.content.querySelectorAll('img').forEach((img) => {
+    if (!/^https?:\/\//i.test(img.getAttribute('src') || '')) img.removeAttribute('src')
+  })
+  template.content.querySelectorAll('a').forEach((link) => {
+    const href = link.getAttribute('href') || ''
+    if (href && !href.startsWith('#') && !/^https?:\/\//i.test(href)) link.removeAttribute('href')
+    link.setAttribute('rel', 'noopener noreferrer')
+  })
+  return template.innerHTML
+}
+
+function noteParams() {
+  return props.libId ? { lib_id: props.libId } : {}
+}
+
+async function loadNote() {
+  loading.value = true
+  loadError.value = ''
+  try {
+    note.value = await api.get(`/tasks/${props.taskId}/note`, { params: noteParams() })
+    draft.value = note.value.content ?? ''
+    loaded.value = true
+    editing.value = false
+  } catch (error) {
+    loadError.value = error.message || '无法加载笔记'
+  } finally {
+    loading.value = false
+  }
+}
+
+function startEditing() {
+  if (!note.value?.can_edit) return
+  draft.value = note.value.content ?? ''
+  editing.value = true
+}
+
+async function confirmDiscard() {
+  if (!dirty.value) return true
+  try {
+    await ElMessageBox.confirm('当前笔记有未保存的修改，确定放弃吗？', '未保存的笔记', {
+      confirmButtonText: '放弃修改',
+      cancelButtonText: '继续编辑',
+      showClose: false,
+      closeOnClickModal: false,
+      lockScroll: false,
+      autofocus: false,
+      customClass: 'note-confirm-box',
+      confirmButtonClass: 'note-confirm-danger',
+      cancelButtonClass: 'note-confirm-neutral',
+    })
+    draft.value = originalContent.value
+    editing.value = false
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function cancelEditing() {
+  if (await confirmDiscard()) editing.value = false
+}
+
+async function saveNote() {
+  if (!note.value?.can_edit || saving.value || !dirty.value) return
+  if (draftBytes.value > MAX_NOTE_BYTES) {
+    ElMessage.warning('笔记内容不能超过 1 MiB')
+    return
+  }
+  saving.value = true
+  try {
+    if (note.value.exists) {
+      note.value = await api.put(`/tasks/${props.taskId}/note`, {
+        content: draft.value,
+        version: note.value.version,
+      })
+    } else {
+      note.value = await api.post(`/tasks/${props.taskId}/note`, { content: draft.value })
+    }
+    draft.value = note.value.content ?? ''
+    editing.value = false
+    ElMessage.success('笔记已保存')
+  } catch (error) {
+    if (error.code === 'NOTE_VERSION_CONFLICT') {
+      try {
+        await ElMessageBox.confirm(error.message, '版本冲突', {
+          confirmButtonText: '加载最新内容',
+          cancelButtonText: '保留当前草稿',
+          showClose: false,
+          closeOnClickModal: false,
+          lockScroll: false,
+          customClass: 'note-confirm-box',
+          confirmButtonClass: 'note-confirm-danger',
+          cancelButtonClass: 'note-confirm-neutral',
+        })
+        await loadNote()
+      } catch {
+        // 用户选择保留当前草稿，继续停留在编辑态。
+      }
+    } else {
+      ElMessage.error(error.message || '保存笔记失败')
+    }
+  } finally {
+    saving.value = false
+  }
+}
+
+function triggerImport() {
+  if (!note.value?.can_edit) return
+  fileInput.value?.click()
+}
+
+async function handleImport(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file) return
+  if (!/\.(md|markdown|txt)$/i.test(file.name)) {
+    ElMessage.warning('只支持 .md、.markdown 或 .txt 文件')
+    return
+  }
+  if (file.size > MAX_NOTE_BYTES) {
+    ElMessage.warning('导入文件不能超过 1 MiB')
+    return
+  }
+
+  let content
+  try {
+    content = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+  } catch {
+    ElMessage.error('文件不是有效的 UTF-8 文本')
+    return
+  }
+
+  if (draft.value) {
+    try {
+      await ElMessageBox.confirm('导入将替换当前编辑区内容，确定继续吗？', '导入 Markdown', {
+        confirmButtonText: '替换内容',
+        cancelButtonText: '取消',
+        showClose: false,
+        closeOnClickModal: false,
+        lockScroll: false,
+        customClass: 'note-confirm-box',
+        confirmButtonClass: 'note-confirm-danger',
+        cancelButtonClass: 'note-confirm-neutral',
+      })
+    } catch {
+      return
+    }
+  }
+  draft.value = content
+  editing.value = true
+}
+
+async function removeNote() {
+  if (!note.value?.exists || !note.value.can_edit) return
+  deleting.value = true
+  try {
+    await api.delete(`/tasks/${props.taskId}/note`, { params: { version: note.value.version } })
+    note.value = { exists: false, content: null, version: null, created_at: null, updated_at: null, can_edit: true }
+    draft.value = ''
+    editing.value = false
+    ElMessage.success('笔记已删除')
+  } catch (error) {
+    if (error.code === 'NOTE_VERSION_CONFLICT') {
+      ElMessage.warning(error.message)
+      await loadNote()
+    } else {
+      ElMessage.error(error.message || '删除笔记失败')
+    }
+  } finally {
+    deleting.value = false
+  }
+}
+
+async function downloadNote() {
+  try {
+    const params = new URLSearchParams()
+    if (props.libId) params.set('lib_id', props.libId)
+    const query = params.toString() ? `?${params}` : ''
+    const response = await fetch(`/api/tasks/${props.taskId}/note/download${query}`, { credentials: 'same-origin' })
+    if (!response.ok) {
+      const data = await response.json().catch(() => null)
+      const detail = data?.detail
+      throw new Error((typeof detail === 'object' ? detail?.message : detail) || '下载笔记失败')
+    }
+    const blob = await response.blob()
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    const disposition = response.headers.get('Content-Disposition') || ''
+    const match = disposition.match(/filename\*=UTF-8''([^;]+)/i)
+    anchor.download = match ? decodeURIComponent(match[1]) : '笔记.md'
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    URL.revokeObjectURL(url)
+  } catch (error) {
+    ElMessage.error(error.message || '下载笔记失败')
+  }
+}
+
+function formatTime(value) {
+  return value ? new Date(value).toLocaleString('zh-CN') : '-'
+}
+
+function formatBytes(value) {
+  if (value < 1024) return `${value} B`
+  return `${(value / 1024).toFixed(1)} KiB`
+}
+
+function handleBeforeUnload(event) {
+  if (!dirty.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+function clearFullscreenObserver() {
+  fullscreenObserver?.disconnect()
+  fullscreenObserver = null
+  document.body.classList.remove('note-editor-is-fullscreen')
+}
+
+async function observeEditorFullscreen() {
+  clearFullscreenObserver()
+  await nextTick()
+  const editorElement = mdEditorRef.value?.$el
+  if (!(editorElement instanceof HTMLElement)) return
+
+  const syncFullscreenClass = () => {
+    document.body.classList.toggle(
+      'note-editor-is-fullscreen',
+      editorElement.classList.contains('md-editor-fullscreen'),
+    )
+  }
+  fullscreenObserver = new MutationObserver(syncFullscreenClass)
+  fullscreenObserver.observe(editorElement, { attributes: true, attributeFilter: ['class'] })
+  syncFullscreenClass()
+}
+
+watch(() => props.active, (active) => {
+  if (active && !loaded.value && !loading.value) loadNote()
+}, { immediate: true })
+
+watch(editing, (isEditing) => {
+  if (isEditing) observeEditorFullscreen()
+  else clearFullscreenObserver()
+})
+
+onBeforeRouteLeave(async () => await confirmDiscard())
+window.addEventListener('beforeunload', handleBeforeUnload)
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+  clearFullscreenObserver()
+})
+
+defineExpose({ confirmDiscard })
+</script>
+
+<style scoped>
+.task-note-panel {
+  min-height: 220px;
+}
+
+.note-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.note-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--y2w-text-muted);
+  font-size: 12px;
+}
+
+.note-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255,255,255,.22);
+}
+
+.note-status-dot.dirty {
+  background: var(--y2w-green);
+  box-shadow: 0 0 8px rgba(42,219,92,.3);
+}
+
+.note-actions,
+.note-empty-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.note-btn {
+  min-height: 30px;
+  padding: 4px 12px;
+  border: 1px solid rgba(255,255,255,.10);
+  border-radius: var(--y2w-r-sm);
+  color: #d9d9d6;
+  background: rgba(255,255,255,.06);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.10), inset 0 -1px 0 rgba(255,255,255,.04), inset 1px 0 0 rgba(255,255,255,.04), inset -1px 0 0 rgba(255,255,255,.04), 0 1px 3px rgba(0,0,0,.15);
+  font: 500 12px var(--y2w-font);
+  cursor: pointer;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+}
+
+.note-btn:hover:not(:disabled) {
+  color: #fff;
+  background: rgba(255,255,255,.09);
+  border-color: rgba(255,255,255,.15);
+}
+
+.note-btn-delete:hover:not(:disabled) {
+  background: rgba(245,108,108,.10);
+  border-color: rgba(255,255,255,.10);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(245,108,108,.08), inset 0 -1px 0 rgba(255,255,255,.04), inset 1px 0 0 rgba(255,255,255,.04), inset -1px 0 0 rgba(255,255,255,.04), 0 1px 3px rgba(0,0,0,.15);
+}
+
+.note-btn-cancel:hover:not(:disabled) {
+  background: rgba(245,108,108,.10);
+  border-color: rgba(255,255,255,.10);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(245,108,108,.08), 0 1px 3px rgba(0,0,0,.15);
+}
+
+.note-btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.note-empty-state {
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 30px 16px;
+  text-align: center;
+  border: 1px solid rgba(255,255,255,.06);
+  border-radius: var(--y2w-r-md);
+  background: rgba(30,30,30,.08);
+  box-shadow: 0 2px 12px rgba(0,0,0,.1), inset 0 1px 0 rgba(255,255,255,.04);
+}
+
+.note-empty-state h3 {
+  margin: 2px 0 0;
+  color: var(--y2w-text-h);
+  font-size: 15px;
+}
+
+.note-empty-state p {
+  margin: 0 0 4px;
+  color: var(--y2w-text-muted);
+  font-size: 13px;
+}
+
+.note-empty-icon {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--y2w-text-muted);
+  border: 1px solid rgba(255,255,255,.1);
+}
+
+.note-preview-shell,
+.note-md-editor {
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.06) !important;
+  border-radius: var(--y2w-r-md) !important;
+  background: rgba(30,30,30,.08) !important;
+  box-shadow: 0 2px 12px rgba(0,0,0,.1), inset 0 1px 0 rgba(255,255,255,.04);
+}
+
+.note-md-editor {
+  height: 560px;
+  --md-bk-color: rgba(10,10,10,.88);
+  --md-border-color: rgba(255,255,255,.06);
+  --md-color: var(--y2w-text);
+  --md-hover-color: rgba(255,255,255,.08);
+}
+
+/* 页面全屏和浏览器原生全屏都必须脱离普通卡片固定高度。 */
+.note-md-editor.md-editor-fullscreen,
+.note-md-editor:fullscreen {
+  width: 100vw !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  max-height: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: rgba(10,10,10,.93) !important;
+  --md-bk-color: rgba(10,10,10,.93);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  z-index: 10000 !important;
+}
+
+.note-preview-shell :deep(.md-editor),
+.note-preview-shell :deep(.md-editor-preview-wrapper),
+.note-preview-shell :deep(.md-editor-preview) {
+  background: transparent !important;
+}
+
+.note-preview-shell :deep(.md-editor-preview-wrapper) {
+  padding: 20px 24px !important;
+  min-height: 220px;
+}
+
+.note-preview-shell :deep(.md-editor-preview) {
+  color: var(--y2w-text) !important;
+}
+
+.note-md-editor :deep(.md-editor-toolbar-wrapper) {
+  background: rgba(15,15,15,.55) !important;
+  border-bottom-color: rgba(255,255,255,.06) !important;
+}
+
+.note-md-editor :deep(.cm-editor),
+.note-md-editor :deep(.md-editor-input-wrapper),
+.note-md-editor :deep(.md-editor-preview-wrapper) {
+  background: rgba(10,10,10,.55) !important;
+}
+
+.note-editor-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 4px 0;
+  color: var(--y2w-text-muted);
+  font: 400 11px var(--y2w-font-mono);
+}
+
+.note-file-input {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .note-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .note-actions {
+    width: 100%;
+  }
+  .note-md-editor {
+    height: 60vh;
+    min-height: 420px;
+  }
+  .note-md-editor :deep(.md-editor-toolbar) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .note-preview-shell :deep(.md-editor-preview-wrapper) {
+    padding: 16px !important;
+  }
+}
+</style>

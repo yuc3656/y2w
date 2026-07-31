@@ -94,6 +94,12 @@ body {
   overflow-x: hidden;
   scrollbar-gutter: stable;
 }
+
+/* 弹窗 lock-scroll 给 body 加 overflow:hidden 会消除滚动条空间导致页面抖动。
+   用更高特异性的选择器强制恢复 overflow-y，scrollbar-gutter:stable 负责预留空间。 */
+body.el-popup-parent--hidden {
+  overflow-y: scroll !important;
+}
 #app { position: relative; }
 
 /* 自定义滚动条 */
@@ -112,17 +118,26 @@ a:hover { color: var(--y2w-green-light); }
    ============================== */
 @keyframes fadeSlideUp {
   from { opacity: 0; transform: translateY(16px); }
-  to   { opacity: 1; transform: translateY(0); }
+  /* 最终必须回到 none，避免为后代 fixed/fullscreen 元素创建包含块 */
+  to   { opacity: 1; transform: none; }
 }
 @keyframes spinSmooth {
   from { transform: rotate(0deg); }
   to   { transform: rotate(360deg); }
 }
 
-.anim-fade-up   { animation: fadeSlideUp 0.4s var(--y2w-ease-out) both; }
-.anim-fade-up-d1 { animation: fadeSlideUp 0.4s var(--y2w-ease-out) 0.08s both; }
-.anim-fade-up-d2 { animation: fadeSlideUp 0.4s var(--y2w-ease-out) 0.16s both; }
-.anim-fade-up-d3 { animation: fadeSlideUp 0.4s var(--y2w-ease-out) 0.24s both; }
+/* backwards 只在延迟/播放期间应用关键帧，结束后彻底释放 transform */
+.anim-fade-up   { animation: fadeSlideUp 0.4s var(--y2w-ease-out) backwards; }
+.anim-fade-up-d1 { animation: fadeSlideUp 0.4s var(--y2w-ease-out) 0.08s backwards; }
+.anim-fade-up-d2 { animation: fadeSlideUp 0.4s var(--y2w-ease-out) 0.16s backwards; }
+.anim-fade-up-d3 { animation: fadeSlideUp 0.4s var(--y2w-ease-out) 0.24s backwards; }
+
+/* 编辑器进入任一全屏模式时，强制释放结果卡片可能残留的包含块。 */
+body.note-editor-is-fullscreen .result-card {
+  animation: none !important;
+  transform: none !important;
+  overflow: visible !important;
+}
 
 /* Vue Router 过渡 */
 .slide-fade-enter-active { transition: all 0.3s var(--y2w-ease-out); }
@@ -537,7 +552,7 @@ body > .el-dropdown-menu {
 .el-dialog__headerbtn .el-dialog__close { color: var(--y2w-text-muted) !important; }
 .el-dialog__headerbtn:hover .el-dialog__close { color: var(--y2w-green) !important; }
 .el-dialog__body { color: var(--y2w-text) !important; }
-.el-overlay { background-color: rgba(0,0,0,0.3) !important; }
+.el-overlay { background-color: rgba(0,0,0,0.3) !important; overflow: hidden !important; }
 
 /* -- MessageBox (确认弹窗) -- */
 .el-message-box { background: rgba(10,10,10,0.93) !important; border: 1px solid rgba(255,255,255,0.10) !important; border-radius: var(--y2w-r-lg) !important; box-shadow: 0 4px 20px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.06) !important; }
@@ -549,6 +564,46 @@ body > .el-dropdown-menu {
 .el-message-box__headerbtn .el-message-box__close { color: var(--y2w-text-muted) !important; }
 .el-message-box__headerbtn:hover .el-message-box__close { color: var(--y2w-green) !important; }
 .el-message-box__status { display: none !important; }
+
+/* 业务确认框：已有明确取消按钮时不重复提供右上角关闭入口 */
+.el-message-box.note-confirm-box .el-message-box__headerbtn {
+  display: none !important;
+}
+.el-message-box.note-confirm-box .el-message-box__btns {
+  display: flex !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+}
+.el-message-box.note-confirm-box .el-button.note-confirm-neutral,
+.el-message-box.note-confirm-box .el-button.note-confirm-danger {
+  min-height: 30px !important;
+  padding: 4px 12px !important;
+  margin: 0 !important;
+  background: rgba(255,255,255,0.06) !important;
+  border: 1px solid rgba(255,255,255,0.10) !important;
+  border-radius: var(--y2w-r-sm) !important;
+  color: #d9d9d6 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.10),
+    inset 0 -1px 0 rgba(255,255,255,0.04),
+    inset 1px 0 0 rgba(255,255,255,0.04),
+    inset -1px 0 0 rgba(255,255,255,0.04),
+    0 1px 3px rgba(0,0,0,0.15) !important;
+}
+.el-message-box.note-confirm-box .el-button.note-confirm-neutral:hover,
+.el-message-box.note-confirm-box .el-button.note-confirm-neutral:focus {
+  background: rgba(10,10,10,0.72) !important;
+  border-color: rgba(255,255,255,0.14) !important;
+  color: #fff !important;
+}
+.el-message-box.note-confirm-box .el-button.note-confirm-danger:hover,
+.el-message-box.note-confirm-box .el-button.note-confirm-danger:focus,
+.el-message-box.note-confirm-box .el-button.note-confirm-danger:active {
+  background: rgba(245,108,108,0.10) !important;
+  border-color: rgba(255,255,255,0.10) !important;
+  color: #fff !important;
+  box-shadow: inset 0 1px 0 rgba(245,108,108,0.08), 0 1px 3px rgba(0,0,0,0.15) !important;
+}
 
 /* -- Dropdown (下拉菜单) -- */
 .el-dropdown-menu { min-width: 180px; background: transparent !important; border: 1px solid rgba(255,255,255,0.10) !important; border-radius: var(--y2w-r-md) !important; box-shadow: 0 4px 20px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.06) !important; padding: 4px 0 !important; }

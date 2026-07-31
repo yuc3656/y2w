@@ -168,6 +168,8 @@ def _ensure_columns_exist():
         _migrate_user_quota_columns(db_conf)
         # doc_bookmark 唯一约束迁移
         _migrate_bookmark_unique(db_conf)
+        # task_note 正文类型迁移
+        _migrate_task_note_content(db_conf)
     except Exception as e:
         logger.error(f"数据库列迁移失败: {e}")
         # 迁移失败不阻止启动，让后续查询报更明确的错误
@@ -292,6 +294,38 @@ def _migrate_bookmark_unique(db_conf):
         conn.close()
     except Exception as e:
         logger.error(f"doc_bookmark 唯一约束迁移失败: {e}")
+
+
+def _migrate_task_note_content(db_conf):
+    """确保任务笔记正文使用 MEDIUMTEXT（业务层仍限制为 1 MiB）。"""
+    try:
+        conn = pymysql.connect(
+            host=db_conf.host,
+            port=db_conf.port,
+            user=db_conf.username,
+            password=db_conf.password,
+            database=db_conf.database,
+            charset="utf8mb4",
+        )
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS "
+            "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'task_note' AND COLUMN_NAME = 'content'",
+            (db_conf.database,),
+        )
+        row = cursor.fetchone()
+        if row and str(row[0]).lower() != "mediumtext":
+            logger.info("Migrating: changing task_note.content to MEDIUMTEXT")
+            cursor.execute(
+                "ALTER TABLE `task_note` MODIFY COLUMN `content` MEDIUMTEXT NOT NULL "
+                "COMMENT 'Markdown原文'"
+            )
+            conn.commit()
+            logger.info("task_note.content changed to MEDIUMTEXT")
+        cursor.close()
+        conn.close()
+    except Exception as e:
+        logger.error(f"task_note 正文类型迁移失败: {e}")
 
 
 def _init_top_account():
