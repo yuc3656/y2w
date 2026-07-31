@@ -7,6 +7,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.user import SysUser, SysUserSession, UserType, UserStatus
@@ -45,26 +46,36 @@ def create_guest_user(db: Session, ip: Optional[str] = None) -> tuple[SysUser, s
     Returns:
         (user, token)
     """
-    user_no = _get_next_user_no(db)
-    username = _generate_guest_username()
-    display_name = _generate_guest_display_name(user_no)
+    for attempt in range(3):
+        user_no = _get_next_user_no(db)
+        username = _generate_guest_username()
+        display_name = _generate_guest_display_name(user_no)
 
-    user = SysUser(
-        user_no=user_no,
-        username=username,
-        display_name=display_name,
-        password_hash=None,
-        user_type=UserType.GUEST,
-        status=UserStatus.ACTIVE,
-    )
-    db.add(user)
-    db.flush()  # 确保 user.id 可用
+        user = SysUser(
+            user_no=user_no,
+            username=username,
+            display_name=display_name,
+            password_hash=None,
+            user_type=UserType.GUEST,
+            status=UserStatus.ACTIVE,
+        )
+        db.add(user)
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            if attempt < 2:
+                logger.warning(f"游客注册 username 冲突，重试 ({attempt + 1}/3): {username}")
+                continue
+            raise
 
-    token = _create_session(db, user.user_no, ip)
-    db.commit()
-    db.refresh(user)
-    logger.info(f"Guest user created: user_no={user.user_no}, username={username}")
-    return user, token
+        token = _create_session(db, user.user_no, ip)
+        db.commit()
+        db.refresh(user)
+        logger.info(f"Guest user created: user_no={user.user_no}, username={username}")
+        return user, token
+
+    raise BusinessException("游客注册失败，请稍后重试")
 
 
 def register_user(
