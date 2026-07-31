@@ -31,7 +31,6 @@
           code-theme="atom"
           :sanitize="sanitizeMarkdownHtml"
           :no-upload-img="true"
-          :no-mermaid="true"
           :no-katex="true"
           :toolbars-exclude="['image', 'mermaid', 'katex', 'github', 'htmlPreview', 'catalog', 'save']"
           :show-code-row-number="true"
@@ -75,7 +74,6 @@
             code-theme="atom"
             :sanitize="sanitizeMarkdownHtml"
             :show-code-row-number="true"
-            :no-mermaid="true"
             :no-katex="true"
           />
         </div>
@@ -110,9 +108,20 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import DOMPurify from 'dompurify'
-import { MdEditor, MdPreview } from 'md-editor-v3'
+import { MdEditor, MdPreview, config } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
+import mermaid from 'mermaid'
 import api from '../utils/api.js'
+
+// Mermaid 暗色主题：传入预配置的实例给 md-editor-v3
+mermaid.initialize({ theme: 'dark', themeVariables: { fontSize: '14px' } })
+config({
+  editorExtensions: {
+    mermaid: {
+      instance: mermaid,
+    },
+  },
+})
 
 const MAX_NOTE_BYTES = 1024 * 1024
 // 编辑器 maxlength 按 UTF-16 字符计数；服务端仍以 UTF-8 字节做最终限制。
@@ -141,7 +150,15 @@ const draftBytes = computed(() => new TextEncoder().encode(draft.value).length)
 function sanitizeMarkdownHtml(html) {
   const clean = DOMPurify.sanitize(html, {
     FORBID_TAGS: ['style', 'iframe', 'object', 'embed', 'form'],
-    FORBID_ATTR: ['style'],
+    // Mermaid SVG 依赖内联 style 定位着色，只对非 SVG 元素剥离
+    FORBID_ATTR: [],
+    hooks: {
+      uponSanitizeAttribute: (_node, data) => {
+        if (data.attrName === 'style' && !(_node instanceof SVGElement)) {
+          data.keepAttr = false
+        }
+      },
+    },
   })
   const template = document.createElement('template')
   template.innerHTML = clean
@@ -564,6 +581,26 @@ defineExpose({ confirmDiscard })
 
 .note-preview-shell :deep(.md-editor-preview) {
   color: var(--y2w-text) !important;
+}
+
+/* Mermaid 图表：限制最大宽度防溢出，超出可横向滚动 */
+.note-preview-shell :deep(.md-editor-preview .mermaid) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.note-preview-shell :deep(.md-editor-preview .mermaid svg) {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Mermaid flowchart 用 foreignObject 内 HTML div 渲染文字，
+   DOMPurify 会剥离非 SVG 元素的内联 style，导致文字颜色丢失，用 CSS 补救 */
+.note-preview-shell :deep(.mermaid foreignObject body),
+.note-preview-shell :deep(.mermaid foreignObject div),
+.note-preview-shell :deep(.mermaid foreignObject span),
+.note-preview-shell :deep(.mermaid foreignObject p) {
+  color: #e8e8e8 !important;
 }
 
 .note-md-editor :deep(.md-editor-toolbar-wrapper) {
