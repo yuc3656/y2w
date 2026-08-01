@@ -127,6 +127,18 @@
         </div>
       </el-upload>
 
+      <!-- OSS 加速开关（仅上传模式可见） -->
+      <div v-if="inputMode === 'upload'" class="oss-accel-toggle">
+        <el-switch
+          v-model="ossAccelerated"
+          inline-prompt
+          active-text="加速"
+          inactive-text="直连"
+          @change="onOssToggleChange"
+        />
+        <span class="oss-accel-hint">加速模式文件直传云端，跨地域更快</span>
+      </div>
+
       <div class="upload-actions">
         <button
           class="start-btn"
@@ -368,6 +380,9 @@ const asrModels = ref([])
 const selectedAsrModel = ref(null)
 const asrModelSelectRef = ref(null)
 
+// OSS 加速上传开关
+const ossAccelerated = ref(false)
+
 // 上传进度追踪：{ taskId: { progress: 0-100, xhr: XMLHttpRequest } }
 const uploadingTasks = reactive({})
 
@@ -441,7 +456,7 @@ async function handleUpload() {
     // 批量初始化上传任务
     for (const file of files) {
       const initData = await api.post('/tasks/upload/init', null, {
-        params: { filename: file.name, file_size: file.size, asr_model: selectedAsrModel.value },
+        params: { filename: file.name, file_size: file.size, asr_model: selectedAsrModel.value, use_oss: ossAccelerated.value },
         timeout: 10000,
       })
       const taskId = initData.task_id
@@ -879,6 +894,7 @@ onMounted(async () => {
   )
   if (hasActive) startPolling()
   loadAsrModels()
+  loadUserConfig()
   window.addEventListener('beforeunload', beforeUnloadHandler)
 })
 
@@ -906,6 +922,27 @@ async function onAsrModelChange(modelId) {
     }
   } catch (e) {
     console.error('保存默认模型失败:', e)
+  }
+}
+
+// 加载用户配置（OSS 加速开关等）
+async function loadUserConfig() {
+  try {
+    const config = await api.get('/user/config')
+    if (config.oss_accelerated !== undefined) {
+      ossAccelerated.value = config.oss_accelerated === 'true'
+    }
+  } catch (e) {
+    console.error('加载用户配置失败:', e)
+  }
+}
+
+// OSS 加速开关变化时保存
+async function onOssToggleChange(val) {
+  try {
+    await api.put('/user/config/oss_accelerated', { value: String(val) })
+  } catch (e) {
+    console.error('保存 OSS 加速配置失败:', e)
   }
 }
 
@@ -1150,6 +1187,19 @@ onUnmounted(() => {
   font-size: 11px;
   color: var(--y2w-text-muted);
   opacity: 0.6;
+}
+
+/* -- OSS Acceleration Toggle -- */
+.oss-accel-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 0;
+}
+.oss-accel-hint {
+  font-size: 12px;
+  color: var(--y2w-text-muted);
+  opacity: 0.5;
 }
 
 /* -- Upload Actions -- */
@@ -1474,6 +1524,19 @@ onUnmounted(() => {
 </style>
 
 <style>
+/* OSS 加速开关：复用文档集权限开关风格 */
+.oss-accel-toggle .el-switch { --el-switch-width: 52px; --el-switch-height: 26px; }
+.oss-accel-toggle .el-switch .el-switch__core {
+  background-color: #555 !important;
+  border-color: #555 !important;
+}
+.oss-accel-toggle .el-switch.is-checked .el-switch__core {
+  border-color: rgba(42,219,92,0.3) !important;
+  background-color: rgba(42,219,92,0.15) !important;
+}
+.oss-accel-toggle .el-switch__label { color: var(--y2w-text-muted) !important; font-weight: 500; }
+.oss-accel-toggle .el-switch__label.is-active { color: var(--y2w-green) !important; }
+
 /* ASR 选框：Element Plus 2.14+ 用 el-select__wrapper 而非 el-input__wrapper */
 .asr-model-select .el-select__wrapper {
   background: rgba(255,255,255,0.03) !important;

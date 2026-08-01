@@ -100,6 +100,7 @@ def create_task(
     status: TaskStatus = TaskStatus.PENDING,
     oss_key: Optional[str] = None,
     asr_model: str = "doubao_v2",
+    use_oss: bool = False,
 ) -> TranscribeTask:
     """
     创建转写任务记录
@@ -115,6 +116,7 @@ def create_task(
         status: 初始状态（默认 PENDING，上传流程使用 UPLOADING）
         oss_key: OSS 对象存储 key（OSS 直传模式使用）
         asr_model: ASR 模型（doubao_v2 / mimo_asr）
+        use_oss: 是否使用 OSS 直传加速
 
     Returns:
         TranscribeTask 任务记录
@@ -130,11 +132,12 @@ def create_task(
         status=status,
         oss_key=oss_key,
         asr_model=asr_model,
+        use_oss=use_oss,
     )
     db.add(task)
     db.commit()
     db.refresh(task)
-    logger.info(f"Task created: {task.task_id}, type={task_type.value}, status={status.value}, asr={asr_model}, file={original_filename}")
+    logger.info(f"Task created: {task.task_id}, type={task_type.value}, status={status.value}, asr={asr_model}, use_oss={use_oss}, file={original_filename}")
     return task
 
 
@@ -146,6 +149,7 @@ def init_upload_task(
     user_no: Optional[int] = None,
     oss_key: Optional[str] = None,
     asr_model: str = "doubao_v2",
+    use_oss: bool = False,
 ) -> TranscribeTask:
     """
     初始化上传任务（状态为 UPLOADING，文件路径为占位符）
@@ -166,6 +170,7 @@ def init_upload_task(
         status=TaskStatus.UPLOADING,
         oss_key=oss_key,
         asr_model=asr_model,
+        use_oss=use_oss,
     )
 
 

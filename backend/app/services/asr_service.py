@@ -306,5 +306,10 @@ def get_asr_service(model: str = "doubao_v2") -> BaseASRService:
     elif model == "sensevoice":
         from app.services.sensevoice_service import SenseVoiceASRService
         return SenseVoiceASRService()
+    elif model == "faster_whisper":
+        # Faster-Whisper 暂时禁用（显存占用较大）
+        raise ValueError("Faster-Whisper ASR 当前已禁用，显存占用较大（~8-12GB）")
+        # from app.services.faster_whisper_service import FasterWhisperASRService
+        # return FasterWhisperASRService()
     else:
         raise ValueError(f"Unknown ASR model: {model}")

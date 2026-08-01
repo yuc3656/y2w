@@ -5,10 +5,12 @@ from app.models.sms_code import SmsCode
 from app.models.anomaly_log import AnomalyLog
 from app.models.document import DocLibrary, DocItem, DocBookmark, DocReview
 from app.models.note import TaskNote
+from app.models.user_config import UserConfig
 
 __all__ = [
     "Base", "TranscribeTask", "TaskStatus",
     "SysUser", "SysUserSession", "UserType", "UserStatus",
     "UserQuota", "SmsCode", "AnomalyLog",
     "DocLibrary", "DocItem", "DocBookmark", "DocReview", "TaskNote",
+    "UserConfig",
 ]

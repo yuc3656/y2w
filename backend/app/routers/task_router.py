@@ -63,6 +63,7 @@ async def upload_init(
     filename: str = Query(..., description="原始文件名"),
     file_size: int = Query(..., description="文件大小(字节)"),
     asr_model: str = Query("doubao_v2", description="ASR 模型: doubao_v2 / mimo_asr"),
+    use_oss: bool = Query(False, description="是否使用 OSS 直传加速"),
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
@@ -72,7 +73,7 @@ async def upload_init(
     前端先调用此接口获取 task_id，再通过 /upload/{task_id}/file 上传文件内容。
     任务立即出现在列表中，状态为"上传中"。
     """
-    logger.info(f"初始化上传: {filename}, size={file_size}, asr_model={asr_model}")
+    logger.info(f"初始化上传: {filename}, size={file_size}, asr_model={asr_model}, use_oss={use_oss}")
     # 校验文件格式
     ext = Path(filename).suffix.lower()
     if ext not in settings.supported_formats.all_extensions:
@@ -91,8 +92,8 @@ async def upload_init(
 
     _enforce_task_limits(db, user, asr_model=asr_model)
 
-    # 判断是否使用 OSS 直传模式
-    if settings.oss.is_configured:
+    # 判断是否使用 OSS 直传模式（需要用户开启 + 后端已配置 OSS）
+    if use_oss and settings.oss.is_configured:
         logger.info(f"OSS direct upload init: filename={filename}, size={file_size}, bucket={settings.oss.bucket_name}")
         # 先创建任务（不传 oss_key），让它生成 task_id
         task = init_upload_task(
@@ -102,6 +103,7 @@ async def upload_init(
             task_type=TaskType.UPLOAD,
             user_no=user.user_no,
             asr_model=asr_model,
+            use_oss=True,
         )
         # 生成 OSS key 和预签名上传 URL
         oss_key = oss_service.generate_object_key(task.task_id, filename)
@@ -127,6 +129,7 @@ async def upload_init(
         task_type=TaskType.UPLOAD,
         user_no=user.user_no,
         asr_model=asr_model,
+        use_oss=False,
     )
 
     logger.info(f"上传任务创建完成: task_id={task.task_id}")

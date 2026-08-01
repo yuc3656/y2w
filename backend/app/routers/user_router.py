@@ -197,6 +197,45 @@ async def set_default_asr_model(
     return {"message": "默认模型已更新", "default_asr_model": body.asr_model}
 
 
+# ========== 用户通用配置 ==========
+
+class SetConfigRequest(BaseModel):
+    value: str
+
+
+@router.get("/config", summary="获取当前用户所有配置")
+async def get_user_config(
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """获取当前用户的所有配置项，返回 {key: value} 字典"""
+    from app.models.user_config import UserConfig
+    configs = db.query(UserConfig).filter(UserConfig.user_no == user.user_no).all()
+    return {c.config_key: c.config_value for c in configs}
+
+
+@router.put("/config/{key}", summary="设置用户配置项")
+async def set_user_config(
+    key: str,
+    body: SetConfigRequest,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """设置或更新用户的某个配置项"""
+    from app.models.user_config import UserConfig
+    config = db.query(UserConfig).filter(
+        UserConfig.user_no == user.user_no,
+        UserConfig.config_key == key,
+    ).first()
+    if config:
+        config.config_value = body.value
+    else:
+        config = UserConfig(user_no=user.user_no, config_key=key, config_value=body.value)
+        db.add(config)
+    db.commit()
+    return {"key": key, "value": body.value}
+
+
 # ========== 管理员 / TOP 用户管理 ==========
 
 @router.get("/list", summary="获取用户列表（管理员/TOP）")

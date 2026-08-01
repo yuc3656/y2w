@@ -106,6 +106,11 @@ def _ensure_columns_exist():
                 "ALTER TABLE `transcribe_task` ADD COLUMN `alerted` "
                 "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否已发送失败预警邮件' AFTER `error_message`",
             ),
+            (
+                "use_oss",
+                "ALTER TABLE `transcribe_task` ADD COLUMN `use_oss` "
+                "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否使用OSS直传加速' AFTER `asr_model`",
+            ),
         ]
 
         for col_name, alter_sql in migrations:
@@ -170,6 +175,8 @@ def _ensure_columns_exist():
         _migrate_bookmark_unique(db_conf)
         # task_note 正文类型迁移
         _migrate_task_note_content(db_conf)
+        # default_asr_model 迁移到 user_config
+        _migrate_default_asr_to_config(db_conf)
     except Exception as e:
         logger.error(f"数据库列迁移失败: {e}")
         # 迁移失败不阻止启动，让后续查询报更明确的错误
@@ -294,6 +301,62 @@ def _migrate_bookmark_unique(db_conf):
         conn.close()
     except Exception as e:
         logger.error(f"doc_bookmark 唯一约束迁移失败: {e}")
+
+
+def _migrate_default_asr_to_config(db_conf):
+    """将 sys_user.default_asr_model 迁移到 user_config 表"""
+    try:
+        conn = pymysql.connect(
+            host=db_conf.host,
+            port=db_conf.port,
+            user=db_conf.username,
+            password=db_conf.password,
+            database=db_conf.database,
+            charset="utf8mb4",
+        )
+        cursor = conn.cursor()
+
+        # 检查 user_config 表是否存在
+        cursor.execute(
+            "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES "
+            "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'user_config'",
+            (db_conf.database,),
+        )
+        if not cursor.fetchone()[0]:
+            cursor.close()
+            conn.close()
+            return
+
+        # 检查 user_config 中是否已有 default_asr_model 配置
+        cursor.execute(
+            "SELECT COUNT(*) FROM user_config WHERE config_key = 'default_asr_model'"
+        )
+        if cursor.fetchone()[0] > 0:
+            cursor.close()
+            conn.close()
+            return
+
+        # 从 sys_user 迁移 default_asr_model 到 user_config
+        cursor.execute(
+            "SELECT user_no, default_asr_model FROM sys_user "
+            "WHERE default_asr_model IS NOT NULL"
+        )
+        rows = cursor.fetchall()
+        migrated = 0
+        for user_no, asr_model in rows:
+            cursor.execute(
+                "INSERT IGNORE INTO user_config (user_no, config_key, config_value) "
+                "VALUES (%s, 'default_asr_model', %s)",
+                (user_no, asr_model),
+            )
+            migrated += 1
+        conn.commit()
+        if migrated:
+            logger.info(f"已迁移 {migrated} 条 default_asr_model 到 user_config 表")
+        cursor.close()
+        conn.close()
+    except Exception as e:
+        logger.error(f"default_asr_model 迁移失败: {e}")
 
 
 def _migrate_task_note_content(db_conf):

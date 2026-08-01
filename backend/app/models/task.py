@@ -49,6 +49,7 @@ class TranscribeTask(Base):
         Enum(TaskStatus), default=TaskStatus.PENDING, comment="任务状态"
     )
     asr_model: Mapped[str | None] = mapped_column(String(64), comment="使用的ASR模型")
+    use_oss: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="是否使用OSS直传加速")
     error_message: Mapped[str | None] = mapped_column(Text, comment="错误信息")
     alerted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, comment="是否已发送失败预警邮件")
     created_at: Mapped[datetime] = mapped_column(
@@ -75,6 +76,7 @@ class TranscribeTask(Base):
             "duration": self.duration,
             "status": self.status.value if self.status else None,
             "asr_model": self.asr_model,
+            "use_oss": self.use_oss,
             "error_message": self.error_message,
             "alerted": self.alerted,
             "created_at": self.created_at.isoformat() if self.created_at else None,

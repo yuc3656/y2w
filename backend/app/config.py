@@ -88,6 +88,14 @@ class SenseVoiceConfig(BaseModel):
     device: str = "cuda:0"
 
 
+class FasterWhisperConfig(BaseModel):
+    """Faster-Whisper ASR 配置（本地部署）"""
+    model_size: str = "large-v3"  # tiny/base/small/medium/large-v3
+    device: str = "cuda"  # cuda/cpu/auto
+    compute_type: str = "float16"  # float16/int8_float16/int8
+    language: str = "zh"  # 语言代码，空字符串为自动检测
+
+
 class LLMProviderConfig(BaseModel):
     api_base: str = ""
     api_key: str = ""
@@ -227,6 +235,7 @@ class AppConfig(BaseModel):
     storage: StorageConfig = StorageConfig()
     asr: ASRConfig = ASRConfig()
     sensevoice: SenseVoiceConfig = SenseVoiceConfig()
+    faster_whisper: FasterWhisperConfig = FasterWhisperConfig()
     llm: LLMConfig = LLMConfig()
     ffmpeg: FFmpegConfig = FFmpegConfig()
     video_extractor: VideoExtractorConfig = VideoExtractorConfig()
