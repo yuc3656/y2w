@@ -1527,8 +1527,8 @@ onUnmounted(() => {
 /* OSS 加速开关：复用文档集权限开关风格 */
 .oss-accel-toggle .el-switch { --el-switch-width: 52px; --el-switch-height: 26px; }
 .oss-accel-toggle .el-switch .el-switch__core {
-  background-color: #555 !important;
-  border-color: #555 !important;
+  background-color: rgba(255,255,255,0.06) !important;
+  border-color: rgba(255,255,255,0.08) !important;
 }
 .oss-accel-toggle .el-switch.is-checked .el-switch__core {
   border-color: rgba(42,219,92,0.3) !important;
