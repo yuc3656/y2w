@@ -88,6 +88,10 @@
           <el-icon :size="18"><RefreshRight /></el-icon>
           <span>{{ retrying ? '重试中...' : '重新转写' }}</span>
         </button>
+        <button v-if="task.user_no === authState.user?.user_no" class="feedback-task-btn" @click="router.push({ path: '/feedback', query: { new: '1', task_id: task.task_id } })">
+          <el-icon :size="17"><ChatDotRound /></el-icon>
+          <span>反馈此问题</span>
+        </button>
         <p class="retry-hint">将使用{{ task.task_type === 'url' ? '原始视频链接' : '已上传的文件' }}重新处理</p>
       </div>
 
@@ -238,6 +242,7 @@ import { ref, computed, defineAsyncComponent, onMounted, onUnmounted, nextTick }
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '../utils/api.js'
+import { authState } from '../utils/auth'
 
 const route = useRoute()
 const router = useRouter()
@@ -882,6 +887,24 @@ onUnmounted(stopPolling)
 .retry-btn-primary:disabled {
   opacity: 0.5;
   cursor: wait;
+}
+
+.feedback-task-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 15px;
+  color: var(--y2w-text);
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: var(--y2w-r-sm);
+  cursor: pointer;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+}
+.feedback-task-btn:hover {
+  color: var(--y2w-text-h);
+  border-color: rgba(42,219,92,0.3);
+  background: rgba(42,219,92,0.08);
 }
 .retry-hint {
   font-size: 12px;

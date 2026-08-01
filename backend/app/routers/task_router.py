@@ -6,8 +6,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -33,10 +34,43 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/tasks", tags=["转写任务"])
 
 
+class UploadHeartbeatRequest(BaseModel):
+    """浏览器观察到的上传进度；直连模式以后端落盘大小为准。"""
+
+    uploaded_bytes: int = Field(default=0, ge=0)
+
+
 def _check_task_ownership(task: TranscribeTask, user: SysUser) -> None:
     """检查任务归属权限，非所有者且非管理员则拒绝"""
     if task.user_no != user.user_no and user.user_type not in (UserType.ADMIN, UserType.TOP):
         raise HTTPException(status_code=403, detail="无权访问该任务")
+
+
+def _task_upload_paths(task: TranscribeTask) -> tuple[Path, Path, Path]:
+    """返回任务上传目录、临时分片文件和最终文件路径。"""
+    created_at = task.created_at or datetime.now()
+    task_dir = (
+        settings.storage.upload_dir
+        / str(created_at.year)
+        / f"{created_at.month:02d}"
+        / f"{created_at.day:02d}"
+        / task.task_id
+    )
+    file_ext = Path(task.original_filename).suffix.lower()
+    final_path = task_dir / f"{task.task_id}{file_ext}"
+    partial_path = task_dir / f"{task.task_id}{file_ext}.part"
+    return task_dir, partial_path, final_path
+
+
+def _cleanup_partial_upload(task: TranscribeTask) -> None:
+    """清理尚未完成的分片文件和空任务目录。"""
+    task_dir, partial_path, final_path = _task_upload_paths(task)
+    partial_path.unlink(missing_ok=True)
+    final_path.unlink(missing_ok=True)
+    try:
+        task_dir.rmdir()
+    except OSError:
+        pass
 
 
 def _enforce_task_limits(db: Session, user: SysUser, asr_model: str = "doubao_v2") -> None:
@@ -137,14 +171,144 @@ async def upload_init(
         "task_id": task.task_id,
         "status": task.status.value,
         "message": "上传任务已初始化，请开始上传文件",
+        "chunk_size": settings.storage.upload_chunk_size_mb * 1024 * 1024,
+        "chunk_max_retries": settings.storage.upload_chunk_max_retries,
     }
+
+
+@router.post("/upload/{task_id}/chunk", summary="上传文件分片")
+async def upload_file_chunk(
+    task_id: str,
+    request: Request,
+    chunk_index: int = Query(..., ge=0, description="从 0 开始的分片序号"),
+    chunk_offset: int = Query(..., ge=0, description="分片在文件中的起始字节"),
+    chunk_size: int = Query(..., gt=0, description="当前分片字节数"),
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """顺序接收文件分片；只有服务端完整落盘后才确认该分片。"""
+    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+    if not task:
+        raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
+    if task.status != TaskStatus.UPLOADING:
+        raise HTTPException(status_code=400, detail=f"任务状态不正确，当前状态: {task.status.value}")
+    _check_task_ownership(task, user)
+
+    configured_chunk_size = settings.storage.upload_chunk_size_mb * 1024 * 1024
+    total_size = int(task.file_size or 0)
+    expected_offset = chunk_index * configured_chunk_size
+    expected_size = min(configured_chunk_size, max(0, total_size - expected_offset))
+    if chunk_offset != expected_offset or chunk_size != expected_size:
+        raise HTTPException(status_code=400, detail="分片参数不正确，请重新上传")
+    if chunk_size > configured_chunk_size or chunk_offset + chunk_size > total_size:
+        raise HTTPException(status_code=400, detail="分片超出文件范围")
+
+    task_dir, partial_path, _ = _task_upload_paths(task)
+    task_dir.mkdir(parents=True, exist_ok=True)
+    current_size = partial_path.stat().st_size if partial_path.exists() else 0
+    expected_end = chunk_offset + chunk_size
+
+    # 上一次响应丢失时，同一分片可能已经落盘；读完重试请求后直接确认。
+    if current_size == expected_end:
+        received = 0
+        async for data in request.stream():
+            received += len(data)
+        if received != chunk_size:
+            raise HTTPException(status_code=400, detail="重试分片大小不正确")
+        task.upload_received_bytes = current_size
+        task.updated_at = datetime.now()
+        db.commit()
+        return {
+            "task_id": task_id,
+            "chunk_index": chunk_index,
+            "received_size": current_size,
+            "total_size": total_size,
+        }
+
+    if current_size < chunk_offset or current_size > expected_end:
+        raise HTTPException(
+            status_code=409,
+            detail=f"分片顺序不正确，服务端已接收 {current_size} 字节",
+        )
+
+    # 上一次传输若在当前分片中途断开，先回退到该分片起点再重传。
+    if current_size > chunk_offset:
+        with open(partial_path, "r+b") as f:
+            f.truncate(chunk_offset)
+
+    received = 0
+    try:
+        with open(partial_path, "ab") as f:
+            async for data in request.stream():
+                if not data:
+                    continue
+                received += len(data)
+                if received > chunk_size:
+                    raise HTTPException(status_code=400, detail="分片大小超过声明值")
+                f.write(data)
+        if received != chunk_size:
+            raise HTTPException(status_code=400, detail="分片上传不完整")
+    except Exception:
+        if partial_path.exists():
+            with open(partial_path, "r+b") as f:
+                f.truncate(chunk_offset)
+        raise
+
+    task.upload_received_bytes = expected_end
+    task.updated_at = datetime.now()
+    db.commit()
+    logger.info(
+        f"分片上传完成: task_id={task_id}, chunk={chunk_index}, "
+        f"received={expected_end}/{total_size}"
+    )
+    return {
+        "task_id": task_id,
+        "chunk_index": chunk_index,
+        "received_size": expected_end,
+        "total_size": total_size,
+    }
+
+
+@router.post("/upload/{task_id}/complete", summary="完成分片上传")
+async def complete_chunked_upload(
+    background_tasks: BackgroundTasks,
+    task_id: str,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """校验已落盘文件大小，原子完成上传并启动转写。"""
+    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+    if not task:
+        raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
+    _check_task_ownership(task, user)
+
+    _, partial_path, final_path = _task_upload_paths(task)
+    if task.status != TaskStatus.UPLOADING:
+        if task.status in {TaskStatus.PENDING, TaskStatus.PROCESSING, TaskStatus.COMPLETED} and final_path.exists():
+            return {"task_id": task_id, "status": task.status.value, "message": "上传已完成"}
+        raise HTTPException(status_code=400, detail=f"任务状态不正确，当前状态: {task.status.value}")
+
+    source_path = partial_path if partial_path.exists() else final_path
+    actual_size = source_path.stat().st_size if source_path.exists() else 0
+    if actual_size != task.file_size:
+        raise HTTPException(
+            status_code=400,
+            detail=f"文件尚未上传完整，期望 {task.file_size} 字节，实际 {actual_size} 字节",
+        )
+
+    if source_path == partial_path:
+        partial_path.replace(final_path)
+    finalize_upload(db, task_id, str(final_path), actual_size)
+    background_tasks.add_task(run_transcribe_task, task_id)
+    logger.info(f"分片上传完成: task_id={task_id}, size={actual_size}, status=PENDING")
+    return {"task_id": task_id, "status": "pending", "message": "文件上传成功，转写任务已创建"}
 
 
 @router.post("/upload/{task_id}/file", summary="上传文件内容（第二步）")
 async def upload_file_content(
     background_tasks: BackgroundTasks,
     task_id: str,
-    file: UploadFile = File(...),
+    request: Request,
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
@@ -155,36 +319,36 @@ async def upload_file_content(
     上传成功后任务状态从 UPLOADING → PENDING → PROCESSING。
     上传失败后任务状态变为 FAILED，并记录失败原因。
     """
-    logger.info(f"上传文件: task_id={task_id}, filename={file.filename}")
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
     if task.status != TaskStatus.UPLOADING:
         raise HTTPException(status_code=400, detail=f"任务状态不正确，当前状态: {task.status.value}，期望: uploading")
     _check_task_ownership(task, user)
+    logger.info(f"上传文件: task_id={task_id}, filename={task.original_filename}")
 
     settings.storage.ensure_dirs()
-    safe_filename = f"{task_id}_{task.original_filename}"
-    file_path = settings.storage.dated_upload_dir / safe_filename
-    file_path.parent.mkdir(parents=True, exist_ok=True)
+    task_upload_dir, _, file_path = _task_upload_paths(task)
+    task_upload_dir.mkdir(parents=True, exist_ok=True)
+    max_size = settings.storage.max_file_size_mb * 1024 * 1024
 
     try:
-        # 流式写入文件，避免大文件占用过多内存
+        # 直接将请求体流式写入最终文件，避免 multipart 先落临时文件后再复制一次。
+        actual_size = 0
         with open(file_path, "wb") as f:
-            while True:
-                chunk = await file.read(65536)  # 64KB chunks
+            async for chunk in request.stream():
                 if not chunk:
-                    break
+                    continue
+                actual_size += len(chunk)
+                if actual_size > max_size:
+                    raise HTTPException(status_code=400, detail="文件大小超过限制")
                 f.write(chunk)
 
-        actual_size = file_path.stat().st_size
-
-        # 校验实际文件大小
-        max_size = settings.storage.max_file_size_mb * 1024 * 1024
-        if actual_size > max_size:
-            file_path.unlink(missing_ok=True)
-            fail_upload_task(db, task_id, f"文件大小 {actual_size / 1024 / 1024:.1f}MB 超过限制")
-            raise HTTPException(status_code=400, detail=f"文件大小超过限制")
+        if actual_size != task.file_size:
+            raise HTTPException(
+                status_code=400,
+                detail=f"上传文件不完整，期望 {task.file_size} 字节，实际 {actual_size} 字节，请重新上传",
+            )
 
         # 上传完成，更新任务为 PENDING
         finalize_upload(db, task_id, str(file_path), actual_size)
@@ -199,12 +363,24 @@ async def upload_file_content(
             "message": "文件上传成功，转写任务已创建",
         }
 
-    except HTTPException:
+    except HTTPException as e:
+        if file_path.exists():
+            file_path.unlink(missing_ok=True)
+        try:
+            task_upload_dir.rmdir()
+        except OSError:
+            pass
+        if task.status == TaskStatus.UPLOADING:
+            fail_upload_task(db, task_id, e.detail)
         raise
     except Exception as e:
         logger.error(f"Upload failed for task {task_id}: {type(e).__name__}: {e}", exc_info=True)
         if file_path.exists():
             file_path.unlink(missing_ok=True)
+        try:
+            task_upload_dir.rmdir()
+        except OSError:
+            pass
         fail_upload_task(db, task_id, "上传失败，请稍后重试")
         raise BusinessException("上传失败，请稍后重试")
 
@@ -233,6 +409,20 @@ async def finalize_oss(
     if task.oss_key != oss_key:
         logger.warning(f"OSS key mismatch for task {task_id}: expected={task.oss_key}, got={oss_key}")
         raise HTTPException(status_code=400, detail="oss_key 不匹配")
+
+    try:
+        oss_size = await asyncio.to_thread(oss_service.get_object_size, task.oss_key)
+    except Exception as e:
+        logger.warning(f"OSS对象校验失败: task_id={task_id}, oss_key={task.oss_key}, error={e}")
+        raise HTTPException(status_code=400, detail="OSS文件不存在或暂不可读取，请重新确认")
+    if oss_size != task.file_size:
+        logger.warning(
+            f"OSS对象大小不一致: task_id={task_id}, expected={task.file_size}, actual={oss_size}"
+        )
+        raise HTTPException(
+            status_code=400,
+            detail=f"OSS文件大小不一致，期望 {task.file_size} 字节，实际 {oss_size} 字节",
+        )
 
     logger.info(f"OSS finalize: {task_id}, oss_key={oss_key}, file={task.original_filename}, size={task.file_size}")
     finalize_oss_upload(db, task_id)
@@ -276,6 +466,8 @@ async def cancel_task(
         TaskStatus.PROCESSING: "用户取消转写",
     }
     reason = cancel_reasons.get(task.status, "用户取消任务")
+    if task.status == TaskStatus.UPLOADING:
+        _cleanup_partial_upload(task)
     logger.info(f"Task cancelled: {task_id}, status={task.status.value}, reason={reason}, user={user.username}")
     fail_upload_task(db, task_id, reason)
 
@@ -289,24 +481,49 @@ async def cancel_task(
 @router.post("/{task_id}/heartbeat", summary="任务心跳")
 async def task_heartbeat(
     task_id: str,
+    payload: UploadHeartbeatRequest | None = None,
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    """进行中的任务定期发送心跳，后端检测超时未收到心跳的任务自动标记为失败"""
-    logger.debug(f"心跳更新: task_id={task_id}")
+    """上传期间报告进度；只有观察到字节数变化时才刷新存活时间。"""
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
-    # 只有进行中的任务才需要心跳
-    active_statuses = {TaskStatus.UPLOADING, TaskStatus.PENDING, TaskStatus.PROCESSING}
-    if task.status not in active_statuses:
-        return {"task_id": task_id, "status": task.status.value, "message": "非进行中任务，忽略心跳"}
     _check_task_ownership(task, user)
+    if task.status != TaskStatus.UPLOADING:
+        return {"task_id": task_id, "status": task.status.value, "message": "非上传任务，忽略进度心跳"}
 
-    # 更新 updated_at 作为最后心跳时间
-    task.updated_at = datetime.now()
-    db.commit()
-    return {"task_id": task_id, "status": task.status.value, "message": "心跳已更新"}
+    previous_bytes = int(task.upload_received_bytes or 0)
+    if task.use_oss:
+        observed_bytes = min(int(payload.uploaded_bytes if payload else 0), int(task.file_size or 0))
+        progress_changed = observed_bytes > previous_bytes
+    else:
+        _, partial_path, final_path = _task_upload_paths(task)
+        observed_bytes = max(
+            partial_path.stat().st_size if partial_path.exists() else 0,
+            final_path.stat().st_size if final_path.exists() else 0,
+        )
+        # 分片重试会回退文件，因此减少也代表真实的服务端上传活动。
+        progress_changed = observed_bytes != previous_bytes
+
+    if progress_changed:
+        task.upload_received_bytes = observed_bytes
+        task.updated_at = datetime.now()
+        db.commit()
+        logger.debug(
+            f"上传进度更新: task_id={task_id}, bytes={observed_bytes}/{task.file_size}, oss={task.use_oss}"
+        )
+        message = "上传进度已更新"
+    else:
+        message = "上传字节数未变化，不刷新存活时间"
+
+    return {
+        "task_id": task_id,
+        "status": task.status.value,
+        "uploaded_bytes": observed_bytes,
+        "progress_updated": progress_changed,
+        "message": message,
+    }
 
 
 @router.post("/{task_id}/retry", summary="重试失败的任务")

@@ -193,6 +193,7 @@ def finalize_upload(db: Session, task_id: str, file_path: str, file_size: int) -
         return None
     task.file_path = file_path
     task.file_size = file_size
+    task.upload_received_bytes = file_size
     task.status = TaskStatus.PENDING
     db.commit()
     db.refresh(task)
@@ -279,6 +280,7 @@ def finalize_oss_upload(db: Session, task_id: str) -> TranscribeTask:
     if not task:
         logger.error(f"Task not found for OSS finalize: {task_id}")
         return None
+    task.upload_received_bytes = int(task.file_size or 0)
     task.status = TaskStatus.PENDING
     db.commit()
     db.refresh(task)

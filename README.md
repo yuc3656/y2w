@@ -7,8 +7,8 @@
 ## 功能特性
 
 - **双模输入**：本地音视频文件（mp4/avi/mkv/mov/mp3/wav/flac/m4a）或 Bilibili 链接，支持分享文案自动提取 URL
-- **OSS 直传**：文件通过浏览器直传阿里云 OSS，绕过 VPS 带宽瓶颈（可选，关闭回退传统上传）
-- **异步处理**：两阶段上传（即时创建 + 后台流式写入），XHR 进度追踪，上传中可取消
+- **OSS 直传**：文件通过浏览器直传阿里云 OSS，绕过 VPS 带宽瓶颈；完成时由后端校验对象存在且大小一致
+- **可靠直连上传**：默认按 5 MiB 顺序分片，支持失败自动重试、服务端落盘进度确认、原子完成与上传中取消
 - **双 ASR 引擎**：豆包 ASR（火山引擎云端，高质量时间轴）/ y2w ASR（本地 SenseVoice，零成本，额度消耗仅 1/10），用户可自由切换
 - **长音频分段**：超过 50 分钟自动 FFmpeg 切段（50min/段），逐段 ASR 后合并时间戳，最长支持 5 小时
 - **LLM 文本优化**：DeepSeek 大模型修正标点、润色语句、智能分段，y2w ASR 结果额外进行错字校正
@@ -16,6 +16,7 @@
 - **多格式导出**：原始转写 / 优化文本下载为 DOCX 格式，SRT / JSON / MD 保持原格式
 - **文档库**：收藏转写结果到个人文档库，支持搜索、分类、公开分享、书签收藏、审核机制，封面图片走 OSS 直传
 - **任务笔记**：已完成任务可创建一篇 Markdown 笔记，支持实时预览、本地 `.md` 导入、下载、编辑与删除；公开文档库访问者可只读查看和下载
+- **反馈中心**：用户可关联本人任务提交反馈、上传截图并持续查看管理员回复；管理员统一检索、回复和维护处理状态
 - **账号体系**：游客自动登录、账号密码 / 手机号验证码登录、HttpOnly Cookie 认证
 - **四级角色**：游客 / 正式用户 / 管理员 / TOP，权限逐级隔离
 - **游客限制**：每日 1 次、单次最长 10 分钟（可配置），y2w ASR 不计次数，失败不计配额，右上角一键转正
@@ -94,6 +95,7 @@ agent-y2w-py/
 │   │   │   └── failure_alert_task.py  # 转写失败预警邮件（10min）
 │   │   ├── models/
 │   │   │   ├── task.py           # TranscribeTask（含 UPLOADING 状态）
+│   │   │   ├── feedback.py       # 反馈会话、消息、截图与已读状态
 │   │   │   ├── note.py           # TaskNote（任务单篇 Markdown 笔记）
 │   │   │   ├── user.py           # SysUser / SysUserSession
 │   │   │   ├── quota.py          # UserQuota 月度配额
@@ -102,6 +104,7 @@ agent-y2w-py/
 │   │   │   └── anomaly_log.py    # AnomalyLog 异常行为日志
 │   │   ├── routers/
 │   │   │   ├── task_router.py    # 任务 CRUD + 上传 + 下载 + 取消
+│   │   │   ├── feedback_router.py # 反馈列表、会话、回复、附件与状态接口
 │   │   │   ├── note_router.py    # 笔记 CRUD + Markdown 下载
 │   │   │   ├── auth_router.py    # 登录/注册/游客/短信/验证码/重置密码
 │   │   │   ├── user_router.py    # 用户管理/转正/配额
@@ -109,6 +112,7 @@ agent-y2w-py/
 │   │   │   └── asr.py            # ASR 模型列表接口
 │   │   └── services/
 │   │       ├── task_service.py       # 核心转写流程编排
+│   │       ├── feedback_service.py   # 反馈权限、未读、附件校验与序列化
 │   │       ├── task_access_service.py # 任务所有者/公开文档库访问校验
 │   │       ├── note_service.py       # 笔记保存、版本冲突与下载处理
 │   │       ├── audio_service.py      # FFmpeg 音频提取/切分
@@ -140,6 +144,7 @@ agent-y2w-py/
 │   │   │   └── captcha.js        # 阿里云验证码 2.0 工具
 │   │   ├── views/
 │   │   │   ├── HomeView.vue      # 首页：上传 + 网址提取 + 任务列表 + ASR 模型选择
+│   │   │   ├── FeedbackView.vue  # 反馈中心：工单列表、对话、截图和管理员处理
 │   │   │   ├── TaskDetailView.vue # 详情：结果展示 + 导出 + 复制 + 收藏到文档库
 │   │   │   ├── DocLibraryView.vue # 文档库：搜索/筛选/批量操作
 │   │   │   ├── DocLibraryDetailView.vue # 文档详情：查看/编辑/分享
@@ -172,7 +177,7 @@ UPLOADING ──► PENDING ──► PROCESSING ──► COMPLETED
 用户输入（文件 / 网址）+ 选择 ASR 模型
   │
   ├── OSS 直传：浏览器 PUT → OSS → 后端下载处理 → 删除 OSS 文件
-  ├── 传统上传：XHR POST 流式写入 → finalize
+  ├── 直连上传：5 MiB 顺序分片 → 服务端确认落盘 → 原子完成
   └── 网址提取：yt-dlp 下载音频流（Cookie 反爬）
   │
   ▼
@@ -197,7 +202,7 @@ DeepSeek 智能标题 → 文本优化（非关键步骤）
 保存结果（txt/srt/md/json） → 扣减配额（y2w ASR 按 0.1 倍率） → COMPLETED
 ```
 
-> 转写处理通过 `BackgroundTasks` + `asyncio.ensure_future()` 异步执行。pipeline 启动时自动创建 asyncio 守护协程，每 10 秒更新心跳，pipeline 结束时取消。过期任务清理（60 秒无心跳）自动标记 FAILED 并清理 OSS 文件。前端每 5 秒静默轮询，行级 diff 更新。
+> 转写处理通过 `BackgroundTasks` + `asyncio.ensure_future()` 异步执行。pipeline 启动时自动创建 asyncio guardian，每 10 秒更新后台心跳，结束时取消。上传任务只在服务端观察到落盘字节变化（OSS 为浏览器上报字节单调增长）时刷新存活时间，重复空心跳不能续命；默认连续 300 秒无上传进展才标记 FAILED。`PENDING/PROCESSING` 仍使用后台 guardian 的 60 秒阈值。前端每 5 秒静默轮询，行级 diff 更新。
 
 ### 任务笔记
 
@@ -206,6 +211,14 @@ DeepSeek 智能标题 → 文本优化（非关键步骤）
 - 创建、编辑、删除仅允许任务所有者；公开且审核通过的文档库访问者可以只读查看和下载。
 - 保存和删除携带 `version` 乐观锁，多个页面同时编辑时会阻止旧版本覆盖新内容。
 - 本地 `.md` 导入只在浏览器读取为文本；Markdown 预览通过 DOMPurify 清洗危险 HTML、事件属性及非安全链接。
+
+### 反馈中心
+
+- 普通用户只能查看自己的反馈；管理员和 TOP 可查看全部反馈、按编号/任务/用户检索并修改处理状态。
+- 新建反馈可关联本人任务，服务端保存提交时的任务标题、状态、ASR 模型和脱敏错误快照，便于后续排查。
+- 会话支持增量轮询、已读位置和全局未读角标；状态在“待管理员回复 / 待用户回复 / 已解决”之间流转。
+- 每条消息最多上传 3 张 JPEG/PNG/WebP 截图，默认单张不超过 5 MiB；后端校验真实图片格式、像素数和存储路径。
+- 新反馈创建后可发送一次邮件提醒；“联系管理员”弹窗可展示配置的微信号与二维码。
 
 ## 快速开始
 
@@ -275,6 +288,9 @@ npm install
 | `Y2W_DB_PASSWORD` | MySQL 密码 | — |
 | `Y2W_DB_DATABASE` | 数据库名 | `y2w` |
 | `Y2W_STORAGE_BASE_PATH` | 文件存储根目录 | `/data` |
+| `Y2W_UPLOAD_CHUNK_SIZE_MB` | 直连上传分片大小（MiB） | `5` |
+| `Y2W_UPLOAD_CHUNK_MAX_RETRIES` | 单个直连分片最大重试次数 | `3` |
+| `Y2W_UPLOAD_STALE_TIMEOUT_SECONDS` | 上传连续无字节进展的失败阈值 | `300` |
 | `Y2W_ASR_APP_ID` | 火山引擎 APP ID | — |
 | `Y2W_ASR_ACCESS_TOKEN` | 火山引擎 Access Token | — |
 | `Y2W_SENSEVOICE_MODEL_PATH` | SenseVoice 模型路径（y2w ASR） | `iic/SenseVoice-Small` |
@@ -305,6 +321,7 @@ npm install
 | `Y2W_EMAIL_PASSWORD` | SMTP 授权码 | — |
 | `Y2W_EMAIL_FROM` | 发件地址 | — |
 | `Y2W_EMAIL_TO` | 收件地址（逗号分隔） | — |
+| `Y2W_FEEDBACK_ADMIN_WECHAT` | 反馈中心展示的管理员微信号 | — |
 | `Y2W_SMS_ENABLED` | 启用短信验证 | `true` / `false` |
 | `Y2W_SMS_ACCESS_KEY_ID` | 阿里云 RAM AccessKey ID | — |
 | `Y2W_SMS_ACCESS_KEY_SECRET` | 阿里云 RAM AccessKey Secret | — |
@@ -323,7 +340,9 @@ npm install
 - **LLM**：通过 `Y2W_LLM_DEEPSEEK_MODEL` 切换模型，无需改代码。
 - **游客限制**：`guest_limits.enabled: false` 可整体关闭，各项阈值可独立设 0 取消限制。
 - **存储**：文件按 `YYYY/MM/DD/{task_id}/` 层级组织，上传上限 5GB。
+- **直连上传**：默认 5 MiB/片、单片最多重试 3 次；无进展阈值只判断连续停滞时间，不限制总上传时长。
 - **文档库**：转写结果可收藏到个人文档库，支持公开分享和书签收藏。
+- **反馈中心**：截图保存在 `{base_path}/feedback/YYYY/MM/DD/{feedback_no}/`，管理员微信号通过环境变量配置。
 
 ## 双端口部署
 
@@ -356,7 +375,7 @@ npm install
 
 ### 核心表
 
-**transcribe_task** — `task_id`、`user_no`、`smart_title`、`original_filename`、`asr_model`、`status`（ENUM: UPLOADING/PENDING/PROCESSING/COMPLETED/FAILED）、`duration`、`error_message`、`alerted`（是否已发送失败预警邮件）
+**transcribe_task** — `task_id`、`user_no`、`smart_title`、`original_filename`、`asr_model`、`status`（ENUM: UPLOADING/PENDING/PROCESSING/COMPLETED/FAILED）、`upload_received_bytes`、`duration`、`error_message`、`alerted`
 
 **sys_user** — `user_no`（10001+）、`username`、`password_hash`（bcrypt）、`phone`、`phone_verified`、`default_asr_model`、`user_type`（guest/user/admin/top）
 
@@ -371,6 +390,8 @@ npm install
 **sms_code** — `phone`、`code`、`expires_at`（5 分钟）、`used`（一次性）
 
 **anomaly_log** — `anomaly_type`、`detail`（JSON）、`email_sent`
+
+**user_feedback / feedback_message / feedback_attachment / feedback_read_state** — 反馈主题、增量会话、截图元数据和用户已读位置
 
 ## 账号体系
 
@@ -404,9 +425,12 @@ npm install
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | `POST` | `/api/tasks/upload/init` | 初始化上传任务 |
-| `POST` | `/api/tasks/upload/{task_id}/file` | 上传文件内容（流式写入） |
+| `POST` | `/api/tasks/upload/{task_id}/chunk` | 顺序上传一个直连分片 |
+| `POST` | `/api/tasks/upload/{task_id}/complete` | 校验文件大小并原子完成直连上传 |
+| `POST` | `/api/tasks/upload/{task_id}/file` | 兼容旧客户端的整文件流式上传 |
 | `POST` | `/api/tasks/url` | 创建网址提取任务 |
 | `POST` | `/api/tasks/upload/{task_id}/finalize-oss` | OSS 直传完成确认 |
+| `POST` | `/api/tasks/{task_id}/heartbeat` | 上报上传字节进度（不接受空进度续命） |
 | `POST` | `/api/tasks/{task_id}/cancel` | 取消任务 |
 | `POST` | `/api/tasks/{task_id}/retry` | 重试失败的任务 |
 | `GET` | `/api/tasks/list` | 任务列表（分页 + 筛选 + 权限隔离） |
@@ -447,6 +471,20 @@ npm install
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | `GET` | `/api/asr/models` | 获取可用 ASR 模型列表 |
+
+### 反馈中心
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `GET` | `/api/feedback` | 分页查询本人反馈；管理员可查询全部 |
+| `POST` | `/api/feedback` | 新建反馈并可附带任务和截图 |
+| `GET` | `/api/feedback/unread-count` | 获取当前用户反馈未读总数 |
+| `GET` | `/api/feedback/my-tasks` | 获取本人可关联任务 |
+| `GET` | `/api/feedback/{feedback_no}` | 获取反馈详情 |
+| `GET` | `/api/feedback/{feedback_no}/messages` | 增量获取会话消息 |
+| `POST` | `/api/feedback/{feedback_no}/messages` | 回复反馈并可附带截图 |
+| `PUT` | `/api/feedback/{feedback_no}/read` | 更新最后已读消息 |
+| `PATCH` | `/api/feedback/{feedback_no}/status` | 管理员修改处理状态 |
 
 ### 文档库
 

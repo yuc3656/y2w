@@ -44,6 +44,9 @@ class TranscribeTask(Base):
     audio_path: Mapped[str | None] = mapped_column(String(512), comment="提取的音频文件路径")
     result_path: Mapped[str | None] = mapped_column(String(512), comment="转写结果文件路径")
     file_size: Mapped[int | None] = mapped_column(BigInteger, comment="文件大小(字节)")
+    upload_received_bytes: Mapped[int] = mapped_column(
+        BigInteger, default=0, nullable=False, comment="最近一次观察到的上传字节数"
+    )
     duration: Mapped[float | None] = mapped_column(Float, comment="音视频时长(秒)")
     status: Mapped[TaskStatus] = mapped_column(
         Enum(TaskStatus), default=TaskStatus.PENDING, comment="任务状态"
@@ -73,6 +76,7 @@ class TranscribeTask(Base):
             "audio_path": self.audio_path,
             "result_path": self.result_path,
             "file_size": self.file_size,
+            "upload_received_bytes": self.upload_received_bytes,
             "duration": self.duration,
             "status": self.status.value if self.status else None,
             "asr_model": self.asr_model,

@@ -14,6 +14,9 @@ database:
 storage:
   base_path: "${Y2W_STORAGE_BASE_PATH}"
   max_file_size_mb: 5000
+  upload_chunk_size_mb: "${Y2W_UPLOAD_CHUNK_SIZE_MB}"
+  upload_chunk_max_retries: "${Y2W_UPLOAD_CHUNK_MAX_RETRIES}"
+  upload_stale_timeout_seconds: "${Y2W_UPLOAD_STALE_TIMEOUT_SECONDS}"
 
 asr:
   # 豆包录音文件识别模型2.0（0.8元/小时）
@@ -90,6 +93,11 @@ email:
   password: "${Y2W_EMAIL_PASSWORD}"
   from_addr: "${Y2W_EMAIL_FROM}"
   to_addrs: "${Y2W_EMAIL_TO}"
+
+feedback:
+  admin_wechat: "${Y2W_FEEDBACK_ADMIN_WECHAT}"
+  max_attachments: 3
+  max_attachment_mb: 5
 
 sms:
   enabled: ${Y2W_SMS_ENABLED}

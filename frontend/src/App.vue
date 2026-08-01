@@ -60,6 +60,12 @@
         <!-- 右侧用户菜单 -->
         <div class="header-right">
           <template v-if="authState.user">
+            <button class="feedback-header-btn" title="反馈中心" aria-label="反馈中心" @click="$router.push('/feedback')">
+              <el-icon><ChatDotRound /></el-icon>
+              <span class="feedback-label">反馈</span>
+              <span v-if="feedbackUnread" class="feedback-header-badge">{{ feedbackUnread > 99 ? '99+' : feedbackUnread }}</span>
+            </button>
+
             <!-- 额度电池 -->
             <el-popover
               ref="quotaPopoverRef"
@@ -182,10 +188,10 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, User, SwitchButton, Search, Compass, Collection } from '@element-plus/icons-vue'
+import { ArrowDown, User, SwitchButton, Search, Compass, Collection, ChatDotRound } from '@element-plus/icons-vue'
 import { authState, fetchCurrentUser, logout } from './utils/auth'
 import { loadCaptchaConfig } from './utils/captcha'
 import api from './utils/api'
@@ -193,6 +199,27 @@ import api from './utils/api'
 const router = useRouter()
 const route = useRoute()
 const globalSearch = ref('')
+const feedbackUnread = ref(0)
+let feedbackTimer = null
+
+async function loadFeedbackUnread() {
+  if (!authState.user || document.visibilityState === 'hidden') return
+  try {
+    const data = await api.get('/feedback/unread-count')
+    feedbackUnread.value = data.unread_count || 0
+  } catch (e) {
+    console.error('Failed to load feedback unread count:', e)
+  }
+}
+
+function startFeedbackPolling() {
+  clearInterval(feedbackTimer)
+  loadFeedbackUnread()
+  feedbackTimer = setInterval(loadFeedbackUnread, 30000)
+}
+
+function onFeedbackRead() { loadFeedbackUnread() }
+function onVisibilityChange() { if (document.visibilityState === 'visible') loadFeedbackUnread() }
 
 // 额度信息
 const quotaInfo = ref(null)
@@ -335,21 +362,36 @@ onMounted(async () => {
 
   if (authState.user) {
     loadQuota()
+    startFeedbackPolling()
   }
+
+  window.addEventListener('feedback:read', onFeedbackRead)
+  document.addEventListener('visibilitychange', onVisibilityChange)
 
   window.addEventListener('auth:unauthorized', () => {
     authState.user = null
     quotaInfo.value = null
+    feedbackUnread.value = 0
+    clearInterval(feedbackTimer)
     router.push('/login')
   })
+})
+
+onUnmounted(() => {
+  clearInterval(feedbackTimer)
+  window.removeEventListener('feedback:read', onFeedbackRead)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 
 // 用户登录后自动加载额度（App.vue 不会因路由切换而重新挂载）
 watch(() => authState.user, (newUser) => {
   if (newUser) {
     loadQuota()
+    startFeedbackPolling()
   } else {
     quotaInfo.value = null
+    feedbackUnread.value = 0
+    clearInterval(feedbackTimer)
   }
 })
 </script>
@@ -531,6 +573,44 @@ watch(() => authState.user, (newUser) => {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.feedback-header-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  color: var(--y2w-text);
+  background: rgba(255,255,255,0.035);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: var(--y2w-r-sm);
+  cursor: pointer;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+}
+.feedback-header-btn:hover {
+  color: var(--y2w-text-h);
+  border-color: rgba(42,219,92,0.25);
+  background: rgba(42,219,92,0.08);
+}
+.feedback-label { font-size: 12px; }
+.feedback-header-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: var(--y2w-green);
+  color: #06140a;
+  border: 2px solid #111;
+  font-size: 9px;
+  font-weight: 700;
 }
 
 .user-trigger {
@@ -772,7 +852,14 @@ watch(() => authState.user, (newUser) => {
 @media (max-width: 640px) {
   .nav-icon { display: inline-flex; font-size: 18px; }
   .nav-text { display: none; }
-  .nav-link { padding: 6px 10px; }
+  .nav-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    padding: 6px 0;
+    box-sizing: border-box;
+  }
   .nav-link--active::after { left: 10px; right: 10px; }
   .header-nav { margin-left: 16px; }
   .header-search-area { gap: 6px; margin-right: 6px; }
@@ -782,6 +869,8 @@ watch(() => authState.user, (newUser) => {
   .user-name { max-width: 60px; }
   .user-type-tag { display: none; }
   .app-main { padding: 12px 10px 24px; }
+  .feedback-header-btn { width: 28px; padding: 0; justify-content: center; }
+  .feedback-label { display: none; }
 }
 </style>
 

@@ -111,6 +111,11 @@ def _ensure_columns_exist():
                 "ALTER TABLE `transcribe_task` ADD COLUMN `use_oss` "
                 "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否使用OSS直传加速' AFTER `asr_model`",
             ),
+            (
+                "upload_received_bytes",
+                "ALTER TABLE `transcribe_task` ADD COLUMN `upload_received_bytes` "
+                "BIGINT NOT NULL DEFAULT 0 COMMENT '最近一次观察到的上传字节数' AFTER `file_size`",
+            ),
         ]
 
         for col_name, alter_sql in migrations:

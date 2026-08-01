@@ -197,7 +197,8 @@
             <div v-if="row.status === 'uploading'" class="status-spin-wrapper">
               <div class="status-spin-border status-spin-upload" :style="{ '--progress': getUploadProgress(row.task_id) + '%' }"></div>
               <transition name="status-fade" mode="out-in">
-                <span v-if="shouldShowProgress(row.task_id)" :key="'p'" class="status-badge status-uploading">{{ getUploadProgress(row.task_id) }}%</span>
+                <span v-if="isUploadConfirming(row.task_id)" :key="'c'" class="status-badge status-uploading">确认中</span>
+                <span v-else-if="shouldShowProgress(row.task_id)" :key="'p'" class="status-badge status-uploading">{{ getUploadProgress(row.task_id) }}%</span>
                 <span v-else :key="'t'" class="status-badge status-uploading">上传中</span>
               </transition>
             </div>
@@ -298,7 +299,15 @@
             <span v-else class="muted-text">-</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="155" fixed="right" header-align="center">
+        <el-table-column
+          label="操作"
+          :width="operationColumnWidth"
+          fixed="right"
+          align="center"
+          header-align="center"
+          class-name="operation-column"
+          label-class-name="operation-column"
+        >
           <template #default="{ row }">
             <div class="action-btns">
               <el-button
@@ -318,6 +327,15 @@
               >
                 <el-icon><Close /></el-icon>
                 取消
+              </el-button>
+              <el-button
+                v-if="row.status === 'failed' && row.user_no === authState.user?.user_no"
+                size="small"
+                @click="$router.push({ path: '/feedback', query: { new: '1', task_id: row.task_id } })"
+                class="action-btn"
+              >
+                <el-icon><ChatDotRound /></el-icon>
+                反馈
               </el-button>
               <el-button
                 v-if="row.status === 'failed'"
@@ -358,7 +376,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { WarningFilled } from '@element-plus/icons-vue'
 import api from '../utils/api.js'
@@ -369,6 +387,32 @@ const selectedFiles = ref([])
 const uploading = ref(false)
 const loading = ref(false)
 const tasks = ref([])
+
+const getOperationButtonCount = (task) => {
+  let count = 1 // 删除
+
+  if (task.status === 'completed' || task.status === 'uploading' || task.status === 'pending') {
+    count += 1 // 查看或取消
+  }
+  if (task.status === 'failed') {
+    count += 1 // 重试
+    if (task.user_no === authState.user?.user_no) count += 1 // 反馈
+  }
+
+  return count
+}
+
+const operationColumnWidth = computed(() => {
+  const maxButtonCount = tasks.value.reduce(
+    (maxCount, task) => Math.max(maxCount, getOperationButtonCount(task)),
+    1,
+  )
+
+  const buttonWidth = 60
+  const buttonGap = 4
+  const cellPadding = 16
+  return maxButtonCount * buttonWidth + (maxButtonCount - 1) * buttonGap + cellPadding
+})
 const total = ref(0)
 const currentPage = ref(1)
 const pageSize = 20
@@ -383,7 +427,7 @@ const asrModelSelectRef = ref(null)
 // OSS 加速上传开关
 const ossAccelerated = ref(false)
 
-// 上传进度追踪：{ taskId: { progress: 0-100, xhr: XMLHttpRequest } }
+// 上传进度追踪：{ taskId: { progress, uploadedBytes, phase, xhr, cancelled } }
 const uploadingTasks = reactive({})
 
 // 已弹出过失败提示的任务ID集合，避免轮询时重复弹窗
@@ -412,6 +456,10 @@ function handleExceed() {
 // 获取上传进度
 function getUploadProgress(taskId) {
   return uploadingTasks[taskId]?.progress || 0
+}
+
+function isUploadConfirming(taskId) {
+  return uploadingTasks[taskId]?.phase === 'confirming'
 }
 
 // 进度/上传中交替显示
@@ -465,7 +513,7 @@ async function handleUpload() {
       if (initData.oss_upload_url) {
         uploadToOSS(file, taskId, initData.oss_upload_url, initData.oss_key)
       } else {
-        uploadToServer(file, taskId)
+        uploadToServer(file, taskId, initData.chunk_size, initData.chunk_max_retries)
       }
     }
 
@@ -490,8 +538,9 @@ const heartbeatTimers = {}
 function startHeartbeat(taskId) {
   stopHeartbeat(taskId)
   heartbeatTimers[taskId] = setInterval(() => {
-    api.post(`/tasks/${taskId}/heartbeat`).catch(() => {})
-  }, 10000) // 每10秒发送心跳
+    const uploadedBytes = Number(uploadingTasks[taskId]?.uploadedBytes) || 0
+    api.post(`/tasks/${taskId}/heartbeat`, { uploaded_bytes: uploadedBytes }).catch(() => {})
+  }, 10000) // 每10秒报告一次当前上传字节数；字节未增长不会续命
 }
 
 function stopHeartbeat(taskId) {
@@ -503,13 +552,19 @@ function stopHeartbeat(taskId) {
 
 // OSS 直传：PUT 文件到预签名 URL，完成后通知后端
 async function uploadToOSS(file, taskId, ossUploadUrl, ossKey) {
-  uploadingTasks[taskId] = { progress: 0, xhr: null }
+  uploadingTasks[taskId] = { progress: 0, uploadedBytes: 0, xhr: null }
   startHeartbeat(taskId)
 
   const xhr = new XMLHttpRequest()
   uploadingTasks[taskId].xhr = xhr
 
   xhr.upload.onprogress = (e) => {
+    if (uploadingTasks[taskId]) {
+      uploadingTasks[taskId].uploadedBytes = Math.max(
+        uploadingTasks[taskId].uploadedBytes || 0,
+        Number(e.loaded) || 0,
+      )
+    }
     if (e.lengthComputable) {
       const rawPct = (e.loaded / e.total) * 90
       uploadingTasks[taskId].progress = Math.round(rawPct)
@@ -586,65 +641,142 @@ async function uploadToOSS(file, taskId, ossUploadUrl, ossKey) {
   xhr.send(file)
 }
 
-// 传统上传：POST FormData 到后端服务器
-function uploadToServer(file, taskId) {
-  uploadingTasks[taskId] = { progress: 0, xhr: null }
+function parseUploadError(xhr, fallback = '上传失败') {
+  try {
+    return JSON.parse(xhr.responseText)?.detail || fallback
+  } catch (_) {
+    return fallback
+  }
+}
+
+function waitBeforeRetry(attempt) {
+  return new Promise(resolve => setTimeout(resolve, Math.min(3000, 500 * (2 ** attempt))))
+}
+
+function uploadChunkOnce(file, taskId, chunkIndex, chunkSize) {
+  const state = uploadingTasks[taskId]
+  const chunkOffset = chunkIndex * chunkSize
+  const chunk = file.slice(chunkOffset, Math.min(file.size, chunkOffset + chunkSize))
+
+  return new Promise((resolve, reject) => {
+    if (!state || state.cancelled) {
+      reject({ aborted: true })
+      return
+    }
+
+    const xhr = new XMLHttpRequest()
+    state.xhr = xhr
+
+    xhr.upload.onprogress = (e) => {
+      if (!uploadingTasks[taskId]) return
+      state.uploadedBytes = chunkOffset + (Number(e.loaded) || 0)
+      if (!e.lengthComputable) return
+      // 当前分片收到服务端响应前不显示该片的最终百分比。
+      const transmitted = Math.min(e.loaded, Math.max(0, chunk.size - 1))
+      const transmittedProgress = Math.round(((chunkOffset + transmitted) / file.size) * 100)
+      const confirmedTarget = Math.round(((chunkOffset + chunk.size) / file.size) * 100)
+      state.progress = Math.max(state.progress, Math.min(99, confirmedTarget - 1, transmittedProgress))
+    }
+
+    xhr.onload = () => {
+      state.xhr = null
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText))
+        } catch (_) {
+          reject(new Error('分片响应格式错误'))
+        }
+      } else {
+        reject(new Error(parseUploadError(xhr, `分片 ${chunkIndex + 1} 上传失败`)))
+      }
+    }
+    xhr.onerror = () => {
+      state.xhr = null
+      reject(new Error('网络错误，分片上传中断'))
+    }
+    xhr.onabort = () => {
+      state.xhr = null
+      reject({ aborted: true })
+    }
+
+    const params = new URLSearchParams({
+      chunk_index: String(chunkIndex),
+      chunk_offset: String(chunkOffset),
+      chunk_size: String(chunk.size),
+    })
+    xhr.open('POST', `/api/tasks/upload/${taskId}/chunk?${params}`)
+    xhr.withCredentials = true
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+    xhr.send(chunk)
+  })
+}
+
+async function uploadChunkWithRetry(file, taskId, chunkIndex, chunkSize, maxRetries) {
+  let lastError = null
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    try {
+      return await uploadChunkOnce(file, taskId, chunkIndex, chunkSize)
+    } catch (e) {
+      if (e?.aborted || uploadingTasks[taskId]?.cancelled) throw e
+      lastError = e
+      if (attempt < maxRetries) await waitBeforeRetry(attempt)
+    }
+  }
+  throw lastError || new Error('分片上传失败')
+}
+
+// 直连上传：顺序分片，按服务端已确认落盘的字节数推进
+async function uploadToServer(file, taskId, configuredChunkSize, configuredMaxRetries) {
+  const chunkSize = Math.max(1, Number(configuredChunkSize) || file.size)
+  const maxRetries = Math.max(0, Number(configuredMaxRetries) || 0)
+  const totalChunks = Math.ceil(file.size / chunkSize)
+  uploadingTasks[taskId] = {
+    progress: 0,
+    uploadedBytes: 0,
+    phase: 'uploading',
+    xhr: null,
+    cancelled: false,
+  }
   startHeartbeat(taskId)
 
-  const formData = new FormData()
-  formData.append('file', file)
-
-  const xhr = new XMLHttpRequest()
-  uploadingTasks[taskId].xhr = xhr
-
-  xhr.upload.onprogress = (e) => {
-    if (e.lengthComputable) {
-      const rawPct = (e.loaded / e.total) * 90
-      uploadingTasks[taskId].progress = Math.round(rawPct)
+  try {
+    for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex += 1) {
+      const result = await uploadChunkWithRetry(file, taskId, chunkIndex, chunkSize, maxRetries)
+      const state = uploadingTasks[taskId]
+      if (!state || state.cancelled) return
+      state.uploadedBytes = result.received_size
+      state.progress = Math.min(100, Math.round((result.received_size / file.size) * 100))
     }
-  }
 
-  xhr.onload = () => {
-    stopHeartbeat(taskId)
-    if (xhr.status >= 200 && xhr.status < 300) {
-      uploadingTasks[taskId].progress = 100
-      delete uploadingTasks[taskId]
-      ElMessage.success('文件上传完成，开始转写')
-      loadTasks()
-      startPolling()
-    } else {
-      const detail = JSON.parse(xhr.responseText)?.detail || '上传失败'
-      uploadingTasks[taskId].progress = 0
-      delete uploadingTasks[taskId]
-      ElMessage.error(detail)
-      loadTasks()
-    }
-  }
+    const state = uploadingTasks[taskId]
+    if (!state || state.cancelled) return
+    state.phase = 'confirming'
+    state.progress = 100
 
-  xhr.onerror = () => {
-    uploadingTasks[taskId].progress = 0
+    await api.post(`/tasks/upload/${taskId}/complete`, null, { timeout: 30000 })
     stopHeartbeat(taskId)
     delete uploadingTasks[taskId]
-    ElMessage.error('网络错误，上传中断')
+    ElMessage.success('文件上传完成，开始转写')
+    loadTasks()
+    startPolling()
+  } catch (e) {
+    const state = uploadingTasks[taskId]
+    if (!state || state.cancelled || e?.aborted) return
+    stopHeartbeat(taskId)
+    delete uploadingTasks[taskId]
+    ElMessage.error(e.message || '文件上传失败')
     api.post(`/tasks/${taskId}/cancel`).catch(() => {})
     loadTasks()
   }
-
-  xhr.onloadend = () => {
-    if (uploadingTasks[taskId]) {
-      uploadingTasks[taskId].xhr = null
-    }
-  }
-
-  xhr.open('POST', '/api/tasks/upload/' + taskId + '/file')
-  xhr.withCredentials = true
-  xhr.send(formData)
 }
 
 // 取消进行中的任务（上传中/等待中）
 async function handleCancelTask(taskId, status) {
   try {
     // 如果正在本地上传，先中止 XHR
+    if (uploadingTasks[taskId]) {
+      uploadingTasks[taskId].cancelled = true
+    }
     if (uploadingTasks[taskId]?.xhr) {
       uploadingTasks[taskId].xhr.abort()
     }
@@ -1498,7 +1630,21 @@ onUnmounted(() => {
 /* -- Action Buttons -- */
 .action-btns {
   display: flex;
+  align-items: center;
+  justify-content: center;
   gap: 4px;
+  width: 100%;
+  white-space: nowrap;
+}
+
+.action-btns :deep(.action-btn) {
+  flex: 0 0 auto;
+  margin-left: 0 !important;
+}
+
+.dark-table :deep(.operation-column .cell) {
+  padding-right: 8px;
+  padding-left: 8px;
 }
 
 /* -- Pagination -- */

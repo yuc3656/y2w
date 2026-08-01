@@ -53,3 +53,9 @@ def file_exists(object_key: str) -> bool:
     """检查 OSS 对象是否存在"""
     bucket = _get_bucket()
     return bucket.object_exists(object_key)
+
+
+def get_object_size(object_key: str) -> int:
+    """获取 OSS 已完成对象的字节数；对象不存在时由 SDK 抛出异常。"""
+    bucket = _get_bucket()
+    return int(bucket.head_object(object_key).content_length)

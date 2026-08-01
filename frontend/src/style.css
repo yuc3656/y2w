@@ -297,6 +297,14 @@ body.note-editor-is-fullscreen .result-card {
   border-color: rgba(245,108,108,0.25) !important;
   color: #f56c6c !important;
 }
+.el-button.action-btn-cancel:hover,
+.el-button.action-btn-cancel:focus,
+.el-button.action-btn-cancel:active {
+  background: rgba(245,108,108,0.1) !important;
+  border-color: rgba(245,108,108,0.25) !important;
+  color: #f56c6c !important;
+  box-shadow: inset 0 1px 0 rgba(245,108,108,0.08), 0 1px 3px rgba(0,0,0,0.15) !important;
+}
 .action-btn-retry {
   background: rgba(255,255,255,0.04) !important;
   border-color: rgba(255,255,255,0.08) !important;

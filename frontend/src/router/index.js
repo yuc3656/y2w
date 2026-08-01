@@ -38,6 +38,11 @@ const routes = [
     name: 'Reviews',
     component: () => import('../views/ReviewView.vue'),
   },
+  {
+    path: '/feedback',
+    name: 'Feedback',
+    component: () => import('../views/FeedbackView.vue'),
+  },
 ]
 
 const router = createRouter({

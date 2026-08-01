@@ -121,3 +121,48 @@ def send_failure_alert(tasks: list[dict]):
             logger.error(f"Failure alert email send failed: {count} tasks")
     except Exception as e:
         logger.error(f"Failed to send failure alert email: {e}")
+
+
+def send_feedback_alert(feedback: dict):
+    """新反馈创建提醒。每张反馈单仅在创建时调用一次。"""
+    cfg = settings.email
+    if not cfg.enabled or not cfg.to_addrs:
+        return
+
+    try:
+        category_labels = {
+            "task_failure": "任务失败",
+            "bug": "功能异常/Bug",
+            "suggestion": "功能建议",
+            "question": "使用咨询",
+            "other": "其他",
+        }
+        created = feedback.get("created_at")
+        if hasattr(created, "strftime"):
+            created = created.strftime("%Y-%m-%d %H:%M:%S")
+        content = str(feedback.get("content") or "")
+        if len(content) > 1000:
+            content = content[:1000] + "……"
+        category = category_labels.get(feedback.get("category"), feedback.get("category") or "-")
+        subject = f"[Y2W 反馈] 待回复：{feedback.get('feedback_no', '-')} - {feedback.get('title', '-')}"
+        body = "\n".join([
+            "Y2W 收到一张新的用户反馈单",
+            "",
+            f"反馈编号：{feedback.get('feedback_no', '-')}",
+            f"分类：{category}",
+            f"用户编号：{feedback.get('user_no', '-')}",
+            f"标题：{feedback.get('title', '-')}",
+            f"关联任务：{feedback.get('related_task_id') or '-'}",
+            f"创建时间：{created or '-'}",
+            "",
+            "用户描述：",
+            content,
+            "",
+            "请登录 Y2W 反馈中心处理。后续会话消息不会重复发送邮件。",
+        ])
+        if _send_email(subject, body):
+            logger.info("Feedback alert email sent: %s", feedback.get("feedback_no"))
+        else:
+            logger.error("Feedback alert email send failed: %s", feedback.get("feedback_no"))
+    except Exception as e:
+        logger.error(f"Failed to send feedback alert email: {e}")

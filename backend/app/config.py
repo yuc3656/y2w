@@ -36,6 +36,9 @@ class DatabaseConfig(BaseModel):
 class StorageConfig(BaseModel):
     base_path: str = ""
     max_file_size_mb: int = 5000
+    upload_chunk_size_mb: int = Field(default=5, gt=0, le=64)
+    upload_chunk_max_retries: int = Field(default=3, ge=0, le=10)
+    upload_stale_timeout_seconds: int = Field(default=300, ge=60, le=3600)
 
     @property
     def upload_dir(self) -> Path:
@@ -69,9 +72,13 @@ class StorageConfig(BaseModel):
     def covers_dir(self) -> Path:
         return Path(self.base_path) / "documents" / "covers"
 
+    @property
+    def feedback_dir(self) -> Path:
+        return Path(self.base_path) / "feedback"
+
     def ensure_dirs(self):
         """确保所有存储目录存在"""
-        for d in [self.upload_dir, self.audio_dir, self.result_dir, self.covers_dir]:
+        for d in [self.upload_dir, self.audio_dir, self.result_dir, self.covers_dir, self.feedback_dir]:
             d.mkdir(parents=True, exist_ok=True)
 
 
@@ -198,6 +205,13 @@ class EmailConfig(BaseModel):
     to_addrs: str = ""
 
 
+class FeedbackConfig(BaseModel):
+    """用户反馈配置"""
+    admin_wechat: str = ""
+    max_attachments: int = 3
+    max_attachment_mb: int = 5
+
+
 class SMSConfig(BaseModel):
     """短信服务配置（阿里云短信）"""
     enabled: bool = False
@@ -246,6 +260,7 @@ class AppConfig(BaseModel):
     rate_limit: RateLimitConfig = RateLimitConfig()
     anomaly_detection: AnomalyDetectionConfig = AnomalyDetectionConfig()
     email: EmailConfig = EmailConfig()
+    feedback: FeedbackConfig = FeedbackConfig()
     sms: SMSConfig = SMSConfig()
     captcha: CaptchaConfig = CaptchaConfig()
     top_account: TopAccountConfig = TopAccountConfig()
