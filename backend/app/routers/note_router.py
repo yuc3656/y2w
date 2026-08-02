@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.task import TaskStatus, TranscribeTask
 from app.models.user import SysUser
-from app.routers.auth_router import get_current_user_dep
+from app.routers.auth_router import get_current_user_dep, get_optional_user_dep
 from app.services.note_service import (
     NoteAlreadyExistsError,
     NoteVersionConflictError,
@@ -76,12 +76,12 @@ def _raise_version_conflict() -> None:
 async def get_task_note(
     task_id: str,
     lib_id: int | None = Query(None, description="从公开文档库访问时传入"),
-    user: SysUser = Depends(get_current_user_dep),
+    user: SysUser | None = Depends(get_optional_user_dep),
     db: Session = Depends(get_db),
 ):
     task = _get_completed_task(db, task_id)
     check_task_read_access(task, user, db, lib_id)
-    return _note_response(get_note(db, task_id), task.user_no == user.user_no)
+    return _note_response(get_note(db, task_id), bool(user and task.user_no == user.user_no))
 
 
 @router.post("/{task_id}/note", status_code=201, summary="新建任务笔记")
@@ -149,7 +149,7 @@ async def delete_task_note(
 async def download_task_note(
     task_id: str,
     lib_id: int | None = Query(None, description="从公开文档库访问时传入"),
-    user: SysUser = Depends(get_current_user_dep),
+    user: SysUser | None = Depends(get_optional_user_dep),
     db: Session = Depends(get_db),
 ):
     task = _get_completed_task(db, task_id)

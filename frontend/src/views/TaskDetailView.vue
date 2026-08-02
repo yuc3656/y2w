@@ -83,7 +83,7 @@
       </el-card>
 
       <!-- 失败任务重试 -->
-      <div v-if="task.status === 'failed'" class="retry-action-bar anim-fade-up-d1">
+      <div v-if="task.status === 'failed' && isOwner" class="retry-action-bar anim-fade-up-d1">
         <button class="retry-btn-primary" @click="handleRetry" :disabled="retrying">
           <el-icon :size="18"><RefreshRight /></el-icon>
           <span>{{ retrying ? '重试中...' : '重新转写' }}</span>
@@ -168,7 +168,7 @@
           </div>
           <div v-show="viewMode === 'optimized'" class="text-content">
             <div class="hover-actions">
-              <button v-if="!task.optimized_text && task.status === 'completed'" class="text-act-btn retry-opt-btn" @click="handleRetryOptimization" :disabled="retryingOpt" title="重新生成">
+              <button v-if="isOwner && !task.optimized_text && task.status === 'completed'" class="text-act-btn retry-opt-btn" @click="handleRetryOptimization" :disabled="retryingOpt" title="重新生成">
                 <el-icon :size="12"><RefreshRight /></el-icon>
                 {{ retryingOpt ? '生成中...' : '重试' }}
               </button>
@@ -251,6 +251,7 @@ const libId = route.query.lib_id
 const TaskNotePanel = defineAsyncComponent(() => import('../components/TaskNotePanel.vue'))
 
 const task = ref(null)
+const isOwner = computed(() => Boolean(authState.user && task.value?.user_no === authState.user.user_no))
 const loading = ref(false)
 const infoExpanded = ref(false)
 const viewMode = ref('raw')

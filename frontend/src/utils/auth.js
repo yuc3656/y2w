@@ -3,6 +3,7 @@
  * 使用 Vue 3 reactive 简易状态管理（无需 Pinia/Vuex）
  */
 import { reactive } from 'vue'
+import { ElMessageBox } from 'element-plus'
 import api from '../utils/api'
 
 export const authState = reactive({
@@ -15,7 +16,7 @@ export const authState = reactive({
  */
 export async function fetchCurrentUser() {
   try {
-    const data = await api.get('/auth/me')
+    const data = await api.get('/auth/me', { skipAuthPrompt: true })
     authState.user = data
     authState.loaded = true
     return data
@@ -134,4 +135,43 @@ export function isTop() {
  */
 export function isLoggedIn() {
   return !!authState.user
+}
+
+let loginPrompt = null
+
+/**
+ * 需要账号的交互入口。已登录返回 true；未登录时询问是否前往登录页，
+ * 无论用户选择什么都返回 false，由调用方停止当前操作。
+ */
+export async function requireLogin(router, action = '此操作') {
+  if (authState.user) return true
+
+  if (!loginPrompt) {
+    loginPrompt = ElMessageBox.confirm(
+      `${action}需要登录账号，是否前往登录页面？`,
+      '需要登录',
+      {
+        confirmButtonText: '前往登录',
+        cancelButtonText: '继续浏览',
+        showClose: false,
+        closeOnClickModal: false,
+        lockScroll: false,
+        autofocus: false,
+        customClass: 'login-confirm-box',
+        cancelButtonClass: 'login-confirm-cancel',
+        confirmButtonClass: 'login-confirm-primary',
+      },
+    ).then(() => true).catch(() => false).finally(() => {
+      loginPrompt = null
+    })
+  }
+
+  const shouldGo = await loginPrompt
+  if (shouldGo && router.currentRoute.value.name !== 'Login') {
+    await router.push({
+      name: 'Login',
+      query: { redirect: router.currentRoute.value.fullPath },
+    })
+  }
+  return false
 }

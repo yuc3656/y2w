@@ -26,15 +26,17 @@ def _has_public_library_access(db: Session, task_id: str, lib_id: int | None = N
 
 def check_task_read_access(
     task: TranscribeTask,
-    user: SysUser,
+    user: SysUser | None,
     db: Session,
     lib_id: int | None = None,
 ) -> None:
-    """允许所有者、管理员或任务所在公开库的用户读取。"""
-    if task.user_no == user.user_no or user.user_type in (UserType.ADMIN, UserType.TOP):
+    """允许所有者、管理员或任务所在公开库的访客读取。"""
+    if user and (task.user_no == user.user_no or user.user_type in (UserType.ADMIN, UserType.TOP)):
         return
     if _has_public_library_access(db, task.task_id, lib_id):
         return
+    if user is None:
+        raise HTTPException(status_code=401, detail="请登录后访问该任务")
     raise HTTPException(status_code=403, detail="无权访问该任务")
 
 

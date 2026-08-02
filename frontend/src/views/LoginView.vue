@@ -123,7 +123,7 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock, UserFilled } from '@element-plus/icons-vue'
 import api from '../utils/api'
@@ -131,6 +131,7 @@ import { authState, guestLogin, login, register, fetchCurrentUser, sendSmsCode, 
 import { showCaptcha } from '../utils/captcha'
 
 const router = useRouter()
+const route = useRoute()
 const activeTab = ref('login')
 const tabKeys = ['login', 'register', 'reset']
 const authSliderStyle = computed(() => {
@@ -152,6 +153,10 @@ const resetForm = ref({ phone: '', smsCode: '', newPassword: '', captchaAnswer: 
 const resetLoading = ref(false)
 const resetSmsCountdown = ref(0)
 
+function redirectAfterAuth() {
+  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
+  router.replace(redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/')
+}
 
 async function handleGuestLogin() {
   let captchaParam = ''
@@ -160,7 +165,7 @@ async function handleGuestLogin() {
   try {
     await guestLogin(captchaParam)
     ElMessage.success('游客登录成功')
-    router.push('/')
+    redirectAfterAuth()
   } catch (e) {
     ElMessage.error(e.message || '游客登录失败')
   } finally {
@@ -179,7 +184,7 @@ async function handleLogin() {
   try {
     await login(loginForm.value.username, loginForm.value.password, captchaParam)
     ElMessage.success('登录成功')
-    router.push('/')
+    redirectAfterAuth()
   } catch (e) {
     ElMessage.error(e.message || '登录失败')
   } finally {
@@ -217,7 +222,7 @@ async function handlePhoneLogin() {
   try {
     await phoneLogin(f.phone, f.smsCode, captchaParam)
     ElMessage.success('登录成功')
-    router.push('/')
+    redirectAfterAuth()
   } catch (e) {
     ElMessage.error(e.message || '登录失败')
   } finally {
@@ -265,7 +270,7 @@ async function handleRegister() {
   try {
     await register(f.username, f.displayName, f.password, f.phone, f.smsCode, captchaParam)
     ElMessage.success('注册成功')
-    router.push('/')
+    redirectAfterAuth()
   } catch (e) {
     ElMessage.error(e.message || '注册失败')
   } finally {

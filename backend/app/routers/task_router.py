@@ -15,7 +15,7 @@ from app.config import settings
 from app.database import get_db
 from app.models.task import TranscribeTask, TaskStatus, TaskType
 from app.models.user import SysUser, UserType
-from app.routers.auth_router import get_current_user_dep
+from app.routers.auth_router import get_current_user_dep, get_optional_user_dep
 from app.services.task_service import (
     create_task, run_transcribe_task, init_upload_task,
     finalize_upload, finalize_oss_upload, fail_upload_task,
@@ -670,7 +670,7 @@ async def list_tasks(
 async def get_task(
     task_id: str,
     lib_id: Optional[int] = Query(None, description="文档库ID（从公共库访问时传入）"),
-    user: SysUser = Depends(get_current_user_dep),
+    user: Optional[SysUser] = Depends(get_optional_user_dep),
     db: Session = Depends(get_db),
 ):
     """获取指定任务的详细信息"""
@@ -711,7 +711,7 @@ async def download_result(
     task_id: str,
     format: str,
     lib_id: Optional[int] = Query(None, description="文档库ID（从公共库访问时传入）"),
-    user: SysUser = Depends(get_current_user_dep),
+    user: Optional[SysUser] = Depends(get_optional_user_dep),
     db: Session = Depends(get_db),
 ):
     """

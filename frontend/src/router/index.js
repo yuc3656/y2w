@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { ElMessageBox } from 'element-plus'
 import { authState, fetchCurrentUser } from '../utils/auth'
 
 const routes = [
@@ -22,6 +23,7 @@ const routes = [
     path: '/profile',
     name: 'Profile',
     component: () => import('../views/ProfileView.vue'),
+    meta: { requiresAuth: true },
   },
   {
     path: '/library',
@@ -37,11 +39,13 @@ const routes = [
     path: '/reviews',
     name: 'Reviews',
     component: () => import('../views/ReviewView.vue'),
+    meta: { requiresAuth: true },
   },
   {
     path: '/feedback',
     name: 'Feedback',
     component: () => import('../views/FeedbackView.vue'),
+    meta: { requiresAuth: true },
   },
 ]
 
@@ -50,26 +54,37 @@ const router = createRouter({
   routes,
 })
 
-// 路由守卫：未登录时跳转到登录页
-router.beforeEach(async (to, _from, next) => {
+// 公开页面直接浏览；仅进入账号专属页面时询问是否登录。
+router.beforeEach(async (to, from) => {
   // 首次加载时尝试获取用户信息
   if (!authState.loaded) {
     await fetchCurrentUser()
   }
 
-  // 已登录或访问公开页面，放行
-  if (authState.user || to.meta.public) {
-    // 已登录时访问 /login，重定向到首页
-    if (authState.user && to.name === 'Login') {
-      next({ name: 'Home' })
-      return
-    }
-    next()
-    return
+  if (authState.user && to.name === 'Login') {
+    return { name: 'Home' }
   }
 
-  // 未登录，跳转登录页
-  next({ name: 'Login' })
+  if (!authState.user && to.meta.requiresAuth) {
+    try {
+      await ElMessageBox.confirm('该页面需要登录账号，是否前往登录页面？', '需要登录', {
+        confirmButtonText: '前往登录',
+        cancelButtonText: '继续浏览',
+        showClose: false,
+        closeOnClickModal: false,
+        lockScroll: false,
+        autofocus: false,
+        customClass: 'login-confirm-box',
+        cancelButtonClass: 'login-confirm-cancel',
+        confirmButtonClass: 'login-confirm-primary',
+      })
+      return { name: 'Login', query: { redirect: to.fullPath } }
+    } catch {
+      return from.name ? false : { name: 'DocLibrary', query: { tab: 'shared' } }
+    }
+  }
+
+  return true
 })
 
 export default router

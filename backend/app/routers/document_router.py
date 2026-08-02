@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.models.user import SysUser, UserType
-from app.routers.auth_router import get_current_user_dep
+from app.routers.auth_router import get_current_user_dep, get_optional_user_dep
 from app.services.document_service import (
     create_library, update_library, soft_delete_library,
     get_library_detail, list_my_libraries, list_shared_libraries,
@@ -153,7 +153,6 @@ async def my_libraries(
 async def shared_libraries(
     page: int = 1, page_size: int = 20,
     sort_by: str = Query("created", description="created/title/doc_count"),
-    user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
     logger.info(f"获取共享文档库: page={page}, sort_by={sort_by}")
@@ -164,7 +163,6 @@ async def shared_libraries(
 async def search_shared(
     keyword: str = Query(..., description="搜索关键词"),
     page: int = 1, page_size: int = 20,
-    user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
     logger.info(f"搜索文档库: keyword={keyword}")
@@ -174,11 +172,11 @@ async def search_shared(
 @router.get("/libraries/{lib_id}", summary="文档库详情")
 async def library_detail(
     lib_id: int,
-    user: SysUser = Depends(get_current_user_dep),
+    user: Optional[SysUser] = Depends(get_optional_user_dep),
     db: Session = Depends(get_db),
 ):
     logger.info(f"获取文档库详情: lib_id={lib_id}")
-    return get_library_detail(db, lib_id, user.user_no)
+    return get_library_detail(db, lib_id, user.user_no if user else None)
 
 
 @router.delete("/libraries/{lib_id}", summary="删除文档库")
@@ -253,11 +251,11 @@ async def item_list(
     lib_id: int,
     page: int = 1, page_size: int = 50,
     sort_by: str = Query("created", description="created/title/custom"),
-    user: SysUser = Depends(get_current_user_dep),
+    user: Optional[SysUser] = Depends(get_optional_user_dep),
     db: Session = Depends(get_db),
 ):
     logger.info(f"获取文档列表: lib_id={lib_id}, page={page}")
-    return list_items(db, lib_id, user.user_no, page, page_size, sort_by)
+    return list_items(db, lib_id, user.user_no if user else None, page, page_size, sort_by)
 
 
 @router.put("/items/{item_id}", summary="编辑文档元数据")

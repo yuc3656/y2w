@@ -254,6 +254,8 @@ def get_library_detail(db: Session, lib_id: int, viewer_no: Optional[int] = None
     # 权限：仅公开且审核通过，或属于查看者本人
     is_owner = viewer_no and lib.user_no == viewer_no
     if not is_owner and (not lib.is_public or lib.review_status != ReviewStatus.APPROVED):
+        if viewer_no is None:
+            raise BusinessException("请登录后访问该文档库", 401)
         raise BusinessException("无权访问该文档库", 403)
 
     return result
@@ -372,6 +374,8 @@ def list_items(db: Session, library_id: int, viewer_no: Optional[int] = None,
     # 权限：仅公开且审核通过，或属于查看者本人
     is_owner = viewer_no and lib.user_no == viewer_no
     if not is_owner and (not lib.is_public or lib.review_status != ReviewStatus.APPROVED):
+        if viewer_no is None:
+            raise BusinessException("请登录后访问该文档库", 401)
         raise BusinessException("无权访问该文档库", 403)
 
     query = db.query(DocItem).filter(DocItem.library_id == library_id)

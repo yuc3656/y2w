@@ -377,11 +377,13 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { WarningFilled } from '@element-plus/icons-vue'
 import api from '../utils/api.js'
-import { isAdmin, authState } from '../utils/auth'
+import { isAdmin, authState, requireLogin } from '../utils/auth'
 
+const router = useRouter()
 const uploadRef = ref(null)
 const selectedFiles = ref([])
 const uploading = ref(false)
@@ -495,6 +497,7 @@ function isUploadingLocally(taskId) {
 // 两步异步上传：init + XHR 文件上传（支持 OSS 直传和传统上传两种模式，支持多文件）
 async function handleUpload() {
   if (!selectedFiles.value.length) return
+  if (!await requireLogin(router, '提交转写任务')) return
   if (!ensureAsrModelSelected()) return
 
   const files = [...selectedFiles.value]
@@ -848,6 +851,7 @@ function extractUrl(text) {
 
 async function handleUrlSubmit() {
   if (!videoUrl.value) return
+  if (!await requireLogin(router, '提交转写任务')) return
   if (!ensureAsrModelSelected()) return
 
   const url = extractUrl(videoUrl.value.trim())
@@ -877,6 +881,11 @@ async function handleUrlSubmit() {
 // 加载任务列表
 async function loadTasks(options = {}) {
   const { silent = false } = options
+  if (!authState.user) {
+    tasks.value = []
+    total.value = 0
+    return
+  }
   if (!silent) loading.value = true
   try {
     const data = await api.get('/tasks/list', {
@@ -1049,6 +1058,7 @@ async function loadAsrModels() {
 // 用户切换模型时保存到后端
 async function onAsrModelChange(modelId) {
   if (!modelId) return
+  if (!authState.user) return
   try {
     await api.put('/user/default-asr-model', { asr_model: modelId })
     if (authState.user) {
@@ -1061,6 +1071,7 @@ async function onAsrModelChange(modelId) {
 
 // 加载用户配置（OSS 加速开关等）
 async function loadUserConfig() {
+  if (!authState.user) return
   try {
     const config = await api.get('/user/config')
     if (config.oss_accelerated !== undefined) {
@@ -1073,6 +1084,7 @@ async function loadUserConfig() {
 
 // OSS 加速开关变化时保存
 async function onOssToggleChange(val) {
+  if (!authState.user) return
   try {
     await api.put('/user/config/oss_accelerated', { value: String(val) })
   } catch (e) {

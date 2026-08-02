@@ -9,11 +9,11 @@
             <div class="mode-slider" :style="{ transform: activeTab === 'my' ? 'translateX(0)' : 'translateX(100%)' }"></div>
             <button
               class="mode-btn" :class="{ active: activeTab === 'my' }"
-              @click="activeTab = 'my'; page = 1; loadData()"
+              @click="selectTab('my')"
             >我的文档库</button>
             <button
               class="mode-btn" :class="{ active: activeTab === 'shared' }"
-              @click="activeTab = 'shared'; page = 1; loadData()"
+              @click="selectTab('shared')"
             >共享文档库</button>
           </div>
           <!-- 右侧操作 -->
@@ -175,6 +175,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Search, Promotion } from '@element-plus/icons-vue'
 import api from '../utils/api.js'
+import { authState, requireLogin } from '../utils/auth.js'
 import { showCaptcha } from '../utils/captcha.js'
 
 const router = useRouter()
@@ -186,7 +187,7 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = 20
 const sortBy = ref('created')
-const activeTab = ref('my')
+const activeTab = ref(authState.user ? 'my' : 'shared')
 const searchKeyword = ref('')
 const searching = ref(false)
 const showFormDialog = ref(false)
@@ -212,7 +213,15 @@ function resetForm() {
   if (coverInput.value) coverInput.value.value = ''
 }
 
-function openCreate() {
+async function selectTab(tab) {
+  if (tab === 'my' && !await requireLogin(router, '查看个人文档库')) return
+  activeTab.value = tab
+  page.value = 1
+  await loadData()
+}
+
+async function openCreate() {
+  if (!await requireLogin(router, '创建文档库')) return
   resetForm()
   showFormDialog.value = true
 }
@@ -244,13 +253,18 @@ function clearCover() {
   if (coverInput.value) coverInput.value.value = ''
 }
 
-async function loadData() {
+async function loadData({ fallbackToShared = false } = {}) {
   loading.value = true
   try {
     const path = activeTab.value === 'my' ? '/documents/libraries' : '/documents/libraries/shared'
     const data = await api.get(path, { params: { page: page.value, page_size: pageSize, sort_by: sortBy.value } })
     libraries.value = data.items || []
     total.value = data.total || 0
+    if (fallbackToShared && activeTab.value === 'my' && total.value === 0) {
+      activeTab.value = 'shared'
+      page.value = 1
+      await loadData()
+    }
   } catch (e) {
     ElMessage.error(e.message || '加载失败')
   } finally {
@@ -365,12 +379,17 @@ onMounted(() => {
   if (route.query.tab === 'shared') activeTab.value = 'shared'
   const sq = route.query.search
   if (sq) { searchKeyword.value = sq; activeTab.value = 'shared'; doSearch() }
-  else loadData()
+  else if (!authState.user) { activeTab.value = 'shared'; loadData() }
+  else loadData({ fallbackToShared: activeTab.value === 'my' })
 })
 
 watch(() => route.query.search, (val) => {
   if (val) { searchKeyword.value = val; activeTab.value = 'shared'; doSearch() }
-  else { searchKeyword.value = ''; loadData() }
+  else {
+    searchKeyword.value = ''
+    if (!authState.user) activeTab.value = 'shared'
+    loadData()
+  }
 })
 </script>
 

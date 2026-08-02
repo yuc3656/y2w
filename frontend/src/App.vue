@@ -172,6 +172,7 @@
               </template>
             </el-dropdown>
           </template>
+          <button v-else class="login-trigger" @click="goLogin">登录 / 注册</button>
         </div>
       </div>
     </header>
@@ -192,7 +193,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, User, SwitchButton, Search, Compass, Collection, ChatDotRound } from '@element-plus/icons-vue'
-import { authState, fetchCurrentUser, logout } from './utils/auth'
+import { authState, fetchCurrentUser, logout, requireLogin } from './utils/auth'
 import { loadCaptchaConfig } from './utils/captcha'
 import api from './utils/api'
 
@@ -284,6 +285,10 @@ function doGlobalSearch() {
   }
 }
 
+function goLogin() {
+  router.push({ name: 'Login', query: { redirect: route.fullPath } })
+}
+
 const showHeader = computed(() => route.name !== 'Login')
 
 const userTypeLabel = computed(() => {
@@ -341,14 +346,26 @@ async function handleCommand(cmd) {
         cancelButtonText: '取消',
         showClose: false,
         type: '',
+        customClass: 'logout-confirm-box',
+        cancelButtonClass: 'logout-confirm-cancel',
+        confirmButtonClass: 'logout-confirm-danger',
       })
       await logout()
       ElMessage.success('已退出登录')
-      router.push('/login')
+      router.push('/')
     } catch {
       // 取消
     }
   }
+}
+
+async function onUnauthorized(event) {
+  authState.user = null
+  quotaInfo.value = null
+  feedbackUnread.value = 0
+  clearInterval(feedbackTimer)
+  const action = event.detail === '登录已过期' ? '登录状态已失效，继续操作' : '继续操作'
+  await requireLogin(router, action)
 }
 
 // 监听 401 事件
@@ -368,17 +385,12 @@ onMounted(async () => {
   window.addEventListener('feedback:read', onFeedbackRead)
   document.addEventListener('visibilitychange', onVisibilityChange)
 
-  window.addEventListener('auth:unauthorized', () => {
-    authState.user = null
-    quotaInfo.value = null
-    feedbackUnread.value = 0
-    clearInterval(feedbackTimer)
-    router.push('/login')
-  })
+  window.addEventListener('auth:unauthorized', onUnauthorized)
 })
 
 onUnmounted(() => {
   clearInterval(feedbackTimer)
+  window.removeEventListener('auth:unauthorized', onUnauthorized)
   window.removeEventListener('feedback:read', onFeedbackRead)
   document.removeEventListener('visibilitychange', onVisibilityChange)
 })

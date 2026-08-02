@@ -15,7 +15,7 @@ api.interceptors.response.use(
     const msg = (typeof detail === 'object' ? detail?.message : detail) || error.message || '请求失败'
 
     // 401 未登录或登录过期，触发全局事件
-    if (status === 401) {
+    if (status === 401 && !error.config?.skipAuthPrompt) {
       window.dispatchEvent(new CustomEvent('auth:unauthorized', { detail: msg }))
     }
 
