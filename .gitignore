@@ -42,3 +42,6 @@ CLAUDE.md
 AGENTS.md
 start-services.bat
 data.ms
+
+.agents/
+.claude/

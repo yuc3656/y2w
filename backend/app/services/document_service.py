@@ -553,14 +553,26 @@ def _request_ai_review(db: Session, lib: DocLibrary):
             "temperature": 0.1,
             "max_tokens": 200,
         }
-        with httpx.Client(proxy=None, timeout=30) as client:
-            resp = client.post(
-                f"{llm_cfg.api_base}/chat/completions",
-                json=payload, headers=headers,
-            )
-        resp.raise_for_status()
-        body = resp.json()
-        content = body["choices"][0]["message"]["content"].strip()
+        content = ""
+        last_err = None
+        for attempt in range(3):
+            try:
+                with httpx.Client(proxy=None, timeout=30) as client:
+                    resp = client.post(
+                        f"{llm_cfg.api_base}/chat/completions",
+                        json=payload, headers=headers,
+                    )
+                resp.raise_for_status()
+                body = resp.json()
+                content = (body["choices"][0]["message"]["content"] or "").strip()
+                if content:
+                    break
+                logger.warning(f"AI review attempt {attempt+1}: empty response")
+            except Exception as retry_err:
+                last_err = retry_err
+                logger.warning(f"AI review attempt {attempt+1} failed: {retry_err}")
+        if not content:
+            raise ValueError(f"AI审核3次均返回空内容" + (f"，最后错误: {last_err}" if last_err else ""))
         # Strip markdown code fences if present
         if content.startswith("```"):
             content = content.split("\n", 1)[-1].rsplit("```", 1)[0]
