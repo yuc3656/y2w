@@ -346,6 +346,7 @@ async function handleCommand(cmd) {
         cancelButtonText: '取消',
         showClose: false,
         type: '',
+        lockScroll: false,
         customClass: 'logout-confirm-box',
         cancelButtonClass: 'logout-confirm-cancel',
         confirmButtonClass: 'logout-confirm-danger',
