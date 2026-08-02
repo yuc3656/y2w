@@ -96,7 +96,7 @@
       </div>
 
       <!-- 处理中提示 -->
-      <el-card v-if="task.status === 'processing' || task.status === 'pending'" class="progress-card anim-fade-up-d2" shadow="hover">
+      <el-card v-if="task.status === 'processing' || task.status === 'pending' || task.status === 'queued'" class="progress-card anim-fade-up-d2" shadow="hover">
         <div class="processing-info">
           <div class="processing-icon-wrap">
             <svg class="processing-vortex" viewBox="0 0 32 32" width="32" height="32">
@@ -110,7 +110,7 @@
               <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
             </svg>
           </div>
-          <p class="processing-title">{{ task.status === 'pending' ? '任务排队中，请稍候...' : '正在处理中，请稍候...' }}</p>
+          <p class="processing-title">{{ task.status === 'pending' || task.status === 'queued' ? '任务排队中，请稍候...' : '正在处理中，请稍候...' }}</p>
           <p class="processing-sub">页面会自动刷新状态</p>
         </div>
       </el-card>
@@ -321,7 +321,7 @@ async function loadTask() {
     if (libId) params.lib_id = libId
     task.value = await api.get(`/tasks/${taskId}`, { params })
     // 如果正在处理，继续轮询
-    if (task.value.status === 'pending' || task.value.status === 'processing') {
+    if (task.value.status === 'pending' || task.value.status === 'queued' || task.value.status === 'processing') {
       startPolling()
     } else {
       stopPolling()
@@ -415,7 +415,7 @@ function formatMsToTime(ms) {
 }
 
 function statusLabel(status) {
-  const map = { pending: '等待中', processing: '处理中', completed: '已完成', failed: '失败' }
+  const map = { pending: '等待中', queued: '排队中', processing: '处理中', completed: '已完成', failed: '失败' }
   return map[status] || status
 }
 

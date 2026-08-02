@@ -41,6 +41,118 @@ from app.services.quota_service import (
 
 logger = logging.getLogger(__name__)
 
+# 并发控制信号量（懒初始化）。所有访问必须发生在 Uvicorn 主事件循环中。
+_task_semaphore: Optional[asyncio.BoundedSemaphore] = None
+_QUEUE_HEARTBEAT_INTERVAL_SECONDS = 10
+_running_transcribe_tasks: set[asyncio.Task] = set()
+
+
+def _get_task_semaphore() -> asyncio.BoundedSemaphore:
+    """获取任务并发信号量（懒初始化，从配置读取最大并发数）"""
+    global _task_semaphore
+    if _task_semaphore is None:
+        max_concurrent = settings.task.max_concurrent
+        _task_semaphore = asyncio.BoundedSemaphore(max_concurrent)
+        logger.info(f"任务并发信号量已初始化，最大并发数: {max_concurrent}")
+    return _task_semaphore
+
+
+def _mark_task_queued(task_id: str) -> bool:
+    """将待处理任务原子地转为排队状态；返回是否应继续调度。"""
+    db = SessionLocal()
+    try:
+        updated = db.query(TranscribeTask).filter(
+            TranscribeTask.task_id == task_id,
+            TranscribeTask.status == TaskStatus.PENDING,
+        ).update(
+            {
+                TranscribeTask.status: TaskStatus.QUEUED,
+                TranscribeTask.updated_at: datetime.now(),
+            },
+            synchronize_session=False,
+        )
+        db.commit()
+        if updated != 1:
+            logger.info(f"[{task_id}] 排队前任务不存在、已取消或已被调度，跳过")
+            return False
+        logger.info(f"[{task_id}] 状态更新为 QUEUED（排队中）")
+        return True
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def _touch_queued_task(task_id: str) -> bool:
+    """刷新排队任务心跳；任务已取消或状态已变化时返回 False。"""
+    db = SessionLocal()
+    try:
+        updated = db.query(TranscribeTask).filter(
+            TranscribeTask.task_id == task_id,
+            TranscribeTask.status == TaskStatus.QUEUED,
+        ).update(
+            {TranscribeTask.updated_at: datetime.now()},
+            synchronize_session=False,
+        )
+        db.commit()
+        return updated == 1
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def _mark_dispatch_failed(task_id: str, message: str) -> None:
+    """后台调度层异常时落库，避免任务永久停留在排队状态。"""
+    db = SessionLocal()
+    try:
+        task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+        if not task or task.status in {TaskStatus.COMPLETED, TaskStatus.FAILED}:
+            return
+        task.status = TaskStatus.FAILED
+        task.error_message = message
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception(f"[{task_id}] 调度异常后更新任务状态失败")
+    finally:
+        db.close()
+
+
+async def _wait_for_task_slot(task_id: str, semaphore: asyncio.BoundedSemaphore) -> bool:
+    """等待并发槽位，并在等待期间维持心跳和检测用户取消。"""
+    acquire_task = asyncio.create_task(semaphore.acquire())
+    acquired_here = False
+    try:
+        while True:
+            done, _ = await asyncio.wait(
+                {acquire_task},
+                timeout=_QUEUE_HEARTBEAT_INTERVAL_SECONDS,
+            )
+            if acquire_task in done:
+                await acquire_task
+                acquired_here = True
+                return True
+
+            should_continue = await asyncio.to_thread(_touch_queued_task, task_id)
+            if not should_continue:
+                logger.info(f"[{task_id}] 排队期间任务已取消或状态已变化，停止等待")
+                return False
+    finally:
+        if not acquire_task.done():
+            acquire_task.cancel()
+            try:
+                await acquire_task
+            except asyncio.CancelledError:
+                pass
+        elif not acquired_here and not acquire_task.cancelled():
+            # 心跳检查和信号量放行可能同时发生。若此时决定停止等待，
+            # acquire_task 已拿到的名额必须在本层归还，避免并发容量泄漏。
+            await acquire_task
+            semaphore.release()
+
 
 def cleanup_oss_file(task_id: str, oss_key: str):
     """清理 OSS 文件（非关键操作，失败仅警告）"""
@@ -398,23 +510,61 @@ def _generate_docx(text: str, output_path: str, title: str = "") -> None:
     doc.save(output_path)
 
 
-def run_transcribe_task(task_id: str):
-    """同步入口，供 BackgroundTasks 调用，内部启动真正的异步任务"""
-    import asyncio
+def _on_transcribe_task_done(background_task: asyncio.Task) -> None:
+    """回收后台任务引用并记录未被业务层处理的异常。"""
+    _running_transcribe_tasks.discard(background_task)
+    if background_task.cancelled():
+        logger.info(f"后台转写任务已取消: {background_task.get_name()}")
+        return
+    exception = background_task.exception()
+    if exception:
+        logger.error(
+            f"后台转写任务未处理异常: {background_task.get_name()}: {exception}",
+            exc_info=(type(exception), exception, exception.__traceback__),
+        )
+
+
+async def run_transcribe_task(task_id: str):
+    """FastAPI BackgroundTasks 入口：注册独立任务后立即返回。"""
+    background_task = asyncio.create_task(
+        _execute_transcribe_task(task_id),
+        name=f"transcribe:{task_id}",
+    )
+    _running_transcribe_tasks.add(background_task)
+    background_task.add_done_callback(_on_transcribe_task_done)
+    logger.info(f"[{task_id}] 后台转写任务已注册")
+
+
+async def _execute_transcribe_task(task_id: str):
+    """在 Uvicorn 主事件循环中执行排队和转写。"""
+    request_id_var.set(task_id)
+    acquired = False
+    semaphore = _get_task_semaphore()
     try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        loop = None
+        should_schedule = await asyncio.to_thread(_mark_task_queued, task_id)
+        if not should_schedule:
+            return
 
-    async def _wrapper():
+        logger.info(
+            f"[{task_id}] 等待并发信号量 "
+            f"(当前并发上限: {settings.task.max_concurrent})"
+        )
+        acquired = await _wait_for_task_slot(task_id, semaphore)
+        if not acquired:
+            return
+
+        logger.info(f"[{task_id}] 获得信号量，开始处理")
         await process_transcribe_task(task_id)
-
-    if loop and loop.is_running():
-        # 已在事件循环中，创建独立任务
-        asyncio.ensure_future(_wrapper())
-    else:
-        # 没有事件循环（不应出现），直接跑
-        asyncio.run(_wrapper())
+    except asyncio.CancelledError:
+        logger.info(f"[{task_id}] 后台调度被取消")
+        raise
+    except Exception as e:
+        logger.error(f"[{task_id}] 后台调度异常: {type(e).__name__}: {e}", exc_info=True)
+        await asyncio.to_thread(_mark_dispatch_failed, task_id, "任务调度异常，请稍后重试")
+    finally:
+        if acquired:
+            semaphore.release()
+            logger.info(f"[{task_id}] 已释放并发信号量")
 
 
 async def process_transcribe_task(task_id: str):
@@ -429,7 +579,8 @@ async def process_transcribe_task(task_id: str):
     # 用 task_id 作为后台任务的 request_id，让整个 pipeline 日志可串联
     request_id_var.set(task_id)
 
-    db = SessionLocal()
+    # 不在 commit 后自动过期 ORM 对象，便于在释放连接后继续使用已加载字段。
+    db = SessionLocal(expire_on_commit=False)
     heartbeat_guardian = None
 
     async def _heartbeat_guardian():
@@ -441,6 +592,7 @@ async def process_transcribe_task(task_id: str):
                 db.commit()
                 logger.debug(f"[{task_id}] guardian heartbeat ok")
             except Exception as e:
+                db.rollback()
                 logger.warning(f"[{task_id}] guardian heartbeat failed: {e}")
 
     try:
@@ -453,12 +605,12 @@ async def process_transcribe_task(task_id: str):
         if task.user_no:
             user_no_var.set(str(task.user_no))
 
-        # 检查任务是否已被取消
-        if task.status == TaskStatus.FAILED:
+        # 检查任务是否已被取消（排队期间可能被用户取消）
+        if task.status in (TaskStatus.FAILED,):
             logger.info(f"[{task_id}] Task already cancelled/failed, skipping")
             return
 
-        # 更新状态为处理中
+        # 更新状态为处理中（从 QUEUED 或 PENDING 转换）
         task.status = TaskStatus.PROCESSING
         db.commit()
 
@@ -473,6 +625,8 @@ async def process_transcribe_task(task_id: str):
                 if task.status == TaskStatus.FAILED:
                     logger.info(f"[{task_id}] Task cancelled before URL extraction")
                     return
+                # 结束 refresh 开启的事务，避免下载期间长期占用数据库连接。
+                db.commit()
 
                 # 重试时本地可能已下载过（URL任务重试时file_size被清零，只能检查文件是否存在且非空）
                 if task.file_path and Path(task.file_path).exists() and Path(task.file_path).stat().st_size > 0:
@@ -499,6 +653,7 @@ async def process_transcribe_task(task_id: str):
                 if task.status == TaskStatus.FAILED:
                     logger.info(f"[{task_id}] Task cancelled before OSS download")
                     return
+                db.commit()
 
                 # 查DB看是否已有真实文件路径（重试场景）
                 if task.file_path and "_uploading" not in task.file_path and Path(task.file_path).exists():
@@ -537,6 +692,7 @@ async def process_transcribe_task(task_id: str):
             if task.status == TaskStatus.FAILED:
                 logger.info(f"[{task_id}] Task cancelled before audio extraction")
                 return
+            db.commit()
 
             file_path = task.file_path
             audio_filename = sanitize_filename(Path(task.original_filename).stem) + ".wav"
@@ -582,6 +738,7 @@ async def process_transcribe_task(task_id: str):
             if task.status == TaskStatus.FAILED:
                 logger.info(f"[{task_id}] Task cancelled before ASR transcription")
                 return
+            db.commit()
 
             # Step 2: ASR 语音识别
             logger.info(f"[{task_id}] Starting ASR transcription with model={task.asr_model}...")
@@ -656,26 +813,45 @@ async def process_transcribe_task(task_id: str):
 
         except BusinessException as e:
             logger.warning(f"[{task_id}] Business error: {e.message}")
-            db.refresh(task)
-            if task.status == TaskStatus.FAILED:
-                logger.info(f"[{task_id}] Task already cancelled, not overwriting")
-                return
-            task.status = TaskStatus.FAILED
-            task.error_message = e.message
-            db.commit()
+            try:
+                existing = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+                if not existing:
+                    logger.info(f"[{task_id}] Task already deleted, skipping error update")
+                    return
+                if existing.status == TaskStatus.FAILED:
+                    logger.info(f"[{task_id}] Task already cancelled, not overwriting")
+                    return
+                existing.status = TaskStatus.FAILED
+                existing.error_message = e.message
+                db.commit()
+            except Exception as inner_e:
+                logger.error(f"[{task_id}] Failed to update task status after business error: {inner_e}")
+                db.rollback()
         except Exception as e:
             logger.error(f"[{task_id}] Task failed: {type(e).__name__}: {e}", exc_info=True)
-            db.refresh(task)
-            if task.status == TaskStatus.FAILED:
-                logger.info(f"[{task_id}] Task already cancelled, not overwriting")
-                return
-            task.status = TaskStatus.FAILED
-            task.error_message = "处理异常，请稍后重试"
-            db.commit()
+            try:
+                existing = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+                if not existing:
+                    logger.info(f"[{task_id}] Task already deleted, skipping error update")
+                    return
+                if existing.status == TaskStatus.FAILED:
+                    logger.info(f"[{task_id}] Task already cancelled, not overwriting")
+                    return
+                existing.status = TaskStatus.FAILED
+                existing.error_message = "处理异常，请稍后重试"
+                db.commit()
+            except Exception as inner_e:
+                logger.error(f"[{task_id}] Failed to update task status after error: {inner_e}")
+                db.rollback()
 
     except Exception as e:
         logger.error(f"[{task_id}] Unexpected error in task processing: {type(e).__name__}: {e}", exc_info=True)
+        await asyncio.to_thread(_mark_dispatch_failed, task_id, "任务处理异常，请稍后重试")
     finally:
         if heartbeat_guardian:
             heartbeat_guardian.cancel()
+            try:
+                await heartbeat_guardian
+            except asyncio.CancelledError:
+                pass
         db.close()

@@ -143,7 +143,7 @@ def _ensure_columns_exist():
                 conn.commit()
                 logger.info("task_type ENUM case fixed")
 
-        # 确保 status ENUM 包含 UPLOADING 值
+        # 确保 status ENUM 包含 UPLOADING 和 QUEUED 值
         if "status" in existing:
             cursor.execute(
                 "SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS "
@@ -152,14 +152,16 @@ def _ensure_columns_exist():
             )
             row = cursor.fetchone()
             enum_def = str(row[0]) if row else ""
-            if "UPLOADING" not in enum_def.upper():
-                logger.info("Adding UPLOADING to status ENUM")
+            enum_upper = enum_def.upper()
+            needs_update = "UPLOADING" not in enum_upper or "QUEUED" not in enum_upper
+            if needs_update:
+                logger.info("Adding UPLOADING/QUEUED to status ENUM")
                 # 根据当前 ENUM 大小写风格选择新定义
                 if "PENDING" in enum_def:  # 大写风格
-                    new_enum = "ENUM('UPLOADING','PENDING','PROCESSING','COMPLETED','FAILED')"
+                    new_enum = "ENUM('UPLOADING','PENDING','QUEUED','PROCESSING','COMPLETED','FAILED')"
                     default_val = "'PENDING'"
                 else:  # 小写风格
-                    new_enum = "ENUM('uploading','pending','processing','completed','failed')"
+                    new_enum = "ENUM('uploading','pending','queued','processing','completed','failed')"
                     default_val = "'pending'"
                 cursor.execute(
                     f"ALTER TABLE `transcribe_task` MODIFY COLUMN `status` "
@@ -167,7 +169,7 @@ def _ensure_columns_exist():
                     f"COMMENT '任务状态'"
                 )
                 conn.commit()
-                logger.info(f"status ENUM updated to include UPLOADING: {new_enum}")
+                logger.info(f"status ENUM updated: {new_enum}")
 
         cursor.close()
         conn.close()

@@ -23,7 +23,6 @@ from app.services.task_service import (
 )
 from app.services.rate_limit_service import check_rate_limit
 from app.services.quota_service import check_and_raise_if_quota_exceeded
-from app.services.anomaly_service import check_rapid_tasks, detect_and_alert
 from app.services.video_extractor_service import is_supported_url
 from app.services import oss_service
 from app.exceptions import BusinessException
@@ -74,16 +73,8 @@ def _cleanup_partial_upload(task: TranscribeTask) -> None:
 
 
 def _enforce_task_limits(db: Session, user: SysUser, asr_model: str = "doubao_v2") -> None:
-    """任务提交前统一检查：速率限制 + 异常检测 + 游客限制 + 配额"""
+    """任务提交前统一检查：速率限制 + 游客限制 + 配额"""
     check_rate_limit(db, user.user_no)
-
-    rapid_count = check_rapid_tasks(db, user.user_no)
-    if rapid_count >= settings.anomaly_detection.rapid_task_threshold:
-        detect_and_alert(db, user.user_no, "rapid_task", {
-            "count": rapid_count,
-            "window_seconds": settings.anomaly_detection.rapid_task_window_seconds,
-        })
-        raise BusinessException("操作过于频繁，请稍后再试", 429)
 
     # 每日次数限制（y2w ASR 任务不计入）
     need_phone = user.user_type != UserType.TOP and not (user.phone and user.phone_verified)
@@ -284,7 +275,12 @@ async def complete_chunked_upload(
 
     _, partial_path, final_path = _task_upload_paths(task)
     if task.status != TaskStatus.UPLOADING:
-        if task.status in {TaskStatus.PENDING, TaskStatus.PROCESSING, TaskStatus.COMPLETED} and final_path.exists():
+        if task.status in {
+            TaskStatus.PENDING,
+            TaskStatus.QUEUED,
+            TaskStatus.PROCESSING,
+            TaskStatus.COMPLETED,
+        } and final_path.exists():
             return {"task_id": task_id, "status": task.status.value, "message": "上传已完成"}
         raise HTTPException(status_code=400, detail=f"任务状态不正确，当前状态: {task.status.value}")
 
@@ -444,17 +440,18 @@ async def cancel_task(
     db: Session = Depends(get_db),
 ):
     """
-    取消进行中的任务：将 UPLOADING/PENDING/PROCESSING 状态的任务标记为 FAILED
+    取消进行中的任务：将 UPLOADING/PENDING/QUEUED/PROCESSING 状态的任务标记为 FAILED
 
     - 上传中 (uploading): 取消上传
     - 等待中 (pending): 取消排队
+    - 排队中 (queued): 取消排队
     - 转写中 (processing): 取消转写（后台任务会检测到并停止）
     """
     logger.info(f"取消任务: task_id={task_id}")
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
-    cancellable_statuses = {TaskStatus.UPLOADING, TaskStatus.PENDING, TaskStatus.PROCESSING}
+    cancellable_statuses = {TaskStatus.UPLOADING, TaskStatus.PENDING, TaskStatus.QUEUED, TaskStatus.PROCESSING}
     if task.status not in cancellable_statuses:
         raise HTTPException(status_code=400, detail=f"只能取消进行中的任务，当前状态: {task.status.value}")
     _check_task_ownership(task, user)
@@ -463,6 +460,7 @@ async def cancel_task(
     cancel_reasons = {
         TaskStatus.UPLOADING: "用户取消上传",
         TaskStatus.PENDING: "用户取消任务",
+        TaskStatus.QUEUED: "用户取消排队",
         TaskStatus.PROCESSING: "用户取消转写",
     }
     reason = cancel_reasons.get(task.status, "用户取消任务")

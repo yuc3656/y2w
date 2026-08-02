@@ -236,7 +236,7 @@ const statusOptions = [
 function categoryLabel(value) { return categoryOptions.find(item => item.value === value)?.label || value }
 function statusLabel(value) { return statusOptions.find(item => item.value === value)?.label || value }
 function statusClass(value) { return `status-${String(value || '').toLowerCase()}` }
-function taskStatusLabel(value) { return ({ uploading: '上传中', pending: '等待中', processing: '处理中', completed: '已完成', failed: '失败' })[value] || value || '-' }
+function taskStatusLabel(value) { return ({ uploading: '上传中', pending: '等待中', queued: '排队中', processing: '处理中', completed: '已完成', failed: '失败' })[value] || value || '-' }
 function formatTime(value) { return value ? new Date(value).toLocaleString('zh-CN') : '-' }
 function formatRelative(value) {
   if (!value) return '-'

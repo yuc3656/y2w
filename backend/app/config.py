@@ -179,6 +179,11 @@ class RateLimitConfig(BaseModel):
     per_day: int = 60
 
 
+class TaskConfig(BaseModel):
+    """任务处理配置"""
+    max_concurrent: int = Field(default=10, ge=1, le=100, description="最大并发转写任务数")
+
+
 class AnomalyDetectionConfig(BaseModel):
     """异常检测配置"""
     rapid_task_threshold: int = 5
@@ -258,6 +263,7 @@ class AppConfig(BaseModel):
     guest_limits: GuestLimitsConfig = GuestLimitsConfig()
     user_quota: UserQuotaConfig = UserQuotaConfig()
     rate_limit: RateLimitConfig = RateLimitConfig()
+    task: TaskConfig = TaskConfig()
     anomaly_detection: AnomalyDetectionConfig = AnomalyDetectionConfig()
     email: EmailConfig = EmailConfig()
     feedback: FeedbackConfig = FeedbackConfig()
@@ -307,21 +313,24 @@ def _load_env_file(env_path: Optional[str] = None) -> None:
 
 
 def _resolve_env_vars(data):
-    """递归解析数据中的 ${ENV_VAR} 占位符，替换为环境变量值"""
-    pattern = re.compile(r"\$\{(\w+)\}")
+    """递归解析数据中的 ${ENV_VAR} 或 ${ENV_VAR:default} 占位符，替换为环境变量值"""
+    pattern = re.compile(r"\$\{(\w+)(?::([^}]*))?\}")
 
     if isinstance(data, dict):
         return {k: _resolve_env_vars(v) for k, v in data.items()}
     elif isinstance(data, list):
         return [_resolve_env_vars(item) for item in data]
     elif isinstance(data, str):
-        # 处理字符串中可能包含的 ${...} 引用
+        # 处理字符串中可能包含的 ${...} 或 ${...:default} 引用
         def replacer(match):
             var_name = match.group(1)
+            default_value = match.group(2)  # 可能为 None
             value = os.environ.get(var_name)
             if value is None:
+                if default_value is not None:
+                    return default_value  # 使用默认值
                 print(f"[警告] 环境变量 {var_name} 未设置")
-                return match.group(0)  # 未找到则保留原值
+                return match.group(0)  # 未找到且无默认值则保留原值
             return value
 
         return pattern.sub(replacer, data)

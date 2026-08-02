@@ -207,10 +207,10 @@
               <div class="status-spin-border"></div>
               <span class="status-badge status-processing">转写中</span>
             </div>
-            <!-- 等待中：旋转边框（更慢更淡）+毛玻璃 -->
-            <div v-else-if="row.status === 'pending'" class="status-spin-wrapper status-spin-slow">
+            <!-- 排队中/等待中：旋转边框（更慢更淡）+毛玻璃 -->
+            <div v-else-if="row.status === 'pending' || row.status === 'queued'" class="status-spin-wrapper status-spin-slow">
               <div class="status-spin-border status-spin-border-muted"></div>
-              <span class="status-badge status-pending">等待中</span>
+              <span class="status-badge status-pending">{{ row.status === 'queued' ? '排队中' : '等待中' }}</span>
             </div>
             <!-- 失败：悬浮显示错误信息 -->
             <el-tooltip
@@ -320,7 +320,7 @@
                 查看
               </el-button>
               <el-button
-                v-if="row.status === 'uploading' || row.status === 'pending'"
+                v-if="row.status === 'uploading' || row.status === 'pending' || row.status === 'queued'"
                 size="small"
                 @click="handleCancelTask(row.task_id, row.status)"
                 class="action-btn action-btn-cancel"
@@ -391,7 +391,7 @@ const tasks = ref([])
 const getOperationButtonCount = (task) => {
   let count = 1 // 删除
 
-  if (task.status === 'completed' || task.status === 'uploading' || task.status === 'pending') {
+  if (task.status === 'completed' || task.status === 'uploading' || task.status === 'pending' || task.status === 'queued') {
     count += 1 // 查看或取消
   }
   if (task.status === 'failed') {
@@ -782,7 +782,7 @@ async function handleCancelTask(taskId, status) {
     }
     stopHeartbeat(taskId)
     await api.post(`/tasks/${taskId}/cancel`)
-    const labelMap = { uploading: '上传', pending: '任务' }
+    const labelMap = { uploading: '上传', pending: '任务', queued: '排队' }
     ElMessage.success(`${labelMap[status] || '任务'}已取消`)
     delete uploadingTasks[taskId]
     loadTasks()
@@ -945,7 +945,7 @@ function startPolling() {
   if (pollTimer) return
   pollTimer = setInterval(() => {
     const activeTasks = tasks.value.filter(
-      (t) => t.status === 'uploading' || t.status === 'pending' || t.status === 'processing'
+      (t) => t.status === 'uploading' || t.status === 'pending' || t.status === 'queued' || t.status === 'processing'
     )
     if (activeTasks.length > 0) {
       loadTasks({ silent: true })
@@ -990,6 +990,7 @@ function statusLabel(status) {
   const map = {
     uploading: '上传中',
     pending: '等待中',
+    queued: '排队中',
     processing: '转写中',
     completed: '已完成',
     failed: '失败',
@@ -1001,6 +1002,7 @@ function statusClass(status) {
   const map = {
     uploading: 'status-uploading',
     pending: 'status-pending',
+    queued: 'status-pending',
     processing: 'status-processing',
     completed: 'status-completed',
     failed: 'status-failed',
@@ -1020,9 +1022,9 @@ function beforeUnloadHandler(e) {
 onMounted(async () => {
   await loadTasks()
   // 如果页面加载时已有活跃任务，自动启动轮询（只拉列表，不发心跳）
-  // uploading/pending/processing 的清理全由后端定时任务负责（90秒无心跳自动标记失败）
+  // uploading/pending/queued/processing 的清理全由后端定时任务负责（90秒无心跳自动标记失败）
   const hasActive = tasks.value.some(
-    (t) => t.status === 'uploading' || t.status === 'pending' || t.status === 'processing'
+    (t) => t.status === 'uploading' || t.status === 'pending' || t.status === 'queued' || t.status === 'processing'
   )
   if (hasActive) startPolling()
   loadAsrModels()

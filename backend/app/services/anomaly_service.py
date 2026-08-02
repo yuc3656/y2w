@@ -51,17 +51,6 @@ def detect_and_alert(db: Session, user_no: int | None, anomaly_type: str, detail
         logger.error(f"Failed to send anomaly email: {e}")
 
 
-def check_rapid_tasks(db: Session, user_no: int) -> int:
-    """检查用户在窗口期内提交的任务数，返回数量"""
-    cfg = settings.anomaly_detection
-    window_start = datetime.now() - timedelta(seconds=cfg.rapid_task_window_seconds)
-    from app.models.task import TranscribeTask
-    return db.query(TranscribeTask).filter(
-        TranscribeTask.user_no == user_no,
-        TranscribeTask.created_at >= window_start,
-    ).count()
-
-
 def check_mass_register(db: Session, ip: str) -> int:
     """检查同 IP 在窗口期内的注册数，返回数量"""
     cfg = settings.anomaly_detection

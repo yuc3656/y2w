@@ -79,6 +79,9 @@ rate_limit:
   per_hour: ${Y2W_RATE_PER_HOUR}
   per_day: ${Y2W_RATE_PER_DAY}
 
+task:
+  max_concurrent: ${Y2W_TASK_MAX_CONCURRENT:10}
+
 anomaly_detection:
   rapid_task_threshold: 5
   rapid_task_window_seconds: 60

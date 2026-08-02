@@ -1,6 +1,6 @@
 """过期任务清理定时任务
 
-每 20 秒检查一次超时任务。上传任务按真实进度判断，后台任务按守护心跳判断。
+每 20 秒检查一次超时任务。上传任务按真实进度判断，排队和处理任务按守护心跳判断。
 """
 
 import logging
@@ -21,6 +21,7 @@ TASK_STALE_THRESHOLD = timedelta(seconds=60)
 STATUS_MSG = {
     TaskStatus.UPLOADING: "上传",
     TaskStatus.PENDING: "等待处理",
+    TaskStatus.QUEUED: "排队等待",
     TaskStatus.PROCESSING: "转写",
 }
 
@@ -47,7 +48,7 @@ def _cleanup_stale_partial_upload(task: TranscribeTask) -> None:
 
 
 def _find_stale_tasks(db, now: datetime) -> list[TranscribeTask]:
-    """按状态使用不同阈值：上传看进度，后台处理看 guardian 心跳。"""
+    """按状态使用不同阈值：上传看进度，排队和后台处理看 guardian 心跳。"""
     upload_cutoff = now - timedelta(seconds=settings.storage.upload_stale_timeout_seconds)
     task_cutoff = now - TASK_STALE_THRESHOLD
     return db.query(TranscribeTask).filter(
@@ -57,7 +58,11 @@ def _find_stale_tasks(db, now: datetime) -> list[TranscribeTask]:
                 TranscribeTask.updated_at < upload_cutoff,
             ),
             and_(
-                TranscribeTask.status.in_([TaskStatus.PENDING, TaskStatus.PROCESSING]),
+                TranscribeTask.status.in_([
+                    TaskStatus.PENDING,
+                    TaskStatus.QUEUED,
+                    TaskStatus.PROCESSING,
+                ]),
                 TranscribeTask.updated_at < task_cutoff,
             ),
         )
@@ -102,6 +107,15 @@ def cleanup_stale_tasks_on_startup():
     db = SessionLocal()
     try:
         stale_tasks = _find_stale_tasks(db, datetime.now())
+
+        # 补充：QUEUED 状态（排队等待信号量）也一并清理
+        queued_tasks = db.query(TranscribeTask).filter(
+            TranscribeTask.status == TaskStatus.QUEUED,
+        ).all()
+        seen = {t.task_id for t in stale_tasks}
+        for t in queued_tasks:
+            if t.task_id not in seen:
+                stale_tasks.append(t)
 
         if not stale_tasks:
             return
