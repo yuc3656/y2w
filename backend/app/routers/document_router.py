@@ -16,7 +16,7 @@ from app.services.document_service import (
     create_library, update_library, soft_delete_library,
     get_library_detail, list_my_libraries, list_shared_libraries,
     pin_library, update_library_sort,
-    add_item, list_items, update_item, delete_item,
+    add_item, list_items, list_reader_items, update_item, delete_item,
     pin_item, update_item_sort,
     bookmark_library, remove_bookmark, list_bookmarks,
     list_my_reviews, list_pending_reviews, approve_review, reject_review,
@@ -256,6 +256,17 @@ async def item_list(
 ):
     logger.info(f"获取文档列表: lib_id={lib_id}, page={page}")
     return list_items(db, lib_id, user.user_no if user else None, page, page_size, sort_by)
+
+
+@router.get("/libraries/{lib_id}/reader-items", summary="连续阅读轻量目录")
+async def reader_item_list(
+    lib_id: int,
+    sort_by: str = Query("title", description="created/title/custom"),
+    user: Optional[SysUser] = Depends(get_optional_user_dep),
+    db: Session = Depends(get_db),
+):
+    logger.info("获取连续阅读目录: lib_id=%s, sort_by=%s", lib_id, sort_by)
+    return list_reader_items(db, lib_id, user.user_no if user else None, sort_by)
 
 
 @router.put("/items/{item_id}", summary="编辑文档元数据")

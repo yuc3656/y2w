@@ -67,7 +67,9 @@
         </div>
         <div class="note-preview-shell">
           <MdPreview
+            ref="mdPreviewRef"
             class="note-md-preview"
+            :editor-id="notePreviewId"
             :model-value="note.content"
             language="zh-CN"
             theme="dark"
@@ -101,6 +103,43 @@
       accept=".md,.markdown,.txt,text/markdown,text/plain"
       @change="handleImport"
     />
+
+    <Teleport to="body">
+      <button
+        v-if="catalogOpen"
+        class="note-catalog-backdrop"
+        type="button"
+        aria-label="关闭笔记目录"
+        @click="closeCatalog"
+      ></button>
+      <aside v-if="catalogOpen" class="note-catalog-panel" aria-label="笔记目录">
+        <header class="note-catalog-header">
+          <div>
+            <strong>笔记目录</strong>
+            <span>点击标题快速定位</span>
+          </div>
+          <button type="button" title="关闭笔记目录" aria-label="关闭笔记目录" @click="closeCatalog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+        <div class="note-catalog-content">
+          <MdCatalog
+            v-if="catalogHasHeadings"
+            :editor-id="notePreviewId"
+            :scroll-element="catalogScrollElement"
+            theme="dark"
+            :offset-top="84"
+            :scroll-element-offset-top="76"
+            :catalog-max-depth="4"
+          />
+          <div v-else class="note-catalog-empty">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14"/></svg>
+            <span>本篇笔记暂无目录</span>
+            <small>添加 Markdown 标题后会自动生成</small>
+          </div>
+        </div>
+      </aside>
+    </Teleport>
   </section>
 </template>
 
@@ -109,7 +148,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import DOMPurify from 'dompurify'
-import { MdEditor, MdPreview, config } from 'md-editor-v3'
+import { MdCatalog, MdEditor, MdPreview, config } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 import mermaid from 'mermaid'
 import api from '../utils/api.js'
@@ -142,11 +181,17 @@ const editing = ref(false)
 const loadError = ref('')
 const fileInput = ref(null)
 const mdEditorRef = ref(null)
+const mdPreviewRef = ref(null)
+const catalogOpen = ref(false)
+const catalogHasHeadings = ref(false)
+const catalogScrollElement = ref(null)
 let fullscreenObserver = null
+let noteLoadPromise = null
 
 const originalContent = computed(() => note.value?.content ?? '')
 const dirty = computed(() => editing.value && (!note.value?.exists || draft.value !== originalContent.value))
 const draftBytes = computed(() => new TextEncoder().encode(draft.value).length)
+const notePreviewId = computed(() => `task-note-preview-${String(props.taskId).replace(/[^a-zA-Z0-9_-]/g, '-')}`)
 
 function sanitizeMarkdownHtml(html) {
   // 用 DOMParser 提取 mermaid 容器，绕过 DOMPurify 对 SVG 内容的限制
@@ -189,24 +234,54 @@ function noteParams() {
 }
 
 async function loadNote() {
-  loading.value = true
-  loadError.value = ''
+  if (noteLoadPromise) return noteLoadPromise
+  noteLoadPromise = (async () => {
+    loading.value = true
+    loadError.value = ''
+    try {
+      note.value = await api.get(`/tasks/${props.taskId}/note`, { params: noteParams() })
+      draft.value = note.value.content ?? ''
+      loaded.value = true
+      editing.value = false
+    } catch (error) {
+      loadError.value = error.message || '无法加载笔记'
+    } finally {
+      loading.value = false
+    }
+  })()
   try {
-    note.value = await api.get(`/tasks/${props.taskId}/note`, { params: noteParams() })
-    draft.value = note.value.content ?? ''
-    loaded.value = true
-    editing.value = false
-  } catch (error) {
-    loadError.value = error.message || '无法加载笔记'
+    return await noteLoadPromise
   } finally {
-    loading.value = false
+    noteLoadPromise = null
   }
 }
 
 function startEditing() {
   if (!note.value?.can_edit) return
+  closeCatalog()
   draft.value = note.value.content ?? ''
   editing.value = true
+}
+
+function closeCatalog() {
+  catalogOpen.value = false
+}
+
+async function refreshCatalogHeadings() {
+  await nextTick()
+  await new Promise(resolve => requestAnimationFrame(resolve))
+  const previewElement = mdPreviewRef.value?.$el
+  catalogHasHeadings.value = Boolean(
+    previewElement?.querySelector?.('.md-editor-preview h1, .md-editor-preview h2, .md-editor-preview h3, .md-editor-preview h4'),
+  )
+}
+
+async function openCatalog() {
+  if (!loaded.value) await loadNote()
+  if (!note.value?.exists || editing.value) return false
+  catalogOpen.value = true
+  await refreshCatalogHeadings()
+  return true
 }
 
 async function confirmDiscard() {
@@ -331,6 +406,7 @@ async function removeNote() {
   try {
     await api.delete(`/tasks/${props.taskId}/note`, { params: { version: note.value.version } })
     note.value = { exists: false, content: null, version: null, created_at: null, updated_at: null, can_edit: true }
+    closeCatalog()
     draft.value = ''
     editing.value = false
     ElMessage.success('笔记已删除')
@@ -413,6 +489,7 @@ async function observeEditorFullscreen() {
 
 watch(() => props.active, (active) => {
   if (active && !loaded.value && !loading.value) loadNote()
+  if (!active) closeCatalog()
 }, { immediate: true })
 
 watch(editing, (isEditing) => {
@@ -420,19 +497,175 @@ watch(editing, (isEditing) => {
   else clearFullscreenObserver()
 })
 
+watch(() => note.value?.content, refreshCatalogHeadings, { flush: 'post' })
+
+function handleCatalogKeydown(event) {
+  if (event.key === 'Escape') closeCatalog()
+}
+
 onBeforeRouteLeave(async () => await confirmDiscard())
 window.addEventListener('beforeunload', handleBeforeUnload)
+window.addEventListener('keydown', handleCatalogKeydown)
+catalogScrollElement.value = document.documentElement
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', handleBeforeUnload)
+  window.removeEventListener('keydown', handleCatalogKeydown)
   clearFullscreenObserver()
 })
 
-defineExpose({ confirmDiscard })
+defineExpose({ confirmDiscard, openCatalog, closeCatalog })
 </script>
 
 <style scoped>
 .task-note-panel {
   min-height: 220px;
+}
+
+.note-catalog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 69;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+
+.note-catalog-panel {
+  position: fixed;
+  z-index: 70;
+  top: 50%;
+  left: 54px;
+  width: min(270px, calc(100vw - 72px));
+  max-height: min(72vh, 640px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(42,219,92,.18);
+  border-radius: 13px;
+  color: var(--y2w-text);
+  background: rgba(24,24,24,.88);
+  box-shadow: 0 16px 42px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.05);
+  backdrop-filter: blur(20px);
+  transform: translateY(-50%);
+}
+
+.note-catalog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 13px;
+  border-bottom: 1px solid rgba(255,255,255,.07);
+}
+
+.note-catalog-header > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.note-catalog-header strong {
+  color: var(--y2w-text-h);
+  font-size: 13px;
+}
+
+.note-catalog-header span {
+  margin-top: 2px;
+  color: var(--y2w-text-muted);
+  font-size: 10px;
+}
+
+.note-catalog-header button {
+  width: 27px;
+  height: 27px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 7px;
+  color: var(--y2w-text-muted);
+  background: rgba(255,255,255,.03);
+  cursor: pointer;
+}
+
+.note-catalog-header button:hover {
+  color: var(--y2w-green);
+  border-color: rgba(42,219,92,.25);
+}
+
+.note-catalog-header svg,
+.note-catalog-empty svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.note-catalog-content {
+  min-height: 140px;
+  overflow-y: auto;
+  padding: 9px 8px 12px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,.16) transparent;
+}
+
+.note-catalog-content::-webkit-scrollbar { width: 6px; }
+.note-catalog-content::-webkit-scrollbar-track { background: transparent; }
+.note-catalog-content::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: rgba(255,255,255,.16);
+  background-clip: padding-box;
+}
+
+.note-catalog-content :deep(.md-editor-catalog) {
+  --md-color: #aaa;
+  --md-bk-color: transparent;
+  font: 400 12px var(--y2w-font);
+}
+
+.note-catalog-content :deep(.md-editor-catalog-indicator) {
+  width: 3px;
+  background: var(--y2w-green);
+}
+
+.note-catalog-content :deep(.md-editor-catalog-active > span),
+.note-catalog-content :deep(.md-editor-catalog-link span:hover) {
+  color: var(--y2w-green-light);
+}
+
+.note-catalog-empty {
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--y2w-text-muted);
+  text-align: center;
+}
+
+.note-catalog-empty svg { width: 22px; height: 22px; opacity: .65; }
+.note-catalog-empty span { color: var(--y2w-text); font-size: 12px; }
+.note-catalog-empty small { color: #6f6f6f; font-size: 10px; }
+
+@media (max-width: 900px) {
+  .note-catalog-backdrop { background: rgba(0,0,0,.52); }
+  .note-catalog-panel {
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(86vw, 340px);
+    max-height: none;
+    border-radius: 0 14px 14px 0;
+    background: rgba(24,24,24,.96);
+    transform: none;
+  }
 }
 
 .note-toolbar {

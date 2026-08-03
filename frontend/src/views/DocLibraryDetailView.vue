@@ -42,7 +42,7 @@
               </svg>
             </div>
           </div>
-          <div class="item-body" @click="goTask(it.task_id)">
+          <div class="item-body" @click="goTask(it)">
             <p class="item-title">
               <span v-if="it.asr_model === 'sensevoice'" class="asr-tag asr-y2w">Y2W</span>
               <span v-else-if="it.asr_model" class="asr-tag asr-doubao">豆包</span>
@@ -274,7 +274,8 @@ const items = ref([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = 50
-const sortBy = ref('title')
+const initialSort = ['created', 'title', 'custom'].includes(route.query.sort_by) ? route.query.sort_by : 'title'
+const sortBy = ref(initialSort)
 const showAddDialog = ref(false)
 const selectedTask = ref(null)
 const filterKeyword = ref('')
@@ -517,8 +518,16 @@ async function handlePinCmd(it, cmd) {
   }
 }
 
-function goTask(taskId) {
-  router.push({ path: `/task/${taskId}`, query: { lib_id: libId } })
+function goTask(item) {
+  router.push({
+    path: `/task/${item.task_id}`,
+    query: {
+      lib_id: libId,
+      item_id: item.id,
+      sort_by: sortBy.value,
+      ...(route.query.tab ? { tab: route.query.tab } : {}),
+    },
+  })
 }
 
 onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.clean-back .el-page-header__back').forEach(el => { el.removeAttribute('role'); el.removeAttribute('tabindex'); }) }) })

@@ -1,13 +1,28 @@
 <template>
   <div class="task-detail-view" v-loading="loading">
-    <el-page-header @back="router.back()" class="anim-fade-up clean-back">
+    <el-page-header @back="handleBack" class="anim-fade-up clean-back">
       <template #icon><el-icon><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg></el-icon></template>
       <template #content>
-        <span class="page-title">任务详情</span>
+        <span class="page-title">{{ readerLibrary?.title || '任务详情' }}</span>
       </template>
     </el-page-header>
 
-    <div v-if="task" class="task-content">
+    <div v-if="task || readerActive" class="reader-layout">
+      <LibraryReaderSidebar
+        v-if="readerActive"
+        :library="readerLibrary"
+        :items="readerItems"
+        :current-item-id="readerCurrentItem?.item_id"
+        :previous-item="readerPreviousItem"
+        :next-item="readerNextItem"
+        :loading="readerLoading"
+        :has-note="Boolean(task?.content_availability?.note)"
+        @navigate="navigateReaderItem"
+        @back="handleBack"
+        @note-catalog="openNoteCatalog"
+      />
+
+      <div v-if="task" ref="taskContentRef" class="task-content">
       <!-- 基本信息 -->
       <el-card class="info-card anim-fade-up-d1" shadow="hover">
         <template #header>
@@ -150,22 +165,14 @@
           <TaskNotePanel
             v-if="notePanelOpened"
             v-show="viewMode === 'note'"
+            :key="`${taskId}:${libId || ''}`"
             ref="notePanelRef"
             :task-id="taskId"
             :lib-id="libId"
             :active="viewMode === 'note'"
           />
 
-        <!-- 原始转写 -->
-          <div v-show="viewMode === 'raw'" class="text-content">
-            <div class="hover-actions">
-              <button class="text-act-btn" @click="copyText(task.transcript, '转写内容')" title="复制">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                复制
-              </button>
-            </div>
-            <pre>{{ task.transcript || '暂无转写内容' }}</pre>
-          </div>
+        <!-- 优化文本 -->
           <div v-show="viewMode === 'optimized'" class="text-content">
             <div class="hover-actions">
               <button v-if="isOwner && !task.optimized_text && task.status === 'completed'" class="text-act-btn retry-opt-btn" @click="handleRetryOptimization" :disabled="retryingOpt" title="重新生成">
@@ -178,6 +185,16 @@
               </button>
             </div>
             <pre>{{ task.optimized_text || '暂无优化文本' }}</pre>
+          </div>
+          <!-- 原始转写 -->
+          <div v-show="viewMode === 'raw'" class="text-content">
+            <div class="hover-actions">
+              <button class="text-act-btn" @click="copyText(task.transcript, '转写内容')" title="复制">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                复制
+              </button>
+            </div>
+            <pre>{{ task.transcript || '暂无转写内容' }}</pre>
           </div>
           <div v-show="viewMode === 'utterances'" class="utterances-content">
             <el-timeline v-if="task.utterances && task.utterances.length">
@@ -233,38 +250,61 @@
         </div>
       </el-card>
 
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, defineAsyncComponent, onMounted, onUnmounted, nextTick } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { ref, computed, defineAsyncComponent, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '../utils/api.js'
 import { authState } from '../utils/auth'
+import LibraryReaderSidebar from '../components/LibraryReaderSidebar.vue'
+import { useLibraryReaderContext } from '../composables/useLibraryReaderContext.js'
 
 const route = useRoute()
 const router = useRouter()
-const taskId = route.params.taskId
-const libId = route.query.lib_id
+const taskId = computed(() => String(route.params.taskId || ''))
+const libId = computed(() => route.query.lib_id || null)
 const TaskNotePanel = defineAsyncComponent(() => import('../components/TaskNotePanel.vue'))
+const {
+  active: readerActive,
+  loading: readerLoading,
+  error: readerError,
+  library: readerLibrary,
+  items: readerItems,
+  sortBy: readerSortBy,
+  currentItem: readerCurrentItem,
+  previousItem: readerPreviousItem,
+  nextItem: readerNextItem,
+  routeForItem,
+} = useLibraryReaderContext(route, router)
 
 const task = ref(null)
+const taskContentRef = ref(null)
 const isOwner = computed(() => Boolean(authState.user && task.value?.user_no === authState.user.user_no))
 const loading = ref(false)
 const infoExpanded = ref(false)
 const viewMode = ref('raw')
 const viewTabs = [
   { value: 'note', label: '笔记' },
-  { value: 'raw', label: '原始转写' },
   { value: 'optimized', label: '优化文本' },
+  { value: 'raw', label: '原始转写' },
   { value: 'utterances', label: '逐句时间轴' },
 ]
+const viewPriority = viewTabs.map(tab => tab.value)
 const viewTabIndex = computed(() => viewTabs.findIndex(t => t.value === viewMode.value))
 const notePanelOpened = ref(false)
 const notePanelRef = ref(null)
+const pendingNoteCatalogOpen = ref(false)
 let pollTimer = null
+let optimizationPollTimer = null
+let optimizationTimeoutTimer = null
+let taskRequestSequence = 0
+let preferredViewForNextTask = null
+let initializedViewTaskId = ''
 const retrying = ref(false)
 const retryingOpt = ref(false)
 
@@ -278,11 +318,26 @@ async function changeViewMode(nextMode) {
   viewMode.value = nextMode
 }
 
+async function flushPendingNoteCatalog() {
+  if (!pendingNoteCatalogOpen.value || viewMode.value !== 'note' || !notePanelRef.value) return
+  pendingNoteCatalogOpen.value = false
+  await notePanelRef.value.openCatalog()
+}
+
+async function openNoteCatalog() {
+  pendingNoteCatalogOpen.value = true
+  if (viewMode.value !== 'note') await changeViewMode('note')
+  else notePanelOpened.value = true
+  await nextTick()
+  await flushPendingNoteCatalog()
+}
+
 async function handleRetry() {
   retrying.value = true
   try {
-    await api.post(`/tasks/${taskId}/retry`)
+    await api.post(`/tasks/${taskId.value}/retry`)
     ElMessage.success('任务已重新提交')
+    initializedViewTaskId = ''
     await loadTask()
   } catch (e) {
     ElMessage.error(e.message || '重试失败')
@@ -292,21 +347,28 @@ async function handleRetry() {
 
 async function handleRetryOptimization() {
   retryingOpt.value = true
+  const retryTaskId = taskId.value
   try {
-    await api.post(`/tasks/${taskId}/retry-optimization`)
+    await api.post(`/tasks/${retryTaskId}/retry-optimization`)
     ElMessage.success('优化文本重新生成中，请稍候...')
     // 轮询等待优化完成
-    const poll = setInterval(async () => {
+    stopOptimizationPolling()
+    optimizationPollTimer = setInterval(async () => {
+      if (taskId.value !== retryTaskId) {
+        stopOptimizationPolling()
+        retryingOpt.value = false
+        return
+      }
       await loadTask()
       if (task.value?.optimized_text) {
-        clearInterval(poll)
+        stopOptimizationPolling()
         retryingOpt.value = false
         ElMessage.success('优化文本已生成')
       }
     }, 3000)
     // 60秒超时
-    setTimeout(() => {
-      clearInterval(poll)
+    optimizationTimeoutTimer = setTimeout(() => {
+      stopOptimizationPolling()
       retryingOpt.value = false
     }, 60000)
   } catch (e) {
@@ -315,22 +377,50 @@ async function handleRetryOptimization() {
   }
 }
 
+function isViewAvailable(taskData, mode) {
+  const availability = taskData?.content_availability || {}
+  if (mode === 'note') return Boolean(availability.note)
+  if (mode === 'optimized') return Boolean(availability.optimized ?? taskData?.optimized_text)
+  if (mode === 'raw') return Boolean(availability.raw ?? taskData?.transcript)
+  if (mode === 'utterances') return Boolean(availability.utterances ?? taskData?.utterances?.length)
+  return false
+}
+
+function initializeViewMode(taskData) {
+  const preferred = preferredViewForNextTask
+  const selected = preferred && isViewAvailable(taskData, preferred)
+    ? preferred
+    : viewPriority.find(mode => isViewAvailable(taskData, mode)) || 'raw'
+  viewMode.value = selected
+  notePanelOpened.value = selected === 'note'
+  initializedViewTaskId = taskData.task_id
+  preferredViewForNextTask = null
+}
+
 async function loadTask() {
-  loading.value = true
+  const requestedTaskId = taskId.value
+  const currentRequest = ++taskRequestSequence
+  if (!task.value || task.value.task_id !== requestedTaskId) loading.value = true
   try {
     const params = {}
-    if (libId) params.lib_id = libId
-    task.value = await api.get(`/tasks/${taskId}`, { params })
+    if (libId.value) params.lib_id = libId.value
+    const data = await api.get(`/tasks/${requestedTaskId}`, { params })
+    if (currentRequest !== taskRequestSequence || requestedTaskId !== taskId.value) return
+    task.value = data
+    if (data.status === 'completed' && initializedViewTaskId !== data.task_id) {
+      initializeViewMode(data)
+    }
     // 如果正在处理，继续轮询
-    if (task.value.status === 'pending' || task.value.status === 'queued' || task.value.status === 'processing') {
+    if (data.status === 'pending' || data.status === 'queued' || data.status === 'processing') {
       startPolling()
     } else {
       stopPolling()
     }
   } catch (e) {
+    if (currentRequest !== taskRequestSequence) return
     ElMessage.error(e.message || '加载任务详情失败')
   } finally {
-    loading.value = false
+    if (currentRequest === taskRequestSequence) loading.value = false
   }
 }
 
@@ -346,10 +436,21 @@ function stopPolling() {
   }
 }
 
+function stopOptimizationPolling() {
+  if (optimizationPollTimer) {
+    clearInterval(optimizationPollTimer)
+    optimizationPollTimer = null
+  }
+  if (optimizationTimeoutTimer) {
+    clearTimeout(optimizationTimeoutTimer)
+    optimizationTimeoutTimer = null
+  }
+}
+
 async function downloadResult(format) {
   try {
-    const qs = libId ? `?lib_id=${libId}` : ''
-    const resp = await fetch(`/api/tasks/${taskId}/download/${format}${qs}`)
+    const qs = libId.value ? `?${new URLSearchParams({ lib_id: libId.value })}` : ''
+    const resp = await fetch(`/api/tasks/${taskId.value}/download/${format}${qs}`)
     if (!resp.ok) {
       ElMessage.error('下载失败，文件不存在')
       return
@@ -420,13 +521,82 @@ function statusLabel(status) {
   return map[status] || status
 }
 
-onMounted(() => { loadTask(); nextTick(() => { document.querySelectorAll('.clean-back .el-page-header__back').forEach(el => { el.removeAttribute('role'); el.removeAttribute('tabindex'); }) }) })
-onUnmounted(stopPolling)
+function navigateReaderItem(item) {
+  if (!item) return
+  router.push(routeForItem(item))
+}
+
+function handleBack() {
+  if (libId.value) {
+    router.push({
+      path: `/library/${libId.value}`,
+      query: {
+        sort_by: readerSortBy.value,
+        ...(route.query.tab ? { tab: route.query.tab } : {}),
+      },
+    })
+    return
+  }
+  router.back()
+}
+
+function scrollTaskContentIntoView() {
+  if (!taskContentRef.value) return
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+onBeforeRouteUpdate(async (to, from) => {
+  const taskChanged = String(to.params.taskId || '') !== String(from.params.taskId || '')
+  const libraryChanged = String(to.query.lib_id || '') !== String(from.query.lib_id || '')
+  if ((taskChanged || libraryChanged) && viewMode.value === 'note' && notePanelRef.value) {
+    return await notePanelRef.value.confirmDiscard()
+  }
+  return true
+})
+
+watch([taskId, libId], async ([newTaskId], oldValues = []) => {
+  const oldTaskId = oldValues[0]
+  preferredViewForNextTask = oldTaskId && oldTaskId !== newTaskId ? viewMode.value : null
+  taskRequestSequence += 1
+  stopPolling()
+  stopOptimizationPolling()
+  task.value = null
+  notePanelOpened.value = false
+  pendingNoteCatalogOpen.value = false
+  initializedViewTaskId = ''
+  infoExpanded.value = false
+  retrying.value = false
+  retryingOpt.value = false
+  await loadTask()
+  if (oldTaskId && oldTaskId !== newTaskId) {
+    await nextTick()
+    scrollTaskContentIntoView()
+  }
+}, { immediate: true })
+
+watch(readerError, value => {
+  if (value) ElMessage.warning(value)
+})
+
+watch([notePanelRef, viewMode], flushPendingNoteCatalog, { flush: 'post' })
+
+onMounted(() => { nextTick(() => { document.querySelectorAll('.clean-back .el-page-header__back').forEach(el => { el.removeAttribute('role'); el.removeAttribute('tabindex'); }) }) })
+onUnmounted(() => {
+  stopPolling()
+  stopOptimizationPolling()
+})
 </script>
 
 <style scoped>
 .task-detail-view {
   min-height: 400px;
+}
+
+.reader-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  margin-top: 24px;
 }
 
 .page-title {
@@ -437,7 +607,8 @@ onUnmounted(stopPolling)
 }
 
 .task-content {
-  margin-top: 24px;
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -739,6 +910,10 @@ onUnmounted(stopPolling)
     width: 100% !important;
     margin-left: 0 !important;
   }
+}
+
+@media (max-width: 900px) {
+  .reader-layout { display: block; }
 }
 
 /* -- Misc -- */

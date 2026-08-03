@@ -402,6 +402,36 @@ def list_items(db: Session, library_id: int, viewer_no: Optional[int] = None,
     }
 
 
+def list_reader_items(db: Session, library_id: int, viewer_no: Optional[int] = None,
+                      sort_by: str = "title", max_items: int = 500) -> dict:
+    """返回连续阅读所需的轻量完整目录。"""
+    library = get_library_detail(db, library_id, viewer_no)
+    if library.get("deleted"):
+        raise BusinessException("该文档库已被作者删除", 404)
+
+    normalized_sort = sort_by if sort_by in ("created", "title", "custom") else "title"
+    query = db.query(DocItem).filter(DocItem.library_id == library_id)
+    total = query.count()
+    if total > max_items:
+        raise BusinessException(f"文档数量超过连续阅读上限（{max_items} 篇）", 400)
+
+    items = _apply_sort(query, DocItem, normalized_sort).all()
+    return {
+        "library": {"id": library["id"], "title": library["title"]},
+        "total": total,
+        "sort_by": normalized_sort,
+        "items": [
+            {
+                "item_id": item.id,
+                "task_id": item.task_id,
+                "title": item.title,
+                "description": item.description or "",
+            }
+            for item in items
+        ],
+    }
+
+
 def update_item(db: Session, item_id: int, user_no: int, **kwargs) -> DocItem:
     item = _get_item(db, item_id, user_no)
     for key in ("title_type", "description"):
@@ -742,4 +772,4 @@ def _apply_sort(query, model, sort_by: str):
         query = query.order_by(model.sort_order.asc(), model.created_at.desc())
     else:
         query = query.order_by(model.created_at.desc())
-    return query
+    return query.order_by(model.id.asc())

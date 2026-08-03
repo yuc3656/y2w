@@ -9,6 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -682,6 +683,9 @@ async def get_task(
     check_task_read_access(task, user, db, lib_id)
 
     result = task.to_dict()
+    from app.models.note import TaskNote
+
+    note_content_length = db.query(func.length(TaskNote.content)).filter(TaskNote.task_id == task_id).scalar()
 
     # 如果任务完成，读取转写文本内容
     if task.status == TaskStatus.COMPLETED and task.result_path:
@@ -702,6 +706,13 @@ async def get_task(
         if json_file.exists():
             import json
             result["utterances"] = json.loads(json_file.read_text(encoding="utf-8"))
+
+    result["content_availability"] = {
+        "note": bool(note_content_length),
+        "optimized": bool((result.get("optimized_text") or "").strip()),
+        "raw": bool((result.get("transcript") or "").strip()),
+        "utterances": bool(result.get("utterances")),
+    }
 
     return result
 
