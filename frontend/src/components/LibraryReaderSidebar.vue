@@ -158,8 +158,8 @@ onMounted(revealCurrentItem)
 </script>
 
 <style scoped>
-.reader-sidebar-host { width: 292px; flex: 0 0 292px; min-width: 0; align-self: stretch; transition: width .25s ease, flex-basis .25s ease; }
-.reader-sidebar-host.is-collapsed { width: 0; flex-basis: 0; }
+.reader-sidebar-host { width: 292px; flex: 0 0 292px; min-width: 0; margin-right: 18px; align-self: stretch; transition: width .25s ease, flex-basis .25s ease, margin-right .25s ease; }
+.reader-sidebar-host.is-collapsed { width: 0; flex-basis: 0; margin-right: 0; }
 .reader-sidebar { position: sticky; top: 62px; align-self: flex-start; height: calc(100vh - 78px); display: flex; flex-direction: column; overflow: hidden; border: 1px solid rgba(255,255,255,.08); border-radius: 14px; background: rgba(24,24,24,.78); box-shadow: 0 12px 35px rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.04); backdrop-filter: blur(18px); transition: opacity .2s ease, background .2s ease, box-shadow .2s ease; }
 .reader-sidebar button, .reader-sidebar input { font-family: var(--y2w-font); }
 .reader-sidebar svg, .reader-quick-rail svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -211,7 +211,7 @@ onMounted(revealCurrentItem)
 .reader-mobile-backdrop, .reader-mobile-only { display: none; }
 
 @media (max-width: 900px) {
-  .reader-sidebar-host, .reader-sidebar-host.is-collapsed { width: 0; flex-basis: 0; }
+  .reader-sidebar-host, .reader-sidebar-host.is-collapsed { width: 0; flex-basis: 0; margin-right: 0; }
   .reader-quick-rail, .is-collapsed .reader-quick-rail { top: auto; right: 12px; bottom: 18px; left: auto; width: 38px; min-height: 38px; display: flex; flex-direction: row; justify-content: center; padding: 3px; border: 1px solid rgba(255,255,255,.08); border-radius: 20px; background: rgba(24,24,24,.58); opacity: .68; transform: none; transition: width .2s ease, opacity .2s ease, background .2s ease, box-shadow .2s ease; }
   .reader-quick-rail.is-expanded { right: 12px; left: auto; width: auto; border-radius: 20px; background: rgba(24,24,24,.72); opacity: .78; }
   .reader-quick-rail:not(.is-expanded) { width: 44px; min-height: 34px; padding: 2px 4px; border-radius: 10px; }

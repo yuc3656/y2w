@@ -595,7 +595,7 @@ onUnmounted(() => {
 .reader-layout {
   display: flex;
   align-items: flex-start;
-  gap: 18px;
+  gap: 0;
   margin-top: 24px;
 }
 
