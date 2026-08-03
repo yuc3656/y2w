@@ -834,6 +834,15 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   color: var(--y2w-text) !important;
 }
 
+/* md-editor-v3 默认把代码块工具栏设为 sticky + z-index: 10000。
+   页面级滚动时它会脱离代码块并覆盖文档目录、笔记目录等浮层；
+   阅读态不需要工具栏吸顶，将其约束回代码块自身的正常布局。 */
+.note-preview-shell :deep(.md-editor-preview .md-editor-code .md-editor-code-head) {
+  position: relative !important;
+  top: auto !important;
+  z-index: 1 !important;
+}
+
 /* Mermaid 图表：限制最大宽度防溢出，超出可横向滚动 */
 .note-preview-shell :deep(.md-editor-preview .mermaid) {
   max-width: 100%;
