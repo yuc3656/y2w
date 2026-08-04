@@ -49,13 +49,3 @@ def detect_and_alert(db: Session, user_no: int | None, anomaly_type: str, detail
         db.commit()
     except Exception as e:
         logger.error(f"Failed to send anomaly email: {e}")
-
-
-def check_mass_register(db: Session, ip: str) -> int:
-    """检查同 IP 在窗口期内的注册数，返回数量"""
-    cfg = settings.anomaly_detection
-    window_start = datetime.now() - timedelta(seconds=cfg.mass_register_window_seconds)
-    from app.models.user import SysUser
-    return db.query(SysUser).filter(
-        SysUser.last_login_at >= window_start,
-    ).count()  # 简化：用创建时间，但 SysUser 没有 ip 字段。改用 SysUserSession

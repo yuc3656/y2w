@@ -63,15 +63,15 @@ def preload_model():
 class SenseVoiceASRService(BaseASRService):
     """SenseVoice 本地 ASR 服务"""
 
-    async def transcribe_local_file(self, file_path: str, heartbeat_callback=None) -> ASRResult:
+    async def transcribe_local_file(self, file_path: str) -> ASRResult:
         """识别本地音频文件"""
         loop = asyncio.get_event_loop()
         model = await loop.run_in_executor(None, _get_model)
 
         logger.info(f"SenseVoice transcribing: {file_path}")
 
-        # 在后台线程运行 generate，同时在主线程定期发送心跳
-        generate_task = loop.run_in_executor(
+        # 在后台线程运行 generate
+        result = await loop.run_in_executor(
             None,
             lambda: model.generate(
                 input=file_path,
@@ -82,15 +82,6 @@ class SenseVoiceASRService(BaseASRService):
                 merge_vad=True,
             ),
         )
-
-        # generate 运行期间定期发心跳，防止被误判为超时
-        while not generate_task.done():
-            if heartbeat_callback:
-                heartbeat_callback()
-                logger.debug("SenseVoice generate heartbeat ok")
-            await asyncio.sleep(5)
-
-        result = await generate_task
 
         if not result:
             logger.warning(f"SenseVoice returned empty result for: {file_path}")
@@ -115,16 +106,13 @@ class SenseVoiceASRService(BaseASRService):
         logger.info(f"SenseVoice completed, text length={len(text)}, utterances={len(utterances)}")
         return ASRResult(text=text, utterances=utterances)
 
-    async def transcribe_chunks(self, chunk_paths: list, heartbeat_callback=None) -> ASRResult:
+    async def transcribe_chunks(self, chunk_paths: list) -> ASRResult:
         """顺序处理多段音频并合并识别结果"""
         results = []
         for i, chunk_path in enumerate(chunk_paths):
             logger.info(f"SenseVoice chunk {i + 1}/{len(chunk_paths)}: {chunk_path}")
-            result = await self.transcribe_local_file(chunk_path, heartbeat_callback=heartbeat_callback)
+            result = await self.transcribe_local_file(chunk_path)
             results.append(result)
-            if heartbeat_callback:
-                heartbeat_callback()
-                logger.debug(f"SenseVoice chunk {i + 1}/{len(chunk_paths)} heartbeat ok")
             logger.info(f"SenseVoice chunk {i + 1}/{len(chunk_paths)} completed, text length={len(result.text)}")
 
         return self._merge_chunk_results(results)

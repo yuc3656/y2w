@@ -93,50 +93,6 @@ class LLMTextService:
         logger.info(f"Text optimization completed, input_len={len(raw_text)}, output_len={len(result)}")
         return result
 
-    async def generate_summary(self, text: str) -> str:
-        """
-        生成文本摘要
-
-        Args:
-            text: 原始文本
-
-        Returns:
-            摘要文本
-        """
-        if not text.strip():
-            return ""
-
-        system_prompt = (
-            "你是一个专业的文本摘要助手。请对以下文本生成简洁的摘要，"
-            "突出关键信息和要点。直接输出摘要，不要加任何说明。"
-        )
-
-        result = await self._chat_completion(system_prompt, text)
-        logger.info(f"Summary generated, input_len={len(text)}, output_len={len(result)}")
-        return result
-
-    async def smart_segment(self, text: str) -> str:
-        """
-        智能分段：将连续的转写文本按语义进行合理分段
-
-        Args:
-            text: 原始转写文本
-
-        Returns:
-            分段后的文本
-        """
-        if not text.strip():
-            return text
-
-        system_prompt = (
-            "你是一个文本分段助手。请根据语义将以下连续的语音转写文本进行合理分段，"
-            "在每个段落的起始处添加换行符。保持原文内容不变，仅添加分段。"
-            "直接输出分段后的文本，不要加任何说明。"
-        )
-
-        result = await self._chat_completion(system_prompt, text)
-        return result
-
     async def generate_title(self, text: str) -> str:
         """
         根据转写文本生成智能标题

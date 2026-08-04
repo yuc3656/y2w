@@ -7,13 +7,11 @@
 
 import asyncio
 import base64
-import json
 import logging
 import time
 import uuid
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Optional
 
 import httpx
 
@@ -51,12 +49,12 @@ class BaseASRService(ABC):
     """ASR 服务基类"""
 
     @abstractmethod
-    async def transcribe_local_file(self, file_path: str, heartbeat_callback=None) -> ASRResult:
+    async def transcribe_local_file(self, file_path: str) -> ASRResult:
         """识别本地音频文件"""
         pass
 
     @abstractmethod
-    async def transcribe_chunks(self, chunk_paths: list, heartbeat_callback=None) -> ASRResult:
+    async def transcribe_chunks(self, chunk_paths: list) -> ASRResult:
         """多段音频识别并合并"""
         pass
 
@@ -167,25 +165,6 @@ class VolcengineASRService(BaseASRService):
             f"ASR query failed: status_code={status_code}, message={message}, logid={logid}"
         )
 
-    async def submit_task(self, audio_url: str) -> str:
-        """提交录音文件识别任务（通过 URL）"""
-        request_id = str(uuid.uuid4())
-
-        payload = {
-            "user": {"uid": "y2w_user"},
-            "audio": {"format": "wav", "url": audio_url},
-            "request": {
-                "model_name": "bigmodel",
-                "enable_itn": True,
-                "enable_punc": True,
-                "show_utterances": True,
-            },
-        }
-
-        headers = self._build_headers_submit(request_id)
-        response = await self._retry_post(self.SUBMIT_URL, json_data=payload, headers=headers, timeout=30)
-        return self._parse_submit_response(response, request_id)
-
     async def query_result(self, request_id: str) -> dict:
         """查询识别结果"""
         headers = self._build_headers_query(request_id)
@@ -207,22 +186,7 @@ class VolcengineASRService(BaseASRService):
 
         return ASRResult(text=full_text, utterances=utterances)
 
-    async def transcribe_file(self, audio_url: str) -> ASRResult:
-        """通过 URL 提交录音文件识别并等待结果"""
-        task_id = await self.submit_task(audio_url)
-
-        start_time = time.time()
-        while time.time() - start_time < POLL_TIMEOUT:
-            result = await self.query_result(task_id)
-            if result["completed"]:
-                asr_result = self._extract_result(result["data"])
-                logger.info(f"ASR task completed, text length={len(asr_result.text)}")
-                return asr_result
-            await asyncio.sleep(POLL_INTERVAL)
-
-        raise TimeoutError(f"ASR task {task_id} timed out after {POLL_TIMEOUT}s")
-
-    async def transcribe_local_file(self, file_path: str, heartbeat_callback=None) -> ASRResult:
+    async def transcribe_local_file(self, file_path: str) -> ASRResult:
         """识别本地音频文件（通过 base64 编码提交）"""
         file_data = Path(file_path).read_bytes()
         audio_base64 = base64.b64encode(file_data).decode("utf-8")
@@ -255,19 +219,16 @@ class VolcengineASRService(BaseASRService):
                 asr_result = self._extract_result(result["data"])
                 logger.info(f"ASR local file task completed, text length={len(asr_result.text)}")
                 return asr_result
-            if heartbeat_callback:
-                heartbeat_callback()
-                logger.debug(f"ASR polling heartbeat ok, request_id={task_id}")
             await asyncio.sleep(POLL_INTERVAL)
 
         raise TimeoutError(f"ASR task {task_id} timed out after {POLL_TIMEOUT}s")
 
-    async def transcribe_chunks(self, chunk_paths: list, heartbeat_callback=None) -> ASRResult:
+    async def transcribe_chunks(self, chunk_paths: list) -> ASRResult:
         """顺序处理多段音频并合并识别结果"""
         results = []
         for i, chunk_path in enumerate(chunk_paths):
             logger.info(f"ASR chunk {i + 1}/{len(chunk_paths)}: {chunk_path}")
-            result = await self.transcribe_local_file(chunk_path, heartbeat_callback=heartbeat_callback)
+            result = await self.transcribe_local_file(chunk_path)
             results.append(result)
             logger.info(f"ASR chunk {i + 1}/{len(chunk_paths)} completed, text length={len(result.text)}")
 
@@ -306,10 +267,5 @@ def get_asr_service(model: str = "doubao_v2") -> BaseASRService:
     elif model == "sensevoice":
         from app.services.sensevoice_service import SenseVoiceASRService
         return SenseVoiceASRService()
-    elif model == "faster_whisper":
-        # Faster-Whisper 暂时禁用（显存占用较大）
-        raise ValueError("Faster-Whisper ASR 当前已禁用，显存占用较大（~8-12GB）")
-        # from app.services.faster_whisper_service import FasterWhisperASRService
-        # return FasterWhisperASRService()
     else:
         raise ValueError(f"Unknown ASR model: {model}")

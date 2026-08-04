@@ -25,14 +25,6 @@ ASR_MODELS = [
         "description": "火山引擎大模型录音文件识别，支持时间戳和分句",
         "enabled": True,
     },
-    {
-        "id": "faster_whisper",
-        "name": "Faster-Whisper ASR (额度消耗倍率×0.1)",
-        "has_timestamp": True,
-        "quota_multiplier": 0.1,
-        "description": "本地部署，支持词级时间戳，多语言",
-        "enabled": False,
-    },
 ]
 
 

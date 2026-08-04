@@ -29,13 +29,6 @@ sensevoice:
   model_path: "${Y2W_SENSEVOICE_MODEL_PATH}"
   device: "${Y2W_SENSEVOICE_DEVICE}"
 
-faster_whisper:
-  # Faster-Whisper 本地 ASR（支持时间戳）
-  model_size: "${Y2W_FASTER_WHISPER_MODEL_SIZE}"
-  device: "${Y2W_FASTER_WHISPER_DEVICE}"
-  compute_type: "${Y2W_FASTER_WHISPER_COMPUTE_TYPE}"
-  language: "${Y2W_FASTER_WHISPER_LANGUAGE}"
-
 llm:
   default_provider: "deepseek"
   providers:
