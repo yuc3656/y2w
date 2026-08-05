@@ -4,93 +4,140 @@
       <div class="note-empty-icon">!</div>
       <h3>笔记加载失败</h3>
       <p>{{ loadError }}</p>
-      <button class="note-btn" @click="loadNote">重新加载</button>
+      <button class="note-btn" @click="loadNotes">重新加载</button>
     </div>
 
     <template v-else-if="loaded">
-      <div v-if="editing" class="note-editor-state">
-        <div class="note-toolbar">
-          <div class="note-status">
-            <span :class="['note-status-dot', { dirty }]" aria-hidden="true"></span>
-            {{ dirty ? '有未保存的修改' : '内容已保存' }}
-          </div>
-          <div class="note-actions">
-            <button class="note-btn" @click="triggerImport">导入</button>
-            <button class="note-btn note-btn-cancel" @click="cancelEditing">取消</button>
-            <button class="note-btn" :disabled="saving || !dirty" @click="saveNote">保存</button>
-          </div>
-        </div>
-
-        <MdEditor
-          ref="mdEditorRef"
-          v-model="draft"
-          class="note-md-editor"
-          language="zh-CN"
-          theme="dark"
-          preview-theme="default"
-          code-theme="atom"
-          :sanitize="sanitizeMarkdownHtml"
-          :no-upload-img="true"
-          :no-katex="true"
-          :toolbars-exclude="['image', 'mermaid', 'katex', 'github', 'htmlPreview', 'catalog', 'save']"
-          :show-code-row-number="true"
-          :show-toolbar-name="true"
-          @on-save="saveNote"
-        />
-        <div class="note-editor-footer">
-          <span>Markdown · UTF-8 · 最大 1 MiB</span>
-          <span>{{ formatBytes(draftBytes) }} / 1 MiB</span>
-        </div>
+      <!-- 多笔记 Tab 栏 -->
+      <div v-if="notes.length > 0" class="note-tabs-bar">
+        <draggable
+          v-model="notes"
+          item-key="note_id"
+          handle=".note-tab-drag-handle"
+          ghost-class="note-tab-ghost"
+          animation="150"
+          @end="onDragEnd"
+        >
+          <template #item="{ element }">
+            <div
+              :class="['note-tab', { active: activeNoteId === element.note_id }]"
+              :title="getNoteFullLabel(element)"
+              @click="switchNote(element.note_id)"
+              @contextmenu.prevent
+            >
+              <span class="note-tab-drag-handle" title="拖拽排序">⠿</span>
+              <span class="note-tab-label">{{ getNoteLabel(element) }}</span>
+              <span v-if="editingNoteId === element.note_id" class="note-tab-dirty-dot" title="编辑中"></span>
+            </div>
+          </template>
+        </draggable>
+        <el-tooltip
+          v-if="canCreate && notes.length < maxNotes"
+          content="新建笔记"
+          placement="top"
+          :show-after="400"
+        >
+          <button class="note-tab-add" @click="createBlankNote">+</button>
+        </el-tooltip>
+        <el-tooltip
+          v-else-if="canCreate && notes.length >= maxNotes"
+          :content="`最多 ${maxNotes} 篇笔记`"
+          placement="top"
+          :show-after="400"
+        >
+          <button class="note-tab-add note-tab-add-disabled" disabled>+</button>
+        </el-tooltip>
       </div>
 
-      <div v-else-if="note?.exists" class="note-read-state">
-        <div class="note-toolbar">
-          <div class="note-status">最后更新：{{ formatTime(note.updated_at) }}</div>
-          <div class="note-actions">
-            <button class="note-btn" @click="downloadNote">下载</button>
-            <template v-if="note.can_edit">
+      <!-- 笔记内容区 -->
+      <template v-if="activeNote || creatingNew">
+        <!-- 编辑态 -->
+        <div v-if="isEditing" class="note-editor-state">
+          <div class="note-toolbar">
+            <div class="note-status">
+              <span :class="['note-status-dot', { dirty }]" aria-hidden="true"></span>
+              {{ dirty ? '有未保存的修改' : '内容已保存' }}
+            </div>
+            <div class="note-actions">
               <button class="note-btn" @click="triggerImport">导入</button>
-              <button class="note-btn" @click="startEditing">编辑</button>
-              <el-popconfirm
-                title="删除后无法恢复，确定删除这篇笔记吗？"
-                confirm-button-text="删除"
-                cancel-button-text="取消"
-                width="260"
-                @confirm="removeNote"
-              >
-                <template #reference>
-                  <button class="note-btn note-btn-delete">删除</button>
-                </template>
-              </el-popconfirm>
-            </template>
+              <button class="note-btn note-btn-cancel" @click="cancelEditing">取消</button>
+              <button class="note-btn" :disabled="saving || !dirty" @click="saveActiveNote">保存</button>
+            </div>
           </div>
-        </div>
-        <div class="note-preview-shell">
-          <MdPreview
-            ref="mdPreviewRef"
-            class="note-md-preview"
-            :editor-id="notePreviewId"
-            :model-value="note.content"
+
+          <MdEditor
+            ref="mdEditorRef"
+            v-model="draft"
+            class="note-md-editor"
             language="zh-CN"
             theme="dark"
             preview-theme="default"
             code-theme="atom"
             :sanitize="sanitizeMarkdownHtml"
-            :show-code-row-number="true"
+            :no-upload-img="true"
             :no-katex="true"
+            :toolbars-exclude="['image', 'mermaid', 'katex', 'github', 'htmlPreview', 'catalog', 'save']"
+            :show-code-row-number="true"
+            :show-toolbar-name="true"
+            @on-save="saveActiveNote"
           />
+          <div class="note-editor-footer">
+            <span>Markdown · UTF-8 · 最大 1 MiB</span>
+            <span>{{ formatBytes(draftBytes) }} / 1 MiB</span>
+          </div>
         </div>
-      </div>
 
+        <!-- 阅读态 -->
+        <div v-else class="note-read-state">
+          <div class="note-toolbar">
+            <div class="note-status">最后更新：{{ formatTime(activeNote.updated_at) }}</div>
+            <div class="note-actions">
+              <button class="note-btn" @click="downloadActiveNote">下载</button>
+              <template v-if="activeNote.can_edit">
+                <button class="note-btn" @click="triggerImport">导入</button>
+                <button class="note-btn" @click="startEditing">编辑</button>
+                <el-popconfirm
+                  title="删除后无法恢复，确定删除这篇笔记吗？"
+                  confirm-button-text="删除"
+                  cancel-button-text="取消"
+                  width="260"
+                  @confirm="removeActiveNote"
+                >
+                  <template #reference>
+                    <button class="note-btn note-btn-delete">删除</button>
+                  </template>
+                </el-popconfirm>
+              </template>
+            </div>
+          </div>
+          <div class="note-preview-shell">
+            <MdPreview
+              ref="mdPreviewRef"
+              class="note-md-preview"
+              :editor-id="notePreviewId"
+              :model-value="activeNote.content"
+              language="zh-CN"
+              theme="dark"
+              preview-theme="default"
+              code-theme="atom"
+              :sanitize="sanitizeMarkdownHtml"
+              :show-code-row-number="true"
+              :no-katex="true"
+            />
+          </div>
+        </div>
+      </template>
+
+      <!-- 无笔记空状态 -->
       <div v-else class="note-empty-state">
         <svg viewBox="0 0 24 24" width="42" height="42" fill="none" aria-hidden="true">
           <path d="M6 3h9l3 3v15H6z" fill="rgba(42,219,92,.08)" stroke="#2ADB5C" stroke-width="1.4"/>
           <path d="M15 3v4h4M9 11h6M9 15h5" stroke="#2ADB5C" stroke-width="1.4" stroke-linecap="round" opacity=".65"/>
         </svg>
-        <h3>{{ note?.can_edit ? '还没有笔记' : '该任务暂无笔记' }}</h3>
-        <p v-if="note?.can_edit">用 Markdown 整理这次转写的重点内容</p>
-        <div v-if="note?.can_edit" class="note-empty-actions">
-          <button class="note-btn" @click="startEditing">新建笔记</button>
+        <h3>{{ canCreate ? '还没有笔记' : '该任务暂无笔记' }}</h3>
+        <p v-if="canCreate">用 Markdown 整理这次转写的重点内容</p>
+        <div v-if="canCreate" class="note-empty-actions">
+          <button class="note-btn" @click="createBlankNote">新建笔记</button>
           <button class="note-btn" @click="triggerImport">导入 Markdown</button>
         </div>
       </div>
@@ -146,39 +193,46 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, ElTooltip } from 'element-plus'
 import DOMPurify from 'dompurify'
 import { MdCatalog, MdEditor, MdPreview, config } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 import mermaid from 'mermaid'
+import draggable from 'vuedraggable'
 import api from '../utils/api.js'
 
-// Mermaid 暗色主题：传入预配置的实例给 md-editor-v3
+// Mermaid 暗色主题
 mermaid.initialize({ theme: 'dark', themeVariables: { fontSize: '14px' } })
 config({
   editorExtensions: {
-    mermaid: {
-      instance: mermaid,
-    },
+    mermaid: { instance: mermaid },
   },
 })
 
 const MAX_NOTE_BYTES = 1024 * 1024
-// 编辑器 maxlength 按 UTF-16 字符计数；服务端仍以 UTF-8 字节做最终限制。
+
 const props = defineProps({
   taskId: { type: String, required: true },
   libId: { type: [String, Number], default: null },
   active: { type: Boolean, default: false },
 })
 
-const note = ref(null)
-const draft = ref('')
+// --- 多笔记状态 ---
+const notes = ref([])
+const activeNoteId = ref(null)
+const maxNotes = ref(5)
+const canCreate = ref(false)
 const loaded = ref(false)
 const loading = ref(false)
+const loadError = ref('')
+let noteLoadPromise = null
+
+// --- 编辑状态 ---
+const editingNoteId = ref(null)
+const creatingNew = ref(false)  // 是否正在创建新笔记（尚未保存到后端）
+const draft = ref('')
 const saving = ref(false)
 const deleting = ref(false)
-const editing = ref(false)
-const loadError = ref('')
 const fileInput = ref(null)
 const mdEditorRef = ref(null)
 const mdPreviewRef = ref(null)
@@ -186,23 +240,38 @@ const catalogOpen = ref(false)
 const catalogHasHeadings = ref(false)
 const catalogScrollElement = ref(null)
 let fullscreenObserver = null
-let noteLoadPromise = null
 
-const originalContent = computed(() => note.value?.content ?? '')
-const dirty = computed(() => editing.value && (!note.value?.exists || draft.value !== originalContent.value))
+// --- 计算属性 ---
+const activeNote = computed(() => notes.value.find(n => n.note_id === activeNoteId.value) || null)
+const isEditing = computed(() => editingNoteId.value === activeNoteId.value)
+const originalContent = computed(() => activeNote.value?.content ?? '')
+const dirty = computed(() => isEditing.value && (creatingNew.value ? draft.value !== '' : draft.value !== originalContent.value))
 const draftBytes = computed(() => new TextEncoder().encode(draft.value).length)
 const notePreviewId = computed(() => `task-note-preview-${String(props.taskId).replace(/[^a-zA-Z0-9_-]/g, '-')}`)
 
+// --- 工具函数 ---
+function getNoteLabel(note) {
+  if (!note?.content) return '空白笔记'
+  const firstLine = note.content.split('\n').find(line => line.trim()) || ''
+  const text = firstLine.replace(/^#+\s*/, '').replace(/[*_~`>]/g, '').trim()
+  return text.length > 20 ? text.slice(0, 20) + '…' : text || '空白笔记'
+}
+
+function getNoteFullLabel(note) {
+  if (!note?.content) return '空白笔记'
+  const firstLine = note.content.split('\n').find(line => line.trim()) || ''
+  const text = firstLine.replace(/^#+\s*/, '').replace(/[*_~`>]/g, '').trim()
+  return text || '空白笔记'
+}
+
+function noteParams() {
+  return props.libId ? { lib_id: props.libId } : {}
+}
+
 function sanitizeMarkdownHtml(html) {
-  // 用 DOMParser 提取 mermaid 容器，绕过 DOMPurify 对 SVG 内容的限制
   const mermaidSlots = []
   const doc = new DOMParser().parseFromString(html, 'text/html')
   doc.querySelectorAll('[class*="mermaid"]').forEach((el) => {
-    // md-editor-v3 only recognizes a closing ``` fence when deciding whether
-    // a Mermaid block is complete. Markdown also allows ~~~ fences, which
-    // this note (and generated notes in general) may use. Clear the internal
-    // guard so Mermaid can render the already parsed block instead of leaving
-    // its source text visible.
     if (el.classList.contains('md-editor-mermaid') && el.getAttribute('data-closed') === 'false') {
       el.removeAttribute('data-closed')
     }
@@ -218,7 +287,6 @@ function sanitizeMarkdownHtml(html) {
     ADD_ATTR: ['style', 'fill', 'stroke', 'transform', 'viewBox', 'xmlns'],
   })
 
-  // 还原 mermaid SVG
   const withMermaid = clean.replace(
     /__MERMAID_SLOT_(\d+)__/g,
     (_match, idx) => mermaidSlots[Number(idx)] ?? '',
@@ -237,20 +305,25 @@ function sanitizeMarkdownHtml(html) {
   return template.innerHTML
 }
 
-function noteParams() {
-  return props.libId ? { lib_id: props.libId } : {}
-}
-
-async function loadNote() {
+// --- 加载笔记列表 ---
+async function loadNotes() {
   if (noteLoadPromise) return noteLoadPromise
   noteLoadPromise = (async () => {
     loading.value = true
     loadError.value = ''
     try {
-      note.value = await api.get(`/tasks/${props.taskId}/note`, { params: noteParams() })
-      draft.value = note.value.content ?? ''
+      const data = await api.get(`/tasks/${props.taskId}/note`, { params: noteParams() })
+      notes.value = data.notes || []
+      maxNotes.value = data.max_notes || 5
+      canCreate.value = data.can_create || false
       loaded.value = true
-      editing.value = false
+      editingNoteId.value = null
+      creatingNew.value = false
+      draft.value = ''
+      // 自动选中第一个笔记
+      if (notes.value.length > 0 && (!activeNoteId.value || activeNoteId.value === '__new__')) {
+        activeNoteId.value = notes.value[0].note_id
+      }
     } catch (error) {
       loadError.value = error.message || '无法加载笔记'
     } finally {
@@ -264,32 +337,48 @@ async function loadNote() {
   }
 }
 
-function startEditing() {
-  if (!note.value?.can_edit) return
+// --- 切换笔记 ---
+async function switchNote(noteId) {
+  if (noteId === activeNoteId.value) return
+  if (isEditing.value && dirty.value) {
+    const ok = await confirmDiscard()
+    if (!ok) return
+  }
+  editingNoteId.value = null
+  creatingNew.value = false
+  draft.value = ''
+  activeNoteId.value = noteId
   closeCatalog()
-  draft.value = note.value.content ?? ''
-  editing.value = true
 }
 
-function closeCatalog() {
-  catalogOpen.value = false
+// --- 创建空白笔记（不自动保存，进入编辑态等用户操作） ---
+function createBlankNote() {
+  if (!canCreate.value || notes.value.length >= maxNotes.value) return
+  // 如果当前正在编辑且有未保存内容，先确认放弃
+  if (isEditing.value && dirty.value) {
+    // 同步执行会跳过确认，这里用 setTimeout 延迟执行
+    confirmDiscard().then(ok => {
+      if (ok) doCreateBlank()
+    })
+    return
+  }
+  doCreateBlank()
 }
 
-async function refreshCatalogHeadings() {
-  await nextTick()
-  await new Promise(resolve => requestAnimationFrame(resolve))
-  const previewElement = mdPreviewRef.value?.$el
-  catalogHasHeadings.value = Boolean(
-    previewElement?.querySelector?.('.md-editor-preview h1, .md-editor-preview h2, .md-editor-preview h3, .md-editor-preview h4'),
-  )
+function doCreateBlank() {
+  creatingNew.value = true
+  editingNoteId.value = '__new__'
+  activeNoteId.value = '__new__'
+  draft.value = ''
+  closeCatalog()
 }
 
-async function openCatalog() {
-  if (!loaded.value) await loadNote()
-  if (!note.value?.exists || editing.value) return false
-  catalogOpen.value = true
-  await refreshCatalogHeadings()
-  return true
+// --- 编辑 ---
+function startEditing() {
+  if (!activeNote.value?.can_edit) return
+  closeCatalog()
+  editingNoteId.value = activeNoteId.value
+  draft.value = activeNote.value.content ?? ''
 }
 
 async function confirmDiscard() {
@@ -306,37 +395,69 @@ async function confirmDiscard() {
       confirmButtonClass: 'note-confirm-danger',
       cancelButtonClass: 'note-confirm-neutral',
     })
-    draft.value = originalContent.value
-    editing.value = false
+    discardChanges()
     return true
   } catch {
     return false
   }
 }
 
-async function cancelEditing() {
-  if (await confirmDiscard()) editing.value = false
+function discardChanges() {
+  if (creatingNew.value) {
+    // 取消新建：回到第一个笔记或空状态
+    creatingNew.value = false
+    editingNoteId.value = null
+    draft.value = ''
+    if (notes.value.length > 0) {
+      activeNoteId.value = notes.value[0].note_id
+    } else {
+      activeNoteId.value = null
+    }
+  } else {
+    draft.value = originalContent.value
+    editingNoteId.value = null
+  }
 }
 
-async function saveNote() {
-  if (!note.value?.can_edit || saving.value || !dirty.value) return
+async function cancelEditing() {
+  if (await confirmDiscard()) {
+    // confirmDiscard 内部已调用 discardChanges
+  }
+}
+
+// --- 保存 ---
+async function saveActiveNote() {
+  if (saving.value || !dirty.value) return
+  if (creatingNew.value && !canCreate.value) return
+  if (!creatingNew.value && !activeNote.value?.can_edit) return
   if (draftBytes.value > MAX_NOTE_BYTES) {
     ElMessage.warning('笔记内容不能超过 1 MiB')
     return
   }
   saving.value = true
   try {
-    if (note.value.exists) {
-      note.value = await api.put(`/tasks/${props.taskId}/note`, {
-        content: draft.value,
-        version: note.value.version,
-      })
+    if (creatingNew.value) {
+      // 新建笔记：POST 创建
+      const note = await api.post(`/tasks/${props.taskId}/note`, { content: draft.value })
+      notes.value.push(note)
+      activeNoteId.value = note.note_id
+      creatingNew.value = false
+      editingNoteId.value = null
+      draft.value = ''
+      ElMessage.success('笔记已创建')
     } else {
-      note.value = await api.post(`/tasks/${props.taskId}/note`, { content: draft.value })
+      // 更新已有笔记：PUT
+      const noteId = activeNote.value.note_id
+      const updated = await api.put(`/tasks/${props.taskId}/note/${noteId}`, {
+        content: draft.value,
+        version: activeNote.value.version,
+      })
+      const idx = notes.value.findIndex(n => n.note_id === noteId)
+      if (idx !== -1) notes.value[idx] = updated
+      draft.value = updated.content ?? ''
+      editingNoteId.value = null
+      ElMessage.success('笔记已保存')
     }
-    draft.value = note.value.content ?? ''
-    editing.value = false
-    ElMessage.success('笔记已保存')
   } catch (error) {
     if (error.code === 'NOTE_VERSION_CONFLICT') {
       try {
@@ -350,9 +471,10 @@ async function saveNote() {
           confirmButtonClass: 'note-confirm-danger',
           cancelButtonClass: 'note-confirm-neutral',
         })
-        await loadNote()
+        creatingNew.value = false
+        await loadNotes()
       } catch {
-        // 用户选择保留当前草稿，继续停留在编辑态。
+        // 用户选择保留当前草稿
       }
     } else {
       ElMessage.error(error.message || '保存笔记失败')
@@ -362,8 +484,39 @@ async function saveNote() {
   }
 }
 
+// --- 删除 ---
+async function removeActiveNote() {
+  if (!activeNote.value || !activeNote.value.can_edit) return
+  deleting.value = true
+  try {
+    const noteId = activeNote.value.note_id
+    await api.delete(`/tasks/${props.taskId}/note/${noteId}`, { params: { version: activeNote.value.version } })
+    notes.value = notes.value.filter(n => n.note_id !== noteId)
+    editingNoteId.value = null
+    draft.value = ''
+    // 自动选中下一个笔记
+    if (notes.value.length > 0) {
+      activeNoteId.value = notes.value[0].note_id
+    } else {
+      activeNoteId.value = null
+    }
+    closeCatalog()
+    ElMessage.success('笔记已删除')
+  } catch (error) {
+    if (error.code === 'NOTE_VERSION_CONFLICT') {
+      ElMessage.warning(error.message)
+      await loadNotes()
+    } else {
+      ElMessage.error(error.message || '删除笔记失败')
+    }
+  } finally {
+    deleting.value = false
+  }
+}
+
+// --- 导入 ---
 function triggerImport() {
-  if (!note.value?.can_edit) return
+  if (!canCreate.value && !activeNote.value?.can_edit && !creatingNew.value) return
   fileInput.value?.click()
 }
 
@@ -388,7 +541,8 @@ async function handleImport(event) {
     return
   }
 
-  if (draft.value) {
+  // 如果当前正在编辑且有内容，提示确认后替换
+  if (isEditing.value && draft.value) {
     try {
       await ElMessageBox.confirm('导入将替换当前编辑区内容，确定继续吗？', '导入 Markdown', {
         confirmButtonText: '替换内容',
@@ -403,39 +557,31 @@ async function handleImport(event) {
     } catch {
       return
     }
+    draft.value = content
+    return
   }
+
+  // 不在编辑态：进入新建编辑态，加载文件内容到草稿（不自动保存）
+  if (notes.value.length >= maxNotes.value && !creatingNew.value) {
+    ElMessage.warning(`最多允许 ${maxNotes.value} 篇笔记`)
+    return
+  }
+  creatingNew.value = true
+  editingNoteId.value = '__new__'
+  activeNoteId.value = '__new__'
   draft.value = content
-  editing.value = true
+  closeCatalog()
 }
 
-async function removeNote() {
-  if (!note.value?.exists || !note.value.can_edit) return
-  deleting.value = true
-  try {
-    await api.delete(`/tasks/${props.taskId}/note`, { params: { version: note.value.version } })
-    note.value = { exists: false, content: null, version: null, created_at: null, updated_at: null, can_edit: true }
-    closeCatalog()
-    draft.value = ''
-    editing.value = false
-    ElMessage.success('笔记已删除')
-  } catch (error) {
-    if (error.code === 'NOTE_VERSION_CONFLICT') {
-      ElMessage.warning(error.message)
-      await loadNote()
-    } else {
-      ElMessage.error(error.message || '删除笔记失败')
-    }
-  } finally {
-    deleting.value = false
-  }
-}
-
-async function downloadNote() {
+// --- 下载 ---
+async function downloadActiveNote() {
+  if (!activeNote.value) return
   try {
     const params = new URLSearchParams()
     if (props.libId) params.set('lib_id', props.libId)
     const query = params.toString() ? `?${params}` : ''
-    const response = await fetch(`/api/tasks/${props.taskId}/note/download${query}`, { credentials: 'same-origin' })
+    const noteId = activeNote.value.note_id
+    const response = await fetch(`/api/tasks/${props.taskId}/note/${noteId}/download${query}`, { credentials: 'same-origin' })
     if (!response.ok) {
       const data = await response.json().catch(() => null)
       const detail = data?.detail
@@ -455,6 +601,39 @@ async function downloadNote() {
   } catch (error) {
     ElMessage.error(error.message || '下载笔记失败')
   }
+}
+
+// --- 拖拽排序 ---
+async function onDragEnd() {
+  const noteIds = notes.value.map(n => n.note_id)
+  try {
+    await api.put(`/tasks/${props.taskId}/note-sort-order`, { note_ids: noteIds })
+  } catch (error) {
+    // 排序保存失败不阻断操作，静默处理
+    console.warn('保存笔记排序失败:', error)
+  }
+}
+
+// --- 目录 ---
+function closeCatalog() {
+  catalogOpen.value = false
+}
+
+async function refreshCatalogHeadings() {
+  await nextTick()
+  await new Promise(resolve => requestAnimationFrame(resolve))
+  const previewElement = mdPreviewRef.value?.$el
+  catalogHasHeadings.value = Boolean(
+    previewElement?.querySelector?.('.md-editor-preview h1, .md-editor-preview h2, .md-editor-preview h3, .md-editor-preview h4'),
+  )
+}
+
+async function openCatalog() {
+  if (!loaded.value) await loadNotes()
+  if (!activeNote.value || isEditing.value) return false
+  catalogOpen.value = true
+  await refreshCatalogHeadings()
+  return true
 }
 
 function formatTime(value) {
@@ -495,17 +674,18 @@ async function observeEditorFullscreen() {
   syncFullscreenClass()
 }
 
+// --- 生命周期 ---
 watch(() => props.active, (active) => {
-  if (active && !loaded.value && !loading.value) loadNote()
+  if (active && !loaded.value && !loading.value) loadNotes()
   if (!active) closeCatalog()
 }, { immediate: true })
 
-watch(editing, (isEditing) => {
-  if (isEditing) observeEditorFullscreen()
+watch(isEditing, (editing) => {
+  if (editing) observeEditorFullscreen()
   else clearFullscreenObserver()
 })
 
-watch(() => note.value?.content, refreshCatalogHeadings, { flush: 'post' })
+watch(() => activeNote.value?.content, refreshCatalogHeadings, { flush: 'post' })
 
 function handleCatalogKeydown(event) {
   if (event.key === 'Escape') closeCatalog()
@@ -529,6 +709,123 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   min-height: 220px;
 }
 
+/* ===== 多笔记 Tab 栏 ===== */
+.note-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 10px;
+  padding: 3px;
+  border: 1px solid rgba(255,255,255,.06);
+  border-radius: var(--y2w-r-md);
+  background: rgba(30,30,30,.08);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,.12) transparent;
+}
+
+.note-tabs-bar::-webkit-scrollbar { height: 4px; }
+.note-tabs-bar::-webkit-scrollbar-track { background: transparent; }
+.note-tabs-bar::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: rgba(255,255,255,.12);
+}
+
+.note-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--y2w-r-sm);
+  color: var(--y2w-text-muted);
+  font: 500 12px var(--y2w-font);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+  user-select: none;
+}
+
+.note-tab:hover {
+  color: var(--y2w-text);
+  background: rgba(255,255,255,.04);
+}
+
+.note-tab.active {
+  color: var(--y2w-text-h);
+  background: rgba(42,219,92,.08);
+  border-color: rgba(42,219,92,.18);
+}
+
+.note-tab-drag-handle {
+  cursor: grab;
+  opacity: .35;
+  font-size: 11px;
+  transition: opacity var(--y2w-duration);
+}
+
+.note-tab:hover .note-tab-drag-handle {
+  opacity: .7;
+}
+
+.note-tab-drag-handle:active {
+  cursor: grabbing;
+}
+
+.note-tab-label {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note-tab-dirty-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--y2w-green);
+  box-shadow: 0 0 6px rgba(42,219,92,.3);
+  flex-shrink: 0;
+}
+
+.note-tab-ghost {
+  opacity: .4;
+}
+
+.note-tab-add {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1px dashed rgba(255,255,255,.12);
+  border-radius: var(--y2w-r-sm);
+  color: var(--y2w-text-muted);
+  background: transparent;
+  font-size: 16px;
+  cursor: pointer;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+}
+
+.note-tab-add:hover {
+  color: var(--y2w-green);
+  border-color: rgba(42,219,92,.3);
+  background: rgba(42,219,92,.06);
+}
+
+.note-tab-add-disabled {
+  opacity: .35;
+  cursor: not-allowed;
+}
+
+.note-tab-add-disabled:hover {
+  color: var(--y2w-text-muted);
+  border-color: rgba(255,255,255,.12);
+  background: transparent;
+}
+
+/* ===== 目录浮层 ===== */
 .note-catalog-backdrop {
   position: fixed;
   inset: 0;
@@ -676,6 +973,7 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   }
 }
 
+/* ===== 工具栏 ===== */
 .note-toolbar {
   display: flex;
   align-items: center;
@@ -750,6 +1048,7 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   cursor: not-allowed;
 }
 
+/* ===== 空状态 ===== */
 .note-empty-state {
   min-height: 240px;
   display: flex;
@@ -787,6 +1086,7 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   border: 1px solid rgba(255,255,255,.1);
 }
 
+/* ===== 编辑器 / 预览 ===== */
 .note-preview-shell,
 .note-md-editor {
   overflow: hidden;
@@ -804,14 +1104,11 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   --md-hover-color: rgba(255,255,255,.08);
 }
 
-/* MdPreview 的 dark 主题默认把 --md-bk-color 设为 #000。
-   阅读态直接覆盖变量，避免 iOS WebKit 的独立绘制层重新露出纯黑背景。 */
 .note-md-preview {
   --md-bk-color: transparent !important;
   background-color: transparent !important;
 }
 
-/* 页面全屏和浏览器原生全屏都必须脱离普通卡片固定高度。 */
 .note-md-editor.md-editor-fullscreen,
 .note-md-editor:fullscreen {
   width: 100vw !important;
@@ -842,16 +1139,12 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   color: var(--y2w-text) !important;
 }
 
-/* md-editor-v3 默认把代码块工具栏设为 sticky + z-index: 10000。
-   页面级滚动时它会脱离代码块并覆盖文档目录、笔记目录等浮层；
-   阅读态不需要工具栏吸顶，将其约束回代码块自身的正常布局。 */
 .note-preview-shell :deep(.md-editor-preview .md-editor-code .md-editor-code-head) {
   position: relative !important;
   top: auto !important;
   z-index: 1 !important;
 }
 
-/* Mermaid 图表：限制最大宽度防溢出，超出可横向滚动 */
 .note-preview-shell :deep(.md-editor-preview .mermaid) {
   max-width: 100%;
   overflow-x: auto;
@@ -862,8 +1155,6 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   height: auto;
 }
 
-/* Mermaid flowchart 用 foreignObject 内 HTML div 渲染文字，
-   DOMPurify 会剥离非 SVG 元素的内联 style，导致文字颜色丢失，用 CSS 补救 */
 .note-preview-shell :deep(.mermaid foreignObject body),
 .note-preview-shell :deep(.mermaid foreignObject div),
 .note-preview-shell :deep(.mermaid foreignObject span),
@@ -871,7 +1162,6 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   color: #e8e8e8 !important;
 }
 
-/* 编辑器内预览面板 mermaid foreignObject 文字颜色 */
 .note-md-editor :deep(.mermaid foreignObject),
 .note-md-editor :deep(.mermaid foreignObject body),
 .note-md-editor :deep(.mermaid foreignObject div),
@@ -923,10 +1213,13 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   .note-preview-shell :deep(.md-editor-preview-wrapper) {
     padding: 16px !important;
   }
+  .note-tab-label {
+    max-width: 80px;
+  }
 }
 </style>
 
-<!-- 非 scoped：Mermaid foreignObject 文字颜色，编辑器和预览都需要 -->
+<!-- 非 scoped：Mermaid foreignObject 文字颜色 -->
 <style>
 foreignObject,
 foreignObject body,
@@ -935,7 +1228,6 @@ foreignObject span,
 foreignObject p {
   color: #e8e8e8 !important;
 }
-/* 编辑器内预览面板的 mermaid 文字颜色 */
 .md-editor-dark foreignObject,
 .md-editor-dark foreignObject body,
 .md-editor-dark foreignObject div,

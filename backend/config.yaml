@@ -74,6 +74,7 @@ rate_limit:
 
 task:
   max_concurrent: ${Y2W_TASK_MAX_CONCURRENT:10}
+  max_notes_per_task: ${Y2W_MAX_NOTES_PER_TASK:5}
 
 anomaly_detection:
   rapid_task_threshold: 5

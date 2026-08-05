@@ -174,6 +174,7 @@ class RateLimitConfig(BaseModel):
 class TaskConfig(BaseModel):
     """任务处理配置"""
     max_concurrent: int = Field(default=10, ge=1, le=100, description="最大并发转写任务数")
+    max_notes_per_task: int = Field(default=5, ge=1, le=20, description="每个任务最多笔记数")
 
 
 class AnomalyDetectionConfig(BaseModel):

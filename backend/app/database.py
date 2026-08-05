@@ -182,6 +182,8 @@ def _ensure_columns_exist():
         _migrate_bookmark_unique(db_conf)
         # task_note 正文类型迁移
         _migrate_task_note_content(db_conf)
+        # task_note 多笔记迁移（移除唯一约束 + 添加 sort_order）
+        _migrate_task_note_multi(db_conf)
         # default_asr_model 迁移到 user_config
         _migrate_default_asr_to_config(db_conf)
     except Exception as e:
@@ -460,6 +462,65 @@ def _migrate_legacy_tasks():
         db.rollback()
     finally:
         db.close()
+
+
+def _migrate_task_note_multi(db_conf):
+    """task_note 多笔记迁移：移除 task_id 唯一约束，添加 sort_order 列"""
+    try:
+        conn = pymysql.connect(
+            host=db_conf.host,
+            port=db_conf.port,
+            user=db_conf.username,
+            password=db_conf.password,
+            database=db_conf.database,
+            charset="utf8mb4",
+        )
+        cursor = conn.cursor()
+
+        # 1. 移除 task_id 唯一约束（如果存在）
+        cursor.execute(
+            "SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS "
+            "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'task_note' AND CONSTRAINT_TYPE = 'UNIQUE'",
+            (db_conf.database,),
+        )
+        row = cursor.fetchone()
+        if row:
+            constraint_name = row[0]
+            logger.info(f"Migrating: dropping UNIQUE constraint `{constraint_name}` from task_note")
+            cursor.execute(f"ALTER TABLE `task_note` DROP INDEX `{constraint_name}`")
+            conn.commit()
+            logger.info(f"UNIQUE constraint `{constraint_name}` dropped from task_note")
+
+            # 添加普通索引以保持 task_id 查询性能
+            cursor.execute(
+                "SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS "
+                "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'task_note' AND COLUMN_NAME = 'task_id' AND INDEX_NAME = 'idx_task_note_task_id'",
+                (db_conf.database,),
+            )
+            if not cursor.fetchone():
+                cursor.execute("ALTER TABLE `task_note` ADD INDEX `idx_task_note_task_id` (`task_id`)")
+                conn.commit()
+                logger.info("Index idx_task_note_task_id added to task_note")
+
+        # 2. 添加 sort_order 列（如果不存在）
+        cursor.execute(
+            "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS "
+            "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'task_note' AND COLUMN_NAME = 'sort_order'",
+            (db_conf.database,),
+        )
+        if not cursor.fetchone():
+            logger.info("Migrating: adding sort_order column to task_note")
+            cursor.execute(
+                "ALTER TABLE `task_note` ADD COLUMN `sort_order` "
+                "INT NOT NULL DEFAULT 0 COMMENT '默认排序权重（文档所有者设定）' AFTER `version`"
+            )
+            conn.commit()
+            logger.info("sort_order column added to task_note")
+
+        cursor.close()
+        conn.close()
+    except Exception as e:
+        logger.error(f"task_note 多笔记迁移失败: {e}")
 
 
 def init_db():

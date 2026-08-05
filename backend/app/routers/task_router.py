@@ -685,7 +685,7 @@ async def get_task(
     result = task.to_dict()
     from app.models.note import TaskNote
 
-    note_content_length = db.query(func.length(TaskNote.content)).filter(TaskNote.task_id == task_id).scalar()
+    has_notes = db.query(TaskNote.id).filter(TaskNote.task_id == task_id).first() is not None
 
     # 如果任务完成，读取转写文本内容
     if task.status == TaskStatus.COMPLETED and task.result_path:
@@ -708,7 +708,7 @@ async def get_task(
             result["utterances"] = json.loads(json_file.read_text(encoding="utf-8"))
 
     result["content_availability"] = {
-        "note": bool(note_content_length),
+        "note": has_notes,
         "optimized": bool((result.get("optimized_text") or "").strip()),
         "raw": bool((result.get("transcript") or "").strip()),
         "utterances": bool(result.get("utterances")),
