@@ -198,6 +198,14 @@ function sanitizeMarkdownHtml(html) {
   const mermaidSlots = []
   const doc = new DOMParser().parseFromString(html, 'text/html')
   doc.querySelectorAll('[class*="mermaid"]').forEach((el) => {
+    // md-editor-v3 only recognizes a closing ``` fence when deciding whether
+    // a Mermaid block is complete. Markdown also allows ~~~ fences, which
+    // this note (and generated notes in general) may use. Clear the internal
+    // guard so Mermaid can render the already parsed block instead of leaving
+    // its source text visible.
+    if (el.classList.contains('md-editor-mermaid') && el.getAttribute('data-closed') === 'false') {
+      el.removeAttribute('data-closed')
+    }
     const idx = mermaidSlots.length
     mermaidSlots.push(el.outerHTML)
     el.replaceWith(`__MERMAID_SLOT_${idx}__`)
