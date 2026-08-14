@@ -79,7 +79,10 @@ class SenseVoiceASRService(BaseASRService):
                 language="auto",
                 use_itn=True,
                 batch_size_s=60,
-                merge_vad=True,
+                # merge_vad 已禁用：funasr 1.3.26 的 merge_vad 从 bg=0 合并，
+                # 长静音开头会与语音段合并成超长伪段 → batch_size 被撑到数分钟 →
+                # 单样本注意力张量爆炸 → CUDA OOM（2026-08-13 线上事故，见 sensevoice_service.py.bak-20260813）
+                merge_vad=False,
             ),
         )
 
