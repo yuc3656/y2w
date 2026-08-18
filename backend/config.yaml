@@ -30,8 +30,14 @@ sensevoice:
   device: "${Y2W_SENSEVOICE_DEVICE}"
 
 llm:
-  default_provider: "deepseek"
+  # 通过 Y2W_LLM_DEFAULT_PROVIDER 在 mimo / deepseek 等 provider 间快速切换
+  default_provider: "${Y2W_LLM_DEFAULT_PROVIDER:mimo}"
   providers:
+    mimo:
+      # MiMo Token Plan 的 OpenAI 兼容接口
+      api_base: "${Y2W_LLM_MIMO_API_BASE:https://token-plan-cn.xiaomimimo.com/v1}"
+      api_key: "${Y2W_LLM_MIMO_API_KEY}"
+      model: "${Y2W_LLM_MIMO_MODEL:mimo-v2.5-pro}"
     deepseek:
       api_base: "${Y2W_LLM_DEEPSEEK_API_BASE}"
       api_key: "${Y2W_LLM_DEEPSEEK_API_KEY}"

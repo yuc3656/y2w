@@ -210,7 +210,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Y2W AI 工具站",
-    description="音视频转文字 API，支持火山引擎 ASR + DeepSeek 文本优化",
+    description="音视频转文字 API，支持火山引擎 ASR + AI 大模型文本优化",
     version="0.1.0",
     lifespan=lifespan,
 )

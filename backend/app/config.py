@@ -102,7 +102,7 @@ class LLMProviderConfig(BaseModel):
 
 
 class LLMConfig(BaseModel):
-    default_provider: str = "deepseek"
+    default_provider: str = "mimo"
     providers: Dict[str, LLMProviderConfig] = {}
 
     def get_provider_config(self, provider_key: Optional[str] = None) -> LLMProviderConfig:
