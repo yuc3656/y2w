@@ -5,6 +5,7 @@ import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
+from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -32,6 +33,9 @@ from app.services.task_access_service import check_task_read_access
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/tasks", tags=["转写任务"])
+
+# 单进程内防止同一任务重复提交优化请求，并向详情页暴露生成状态。
+_running_optimization_tasks: set[str] = set()
 
 
 class UploadHeartbeatRequest(BaseModel):
@@ -700,6 +704,9 @@ async def get_task(
         opt_file = result_dir / "optimized.txt"
         if opt_file.exists():
             result["optimized_text"] = opt_file.read_text(encoding="utf-8")
+            result["optimized_updated_at"] = datetime.fromtimestamp(
+                opt_file.stat().st_mtime
+            ).isoformat()
 
         # 读取带时间戳数据
         json_file = result_dir / "utterances.json"
@@ -713,6 +720,9 @@ async def get_task(
         "raw": bool((result.get("transcript") or "").strip()),
         "utterances": bool(result.get("utterances")),
     }
+    result["optimization_status"] = (
+        "processing" if task_id in _running_optimization_tasks else "idle"
+    )
 
     return result
 
@@ -795,10 +805,11 @@ async def retry_optimization(
     db: Session = Depends(get_db),
 ):
     """
-    重试生成优化文本：当优化文本为空时，重新调用 LLM 生成优化文本
+    重新生成优化文本：无论优化文本是否已存在，都基于原始转写重新调用 LLM
 
     - 仅支持 status=COMPLETED 的任务
     - 需要有原始转写文本（transcript.txt）
+    - 生成成功后原子替换旧优化文本；失败时保留旧结果
     """
     logger.info(f"重试优化文本: task_id={task_id}")
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
@@ -817,15 +828,18 @@ async def retry_optimization(
     if not transcript_file.exists():
         raise HTTPException(status_code=400, detail="原始转写文本不存在，无法重试")
 
+    if task_id in _running_optimization_tasks:
+        raise HTTPException(status_code=409, detail="优化文本正在重新生成，请勿重复提交")
+
     optimized_file = result_dir / "optimized.txt"
-    if optimized_file.exists():
-        content = optimized_file.read_text(encoding="utf-8").strip()
-        if content:
-            raise HTTPException(status_code=400, detail="优化文本已存在，无需重试")
+    _running_optimization_tasks.add(task_id)
 
     async def _do_optimize():
         from app.services.llm_service import LLMTextService
 
+        temp_suffix = uuid4().hex
+        temp_opt_path = result_dir / f"optimized.{temp_suffix}.tmp"
+        temp_md_path = result_dir / f"transcript.{temp_suffix}.tmp"
         try:
             transcript = transcript_file.read_text(encoding="utf-8")
             if not transcript.strip():
@@ -837,27 +851,37 @@ async def retry_optimization(
             optimized_text = await llm_service.optimize_text(transcript)
 
             if optimized_text and optimized_text.strip():
-                opt_path = result_dir / "optimized.txt"
-                opt_path.write_text(optimized_text, encoding="utf-8")
+                # 先写临时文件再原子替换，生成失败时不会破坏旧结果。
+                temp_opt_path.write_text(optimized_text, encoding="utf-8")
+                temp_opt_path.replace(optimized_file)
 
-                # 更新 Markdown 文件
+                # Markdown 与优化文本同步更新，避免重新生成后导出旧内容。
                 md_path = result_dir / "transcript.md"
-                if md_path.exists():
-                    md_content = md_path.read_text(encoding="utf-8")
-                    if "## 优化后文本" not in md_content:
-                        md_content += f"\n## 优化后文本\n\n{optimized_text}\n"
-                        md_path.write_text(md_content, encoding="utf-8")
+                md_content = (
+                    f"# 转写结果\n\n## 原始转写\n\n{transcript}\n"
+                    f"\n## 优化后文本\n\n{optimized_text}\n"
+                )
+                temp_md_path.write_text(md_content, encoding="utf-8")
+                temp_md_path.replace(md_path)
 
-                logger.info(f"[{task_id}] Text optimization retry succeeded, saved to {opt_path}")
+                # optimized.docx 是按需生成的缓存，重新生成后必须失效。
+                (result_dir / "optimized.docx").unlink(missing_ok=True)
+
+                logger.info(f"[{task_id}] Text optimization retry succeeded, saved to {optimized_file}")
             else:
                 logger.warning(f"[{task_id}] Text optimization returned empty result")
         except Exception as e:
             logger.error(f"[{task_id}] Text optimization retry failed: {type(e).__name__}: {e}", exc_info=True)
+        finally:
+            temp_opt_path.unlink(missing_ok=True)
+            temp_md_path.unlink(missing_ok=True)
+            _running_optimization_tasks.discard(task_id)
 
     background_tasks.add_task(_do_optimize)
 
     return {
         "task_id": task_id,
+        "optimization_status": "processing",
         "message": "优化文本重新生成中，请稍后刷新页面查看",
     }
 

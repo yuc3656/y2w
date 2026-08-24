@@ -98,7 +98,7 @@
       </el-card>
 
       <!-- 失败任务重试 -->
-      <div v-if="task.status === 'failed' && isOwner" class="retry-action-bar anim-fade-up-d1">
+      <div v-if="task.status === 'failed' && canManageTask" class="retry-action-bar anim-fade-up-d1">
         <button class="retry-btn-primary" @click="handleRetry" :disabled="retrying">
           <el-icon :size="18"><RefreshRight /></el-icon>
           <span>{{ retrying ? '重试中...' : '重新转写' }}</span>
@@ -175,9 +175,9 @@
         <!-- 优化文本 -->
           <div v-show="viewMode === 'optimized'" class="text-content">
             <div class="hover-actions">
-              <button v-if="isOwner && !task.optimized_text && task.status === 'completed'" class="text-act-btn retry-opt-btn" @click="handleRetryOptimization" :disabled="retryingOpt" title="重新生成">
+              <button v-if="canManageTask && task.status === 'completed'" class="text-act-btn retry-opt-btn" @click="handleRetryOptimization" :disabled="retryingOpt || task.optimization_status === 'processing'" title="重新生成优化文本">
                 <el-icon :size="12"><RefreshRight /></el-icon>
-                {{ retryingOpt ? '生成中...' : '重试' }}
+                {{ retryingOpt || task.optimization_status === 'processing' ? '生成中...' : (task.optimized_text ? '重新生成' : '重试') }}
               </button>
               <button class="text-act-btn" @click="copyText(task.optimized_text, '优化文本')" title="复制">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
@@ -258,9 +258,9 @@
 <script setup>
 import { ref, computed, defineAsyncComponent, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../utils/api.js'
-import { authState } from '../utils/auth'
+import { authState, isAdmin } from '../utils/auth'
 import LibraryReaderSidebar from '../components/LibraryReaderSidebar.vue'
 import { useLibraryReaderContext } from '../composables/useLibraryReaderContext.js'
 
@@ -285,6 +285,7 @@ const {
 const task = ref(null)
 const taskContentRef = ref(null)
 const isOwner = computed(() => Boolean(authState.user && task.value?.user_no === authState.user.user_no))
+const canManageTask = computed(() => isOwner.value || Boolean(isAdmin()))
 const loading = ref(false)
 const infoExpanded = ref(false)
 const viewMode = ref('raw')
@@ -346,8 +347,26 @@ async function handleRetry() {
 }
 
 async function handleRetryOptimization() {
+  const hasExistingText = Boolean(task.value?.optimized_text?.trim())
+  try {
+    await ElMessageBox.confirm(
+      hasExistingText
+        ? '重新生成成功后将替换当前优化文本，是否继续？'
+        : '将重新调用模型生成优化文本，是否继续？',
+      hasExistingText ? '确认重新生成' : '确认重试',
+      {
+        confirmButtonText: '继续生成',
+        cancelButtonText: '取消',
+        type: 'warning',
+      },
+    )
+  } catch {
+    return
+  }
+
   retryingOpt.value = true
   const retryTaskId = taskId.value
+  const previousUpdatedAt = task.value?.optimized_updated_at || null
   try {
     await api.post(`/tasks/${retryTaskId}/retry-optimization`)
     ElMessage.success('优化文本重新生成中，请稍候...')
@@ -360,17 +379,25 @@ async function handleRetryOptimization() {
         return
       }
       await loadTask()
-      if (task.value?.optimized_text) {
+      if (task.value?.optimization_status === 'processing') return
+
+      const currentUpdatedAt = task.value?.optimized_updated_at || null
+      if (currentUpdatedAt && currentUpdatedAt !== previousUpdatedAt) {
         stopOptimizationPolling()
         retryingOpt.value = false
-        ElMessage.success('优化文本已生成')
+        ElMessage.success('优化文本已重新生成')
+      } else {
+        stopOptimizationPolling()
+        retryingOpt.value = false
+        ElMessage.error('优化文本生成失败，已保留原结果')
       }
     }, 3000)
-    // 60秒超时
+    // 长文本会分块处理，最多等待 30 分钟。
     optimizationTimeoutTimer = setTimeout(() => {
       stopOptimizationPolling()
       retryingOpt.value = false
-    }, 60000)
+      ElMessage.warning('生成时间较长，请稍后刷新页面查看')
+    }, 30 * 60 * 1000)
   } catch (e) {
     ElMessage.error(e.message || '重试失败')
     retryingOpt.value = false

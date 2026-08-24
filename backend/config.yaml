@@ -32,6 +32,14 @@ sensevoice:
 llm:
   # 通过 Y2W_LLM_DEFAULT_PROVIDER 在 mimo / deepseek 等 provider 间快速切换
   default_provider: "${Y2W_LLM_DEFAULT_PROVIDER:mimo}"
+  # 长文本必须分块处理；输出明显短于输入时自动重试，仍不完整则回退原文块
+  chunk_size_chars: "${Y2W_LLM_CHUNK_SIZE_CHARS:4000}"
+  max_completion_tokens: "${Y2W_LLM_MAX_COMPLETION_TOKENS:8192}"
+  request_timeout_seconds: "${Y2W_LLM_REQUEST_TIMEOUT_SECONDS:300}"
+  chunk_max_retries: "${Y2W_LLM_CHUNK_MAX_RETRIES:1}"
+  optimization_min_output_ratio: "${Y2W_LLM_OPTIMIZATION_MIN_OUTPUT_RATIO:0.65}"
+  proofread_min_output_ratio: "${Y2W_LLM_PROOFREAD_MIN_OUTPUT_RATIO:0.85}"
+  mimo_thinking_enabled: "${Y2W_LLM_MIMO_THINKING_ENABLED:false}"
   providers:
     mimo:
       # MiMo Token Plan 的 OpenAI 兼容接口
