@@ -585,7 +585,6 @@ def _request_ai_review(db: Session, lib: DocLibrary):
                 )},
             ],
             "temperature": 0.1,
-            "max_tokens": 200,
         }
         content = ""
         last_err = None
