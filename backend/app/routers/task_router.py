@@ -867,6 +867,15 @@ async def retry_optimization(
                 # optimized.docx 是按需生成的缓存，重新生成后必须失效。
                 (result_dir / "optimized.docx").unlink(missing_ok=True)
 
+                # 正文变化后同步所有关联文档条目的全文索引。
+                from app.database import SessionLocal
+                from app.services.document_search_service import sync_search_task
+                search_db = SessionLocal()
+                try:
+                    sync_search_task(search_db, task_id)
+                finally:
+                    search_db.close()
+
                 logger.info(f"[{task_id}] Text optimization retry succeeded, saved to {optimized_file}")
             else:
                 logger.warning(f"[{task_id}] Text optimization returned empty result")
@@ -940,7 +949,16 @@ async def retry_smart_title(
                     update_task = update_db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
                     if update_task:
                         update_task.smart_title = smart_title
+                        from app.models.document import DocItem, TitleType
+                        smart_items = update_db.query(DocItem).filter(
+                            DocItem.task_id == task_id,
+                            DocItem.title_type == TitleType.SMART,
+                        ).all()
+                        for smart_item in smart_items:
+                            smart_item.title = smart_title
                         update_db.commit()
+                        from app.services.document_search_service import sync_search_task
+                        sync_search_task(update_db, task_id)
                         logger.info(f"[{task_id}] Smart title retry succeeded: {smart_title}")
                 finally:
                     update_db.close()
@@ -979,9 +997,7 @@ async def delete_task(
     db.query(ReadingHistory).filter(ReadingHistory.task_id == task_id).delete(synchronize_session=False)
     doc_items = db.query(DocItem).filter(DocItem.task_id == task_id).all()
     for di in doc_items:
-        # 清理 Meilisearch 索引 + 封面文件
-        from app.services.document_service import _sync_meili
-        _sync_meili(di, "delete")
+        # 清理封面文件
         if di.cover_path:
             import os as _os
             if _os.path.exists(di.cover_path):
@@ -1008,6 +1024,8 @@ async def delete_task(
     # 删除数据库记录
     db.delete(task)
     db.commit()
+    from app.services.document_search_service import delete_search_task
+    delete_search_task(task_id)
     logger.info(f"任务已删除: task_id={task_id}")
 
     return {"message": f"任务 {task_id} 已删除"}

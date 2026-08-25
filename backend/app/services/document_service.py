@@ -19,92 +19,19 @@ from app.models.document import (
 from app.models.task import TranscribeTask, TaskStatus
 from app.models.user import SysUser, UserType
 from app.exceptions import BusinessException
+from app.services.document_search_service import (
+    sync_search_item,
+    sync_search_library,
+    sync_search_task,
+)
 
 logger = logging.getLogger(__name__)
 
 COVER_SIZE = (640, 360)  # 16:9
 ALLOWED_COVER_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
 
-# ---------- Meilisearch ----------
-
-_meili_client = None
-
-def _get_meili():
-    global _meili_client
-    if _meili_client is None:
-        try:
-            import meilisearch
-            _meili_client = meilisearch.Client("http://127.0.0.1:7700", os.environ.get("Y2W_SEARCH_API_KEY"), timeout=3)
-            # 快速探测连接
-            _meili_client.health()
-            # 确保索引存在（指定 primaryKey 避免推断冲突）
-            try:
-                _meili_client.create_index("doc_items", {"primaryKey": "id"})
-            except Exception:
-                pass
-            idx = _meili_client.index("doc_items")
-            idx.update_searchable_attributes(["title", "description"])
-            idx.update_filterable_attributes(["library_id", "user_no"])
-        except Exception:
-            logger.warning("Meilisearch not available, search disabled")
-            _meili_client = False
-    return _meili_client if _meili_client is not False else None
-
-
-def _sync_meili(item: DocItem, action: str = "add"):
-    """同步 Meilisearch 索引"""
-    client = _get_meili()
-    if not client:
-        return
-    try:
-        idx = client.index("doc_items")
-        if action == "delete":
-            idx.delete_document(str(item.id))
-        else:
-            idx.add_documents([{
-                "id": str(item.id),
-                "library_id": item.library_id,
-                "title": item.title,
-                "description": item.description or "",
-                "task_id": item.task_id,
-                "user_no": item.user_no,
-                "created_at": int(item.created_at.timestamp()) if item.created_at else 0,
-            }])
-    except Exception as e:
-        logger.warning(f"Meilisearch sync failed for item {item.id}: {e}")
-
-
 def search_libraries(db: Session, keyword: str, page: int = 1, page_size: int = 20) -> dict:
-    """在共享文档库中搜索"""
-    client = _get_meili()
-    if client:
-        try:
-            idx = client.index("doc_items")
-            result = idx.search(keyword, {
-                "limit": page_size,
-                "offset": (page - 1) * page_size,
-                "attributesToHighlight": ["title"],
-            })
-            item_ids = [int(hit["id"]) for hit in result.get("hits", [])]
-            total = result.get("estimatedTotalHits", 0)
-            if item_ids:
-                # 根据匹配的 doc_item 找到对应文档库
-                lib_ids = db.query(DocItem.library_id).filter(DocItem.id.in_(item_ids)).distinct().all()
-                lib_ids = [r[0] for r in lib_ids]
-                libs = db.query(DocLibrary).filter(
-                    DocLibrary.id.in_(lib_ids),
-                    DocLibrary.is_public == True,
-                    DocLibrary.review_status == ReviewStatus.APPROVED,
-                    DocLibrary.is_deleted == False,
-                ).order_by(DocLibrary.created_at.desc()).offset((page - 1) * page_size).limit(page_size).all()
-                return {
-                    "total": total, "page": page, "page_size": page_size,
-                    "items": _attach_owner_names(db, libs),
-                }
-        except Exception as e:
-            logger.warning(f"Meilisearch search failed, falling back: {e}")
-
-    # Fallback: MySQL LIKE on library title + description
+    """兼容旧入口：按文档库标题和描述搜索公开文档库。"""
     like = f"%{keyword}%"
     query = db.query(DocLibrary).filter(
         DocLibrary.is_public == True,
@@ -233,6 +160,7 @@ def update_library(db: Session, lib_id: int, user_no: int, **kwargs) -> DocLibra
 
     if changed_to_public:
         _request_ai_review(db, lib)
+    sync_search_library(db, lib.id)
     return lib
 
 
@@ -240,10 +168,16 @@ def soft_delete_library(db: Session, lib_id: int, user_no: int) -> DocLibrary:
     lib = _get_library(db, lib_id, user_no)
     lib.is_deleted = True
     db.commit()
+    sync_search_library(db, lib.id)
     return lib
 
 
-def get_library_detail(db: Session, lib_id: int, viewer_no: Optional[int] = None) -> dict:
+def get_library_detail(
+    db: Session,
+    lib_id: int,
+    viewer_no: Optional[int] = None,
+    is_staff: bool = False,
+) -> dict:
     lib = db.query(DocLibrary).filter(DocLibrary.id == lib_id).first()
     if not lib:
         raise BusinessException("文档库不存在", 404)
@@ -253,7 +187,9 @@ def get_library_detail(db: Session, lib_id: int, viewer_no: Optional[int] = None
 
     # 权限：仅公开且审核通过，或属于查看者本人
     is_owner = viewer_no and lib.user_no == viewer_no
-    if not is_owner and (not lib.is_public or lib.review_status != ReviewStatus.APPROVED):
+    if not is_staff and not is_owner and (
+        not lib.is_public or lib.review_status != ReviewStatus.APPROVED
+    ):
         if viewer_no is None:
             raise BusinessException("请登录后访问该文档库", 401)
         raise BusinessException("无权访问该文档库", 403)
@@ -359,12 +295,13 @@ def add_item(db: Session, library_id: int, user_no: int, task_id: str,
     lib.doc_count = (lib.doc_count or 0) + 1
     db.commit()
     db.refresh(item)
-    _sync_meili(item, "add")
+    sync_search_task(db, item.task_id)
     return item
 
 
 def list_items(db: Session, library_id: int, viewer_no: Optional[int] = None,
-               page: int = 1, page_size: int = 50, sort_by: str = "created") -> dict:
+               page: int = 1, page_size: int = 50, sort_by: str = "created",
+               is_staff: bool = False) -> dict:
     lib = db.query(DocLibrary).filter(DocLibrary.id == library_id).first()
     if not lib:
         raise BusinessException("文档库不存在", 404)
@@ -373,7 +310,9 @@ def list_items(db: Session, library_id: int, viewer_no: Optional[int] = None,
 
     # 权限：仅公开且审核通过，或属于查看者本人
     is_owner = viewer_no and lib.user_no == viewer_no
-    if not is_owner and (not lib.is_public or lib.review_status != ReviewStatus.APPROVED):
+    if not is_staff and not is_owner and (
+        not lib.is_public or lib.review_status != ReviewStatus.APPROVED
+    ):
         if viewer_no is None:
             raise BusinessException("请登录后访问该文档库", 401)
         raise BusinessException("无权访问该文档库", 403)
@@ -403,9 +342,10 @@ def list_items(db: Session, library_id: int, viewer_no: Optional[int] = None,
 
 
 def list_reader_items(db: Session, library_id: int, viewer_no: Optional[int] = None,
-                      sort_by: str = "title", max_items: int = 500) -> dict:
+                      sort_by: str = "title", max_items: int = 500,
+                      is_staff: bool = False) -> dict:
     """返回连续阅读所需的轻量完整目录。"""
-    library = get_library_detail(db, library_id, viewer_no)
+    library = get_library_detail(db, library_id, viewer_no, is_staff)
     if library.get("deleted"):
         raise BusinessException("该文档库已被作者删除", 404)
 
@@ -462,14 +402,14 @@ def update_item(db: Session, item_id: int, user_no: int, **kwargs) -> DocItem:
         )
     db.commit()
     db.refresh(item)
-    _sync_meili(item, "add")
+    sync_search_item(db, item.id)
     return item
 
 
 def delete_item(db: Session, item_id: int, user_no: int) -> dict:
     item = _get_item(db, item_id, user_no)
     lib_id = item.library_id
-    _sync_meili(item, "delete")
+    task_id = item.task_id
 
     # 清理封面文件
     if item.cover_path and os.path.exists(item.cover_path):
@@ -483,6 +423,7 @@ def delete_item(db: Session, item_id: int, user_no: int) -> dict:
     if lib:
         lib.doc_count = max(0, (lib.doc_count or 1) - 1)
     db.commit()
+    sync_search_task(db, task_id)
     return {"deleted": True, "item_id": item_id}
 
 
@@ -624,6 +565,7 @@ def _request_ai_review(db: Session, lib: DocLibrary):
             review.reason = reason
             review.review_type = ReviewType.AI
         db.commit()
+        sync_search_library(db, lib.id)
     except Exception as e:
         logger.error(f"AI review failed for library {lib.id}: {e}")
         # AI 异常则保持 pending，管理员手动处理
@@ -631,6 +573,7 @@ def _request_ai_review(db: Session, lib: DocLibrary):
         review.status = ReviewStatus.PENDING
         review.reason = f"AI审核异常：{str(e)[:200]}"
         db.commit()
+        sync_search_library(db, lib.id)
 
 
 def list_my_reviews(db: Session, user_no: int, page: int = 1, page_size: int = 20) -> dict:
@@ -681,6 +624,8 @@ def approve_review(db: Session, review_id: int, reviewer_no: int) -> DocReview:
         lib.review_status = ReviewStatus.APPROVED
         lib.review_reason = None
     db.commit()
+    if lib:
+        sync_search_library(db, lib.id)
     return review
 
 
@@ -698,6 +643,8 @@ def reject_review(db: Session, review_id: int, reviewer_no: int, reason: str) ->
         lib.review_status = ReviewStatus.REJECTED
         lib.review_reason = reason
     db.commit()
+    if lib:
+        sync_search_library(db, lib.id)
     return review
 
 

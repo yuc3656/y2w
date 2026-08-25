@@ -11,6 +11,8 @@ $ReleaseDir = Join-Path $ProjectRoot "release"
 $PackagesDir = Join-Path $ReleaseDir "packages"
 $CurrentFile = Join-Path $ReleaseDir "current.txt"
 $ProdPort = 3000
+$SearchWslDistro = if ($env:Y2W_SEARCH_WSL_DISTRO) { $env:Y2W_SEARCH_WSL_DISTRO } else { "Ubuntu-24.04" }
+$SearchUrl = if ($env:Y2W_SEARCH_URL) { $env:Y2W_SEARCH_URL.TrimEnd('/') } else { "http://127.0.0.1:7700" }
 
 # --- Helper: Check admin privileges ---
 function Test-AdminPrivileges {
@@ -97,6 +99,17 @@ Write-Host "  Current set to $Timestamp" -ForegroundColor Green
 # --- Restart production from new package ---
 Write-Host ""
 Write-Host "Restarting production from new package..." -ForegroundColor Yellow
+
+# Ensure the WSL-hosted full-text search service is available before backend startup.
+try {
+    wsl.exe -d $SearchWslDistro -u root -- systemctl start meilisearch
+    $searchHealth = Invoke-WebRequest -Uri "$SearchUrl/health" -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop
+    if ($searchHealth.StatusCode -eq 200) {
+        Write-Host "  Meilisearch ready: $SearchUrl" -ForegroundColor Green
+    }
+} catch {
+    Write-Host "  [WARNING] Meilisearch unavailable; document search will be disabled." -ForegroundColor Yellow
+}
 
 # Check admin privileges
 if (-not (Test-AdminPrivileges)) {

@@ -15,6 +15,7 @@ Y2W 是一套基于 FastAPI 与 Vue 3 的音视频转写平台。它支持上传
 - 内容沉淀：支持任务 Markdown 笔记、个人/共享文档库、收藏、排序和审核；公共文档库、公开转写正文与笔记允许无账号浏览。
 - 连续阅读：从文档集进入任务后保留当前排序和文档位置，可通过悬浮快捷栏打开文档目录、笔记目录或切换上一篇/下一篇；文档目录支持按标题和简介搜索。
 - 阅读历史：自动记录登录用户最近阅读的文档，同一文档按最近阅读时间更新并最多保留 100 条；页眉可通过悬浮或点击快速查看，完整页面支持标题、描述和时间范围搜索。
+- 全文搜索：统一检索公开文档、本人文档和本人未归档转写的标题、描述、优化正文与原始正文；管理员/TOP 可检索全部内容，结果展示命中高亮和正文上下文预览。
 - 账号与运营：支持匿名访客以及游客、正式用户、管理员、TOP 四级账号角色；需要个人数据或写操作时才提示登录，并提供配额、速率限制、短信/验证码认证、反馈中心和失败告警。
 - 并发队列：转写任务超过并发上限后进入“排队中”，默认同时执行 10 个任务，其余任务按信号量放行。
 
@@ -38,6 +39,17 @@ Y2W 是一套基于 FastAPI 与 Vue 3 的音视频转写平台。它支持上传
 - 阅读历史按账号隔离，支持游客账号；失去文档访问权限后不再返回对应记录。匿名访问公开文档时不创建服务端历史。
 - 手机竖屏页眉隐藏反馈入口，仅保留历史按钮；历史浮层宽度自动限制在当前视口内。
 
+### 文档全文搜索
+
+- 页眉搜索统一进入 `/search` 独立页面，搜索结果以文档条目或未归档转写任务为单位，不再只返回文档集。
+- 匿名用户可搜索公开、审核通过且未删除文档集中的内容；登录用户还可以搜索自己的私有/待审核文档以及未加入任何文档集的已完成转写。
+- 管理员和 TOP 可搜索全部未删除文档与全部未归档已完成转写，并可只读打开其他账号的私有文档集；编辑、删除等写权限仍归内容所有者。
+- 索引覆盖标题、描述、优化正文和原始正文，长正文按可配置长度分块并通过统一结果键去重返回。
+- 结果展示所属文档集（如有）、创建者、内容来源、匹配字段和命中正文上下文；匹配词使用安全的文本片段渲染，不直接注入搜索引擎返回的 HTML。
+- 搜索结果会再次通过 MySQL 校验实时访问权限，即使索引同步稍有延迟也不会返回已经撤回公开或删除的文档。
+- 任务完成、加入/移出文档集、文档增删改、文档集公开/审核状态变化、正文重新优化以及智能标题重试都会同步更新索引；任务一旦归档便移除独立结果，移除最后一个文档条目后自动恢复。
+- 搜索正常但没有结果时自动进入公开文档集；搜索服务故障时停留在结果页并提供重试，避免把服务异常误判成无结果。
+
 ## 系统结构
 
 ```text
@@ -49,18 +61,15 @@ Y2W 是一套基于 FastAPI 与 Vue 3 的音视频转写平台。它支持上传
                                     ▼
                          FastAPI / SQLAlchemy
                                     │
-                      ┌─────────────┴─────────────┐
-                      ▼                           ▼
-              FFmpeg / yt-dlp              MySQL / 本地文件
-                      │
-                      ▼
-          豆包 ASR 或本地 SenseVoice
-                      │
-                      ▼
-             LLM 优化、摘要与标题
-                      │
-                      ▼
-             TXT / SRT / MD / JSON
+              ┌─────────────┬───────┴────────┬──────────────┐
+              ▼             ▼                ▼              ▼
+       MySQL 业务数据    本地结果文件      Meilisearch   FFmpeg / yt-dlp
+                                             全文索引          │
+                                                               ▼
+                                                   豆包 ASR / SenseVoice
+                                                               │
+                                                               ▼
+                                                      LLM 优化、摘要与标题
 ```
 
 ### 技术栈
@@ -70,6 +79,7 @@ Y2W 是一套基于 FastAPI 与 Vue 3 的音视频转写平台。它支持上传
 | 前端 | Vue 3、Vite 6、Element Plus、Axios、md-editor-v3、DOMPurify |
 | 后端 | FastAPI、Uvicorn、Pydantic、SQLAlchemy |
 | 数据库 | MySQL 8.x |
+| 全文搜索 | Meilisearch 1.x |
 | 音视频 | FFmpeg、ffprobe、yt-dlp |
 | ASR | 火山引擎豆包 ASR、本地 SenseVoice/FunASR |
 | LLM | OpenAI 兼容接口，默认 DeepSeek |
@@ -135,6 +145,7 @@ agent-y2w-py/
 - Python 3.10+
 - Node.js 18+
 - MySQL 8.x
+- Meilisearch 1.x（文档标题、描述与正文全文搜索）
 - FFmpeg（需同时提供 `ffmpeg` 与 `ffprobe`）
 - 可用的豆包 ASR 或本地 SenseVoice 环境
 - 可选：DeepSeek/OpenAI 兼容 LLM、阿里云 OSS、短信、验证码和 SMTP
@@ -153,6 +164,7 @@ Copy-Item backend/.env.example backend/.env
 - 本地 ASR：`Y2W_SENSEVOICE_MODEL_PATH`、`Y2W_SENSEVOICE_DEVICE`
 - LLM：`Y2W_LLM_DEEPSEEK_API_BASE`、`Y2W_LLM_DEEPSEEK_API_KEY`、`Y2W_LLM_DEEPSEEK_MODEL`
 - FFmpeg：`Y2W_FFMPEG_PATH`
+- 全文搜索：`Y2W_SEARCH_URL`、`Y2W_SEARCH_API_KEY`、`Y2W_SEARCH_INDEX_NAME`
 
 敏感信息只应保存在 `backend/.env` 或系统环境变量中，不要提交真实密钥。
 
@@ -180,10 +192,18 @@ npm install
 | --- | --- |
 | 前端开发服务器 | [http://localhost:3001](http://localhost:3001) |
 | 后端 API | [http://localhost:8001](http://localhost:8001) |
+| Meilisearch | [http://localhost:7700](http://localhost:7700) |
 | Swagger | [http://localhost:8001/docs](http://localhost:8001/docs) |
 | ReDoc | [http://localhost:8001/redoc](http://localhost:8001/redoc) |
 
 开发环境由 Vite 将 `/api` 代理到 8001。后端未启用 `--reload`；修改 Python 代码后请再次运行 `restart-dev.ps1`，这可规避 Windows/Python 3.14 下子进程虚拟环境继承异常。
+
+`restart-dev.ps1`、`restart-prod.ps1` 和 `release.ps1` 会尝试启动 WSL `Ubuntu-24.04` 中的 `meilisearch.service` 并检查 `7700` 健康状态。首次部署或需要修复索引时执行：
+
+```powershell
+Set-Location backend
+python -m app.scripts.rebuild_document_search_index
+```
 
 也可以手动启动：
 
@@ -218,6 +238,12 @@ YAML 支持两种占位符：
 | --- | --- | --- |
 | `Y2W_SERVER_PORT` | 开发 `8001`，生产 `3000` | 后端端口，也决定日志文件名和 Cookie 名 |
 | `Y2W_STORAGE_BASE_PATH` | 自定义目录 | 上传、音频、结果和反馈附件的根目录 |
+| `Y2W_SEARCH_URL` | `http://127.0.0.1:7700` | Meilisearch 服务地址 |
+| `Y2W_SEARCH_WSL_DISTRO` | `Ubuntu-24.04` | 重启与发布脚本用于启动搜索服务的 WSL 发行版 |
+| `Y2W_SEARCH_API_KEY` | 本地开发密钥 | Meilisearch 鉴权密钥，生产环境必须替换为随机强密钥 |
+| `Y2W_SEARCH_INDEX_NAME` | `document_search_v1` | 文档全文搜索索引名称 |
+| `Y2W_SEARCH_CHUNK_SIZE_CHARS` | `3000` | 单个正文索引块最大字符数 |
+| `Y2W_SEARCH_CHUNK_OVERLAP_CHARS` | `200` | 相邻正文块重叠字符数 |
 | `Y2W_TASK_MAX_CONCURRENT` | `10` | 单进程转写并发上限，范围 1～100 |
 | `Y2W_UPLOAD_CHUNK_SIZE_MB` | `5` | 直连分片大小（MiB） |
 | `Y2W_UPLOAD_CHUNK_MAX_RETRIES` | `3` | 单分片自动重试次数 |

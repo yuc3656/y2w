@@ -38,6 +38,7 @@ from app.services.oss_service import download_to_local, delete_object
 from app.services.quota_service import (
     check_user_quota_for_duration, consume_quota,
 )
+from app.services.document_search_service import delete_search_task, sync_search_task
 
 logger = logging.getLogger(__name__)
 
@@ -378,6 +379,7 @@ def reset_task_for_retry(db: Session, task_id: str) -> TranscribeTask:
 
     db.commit()
     db.refresh(task)
+    delete_search_task(task_id)
     logger.info(f"Task reset for retry: {task_id}, type={task.task_type.value}")
     return task
 
@@ -801,6 +803,7 @@ async def process_transcribe_task(task_id: str):
             task.result_path = result_dir
             task.status = TaskStatus.COMPLETED
             db.commit()
+            sync_search_task(db, task_id)
 
             # 扣减配额（根据 ASR 模型倍率计算）
             if task.user_no and task.duration:

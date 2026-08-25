@@ -25,12 +25,36 @@ from app.services.document_service import (
 )
 from app.services.captcha_service import verify_captcha
 from app.services import oss_service
+from app.services.document_search_service import (
+    SearchUnavailableError,
+    search_documents as search_document_entries,
+)
 
 from fastapi.responses import FileResponse
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/documents", tags=["文档库"])
+
+
+@router.get("/search", summary="搜索可访问的文档")
+async def search_documents_endpoint(
+    keyword: str = Query(..., min_length=1, max_length=100, description="搜索关键词"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=50),
+    user: Optional[SysUser] = Depends(get_optional_user_dep),
+    db: Session = Depends(get_db),
+):
+    """搜索可访问文档和未归档转写；管理员可搜索全部内容。"""
+    viewer_no = user.user_no if user else None
+    logger.info(
+        "搜索文档: keyword_length=%s, page=%s, viewer=%s",
+        len(keyword.strip()), page, viewer_no or "anonymous",
+    )
+    try:
+        return search_document_entries(db, keyword, user, page, page_size)
+    except SearchUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get("/covers/{year}/{month}/{filename}")
@@ -51,6 +75,10 @@ def _check_not_guest(user: SysUser):
 def _check_admin_or_top(user: SysUser):
     if user.user_type not in (UserType.ADMIN, UserType.TOP):
         raise HTTPException(status_code=403, detail="仅管理员可操作")
+
+
+def _is_staff(user: Optional[SysUser]) -> bool:
+    return bool(user and user.user_type in (UserType.ADMIN, UserType.TOP))
 
 
 # ---------- Cover OSS Upload ----------
@@ -176,7 +204,9 @@ async def library_detail(
     db: Session = Depends(get_db),
 ):
     logger.info(f"获取文档库详情: lib_id={lib_id}")
-    return get_library_detail(db, lib_id, user.user_no if user else None)
+    return get_library_detail(
+        db, lib_id, user.user_no if user else None, _is_staff(user)
+    )
 
 
 @router.delete("/libraries/{lib_id}", summary="删除文档库")
@@ -255,7 +285,15 @@ async def item_list(
     db: Session = Depends(get_db),
 ):
     logger.info(f"获取文档列表: lib_id={lib_id}, page={page}")
-    return list_items(db, lib_id, user.user_no if user else None, page, page_size, sort_by)
+    return list_items(
+        db,
+        lib_id,
+        user.user_no if user else None,
+        page,
+        page_size,
+        sort_by,
+        is_staff=_is_staff(user),
+    )
 
 
 @router.get("/libraries/{lib_id}/reader-items", summary="连续阅读轻量目录")
@@ -266,7 +304,13 @@ async def reader_item_list(
     db: Session = Depends(get_db),
 ):
     logger.info("获取连续阅读目录: lib_id=%s, sort_by=%s", lib_id, sort_by)
-    return list_reader_items(db, lib_id, user.user_no if user else None, sort_by)
+    return list_reader_items(
+        db,
+        lib_id,
+        user.user_no if user else None,
+        sort_by,
+        is_staff=_is_staff(user),
+    )
 
 
 @router.put("/items/{item_id}", summary="编辑文档元数据")

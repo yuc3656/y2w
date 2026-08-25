@@ -190,6 +190,19 @@ class HistoryConfig(BaseModel):
     preview_size: int = Field(default=8, ge=1, le=20)
 
 
+class SearchConfig(BaseModel):
+    """文档全文搜索配置"""
+    enabled: bool = True
+    url: str = "http://127.0.0.1:7700"
+    api_key: str = ""
+    index_name: str = "document_search_v1"
+    timeout_seconds: int = Field(default=5, ge=1, le=30)
+    task_timeout_ms: int = Field(default=30000, ge=1000, le=300000)
+    chunk_size_chars: int = Field(default=3000, ge=500, le=20000)
+    chunk_overlap_chars: int = Field(default=200, ge=0, le=2000)
+    index_batch_size: int = Field(default=200, ge=10, le=1000)
+
+
 class AnomalyDetectionConfig(BaseModel):
     """异常检测配置"""
     rapid_task_threshold: int = 5
@@ -270,6 +283,7 @@ class AppConfig(BaseModel):
     rate_limit: RateLimitConfig = RateLimitConfig()
     task: TaskConfig = TaskConfig()
     history: HistoryConfig = HistoryConfig()
+    search: SearchConfig = SearchConfig()
     anomaly_detection: AnomalyDetectionConfig = AnomalyDetectionConfig()
     email: EmailConfig = EmailConfig()
     feedback: FeedbackConfig = FeedbackConfig()

@@ -94,6 +94,17 @@ history:
   max_records: ${Y2W_HISTORY_MAX_RECORDS:100}
   preview_size: ${Y2W_HISTORY_PREVIEW_SIZE:8}
 
+search:
+  enabled: ${Y2W_SEARCH_ENABLED:true}
+  url: "${Y2W_SEARCH_URL:http://127.0.0.1:7700}"
+  api_key: "${Y2W_SEARCH_API_KEY:}"
+  index_name: "${Y2W_SEARCH_INDEX_NAME:document_search_v1}"
+  timeout_seconds: ${Y2W_SEARCH_TIMEOUT_SECONDS:5}
+  task_timeout_ms: ${Y2W_SEARCH_TASK_TIMEOUT_MS:30000}
+  chunk_size_chars: ${Y2W_SEARCH_CHUNK_SIZE_CHARS:3000}
+  chunk_overlap_chars: ${Y2W_SEARCH_CHUNK_OVERLAP_CHARS:200}
+  index_batch_size: ${Y2W_SEARCH_INDEX_BATCH_SIZE:200}
+
 anomaly_detection:
   rapid_task_threshold: 5
   rapid_task_window_seconds: 60

@@ -51,7 +51,7 @@
             @click="$router.push('/profile')"
           >认证手机号</button>
           <div class="header-search" :class="{ 'hide-on-mobile': hideSearchOnMobile }">
-            <el-input v-model="globalSearch" placeholder="搜索文集..." size="small" clearable class="header-search-input" autocomplete="off" @keyup.enter="doGlobalSearch">
+            <el-input v-model="globalSearch" placeholder="搜索文档内容..." size="small" clearable class="header-search-input" autocomplete="off" @keyup.enter="doGlobalSearch">
               <template #prefix><el-icon :size="14"><Search /></el-icon></template>
             </el-input>
           </div>
@@ -280,12 +280,20 @@ async function loadQuota() {
 function doGlobalSearch() {
   const q = globalSearch.value.trim()
   if (!q) return
-  if (route.path.startsWith('/library')) {
-    router.replace({ path: '/library', query: { search: q } })
+  if (route.path === '/search') {
+    router.replace({ path: '/search', query: { q } })
   } else {
-    router.push({ path: '/library', query: { search: q } })
+    router.push({ path: '/search', query: { q } })
   }
 }
+
+watch(
+  () => [route.path, route.query.q],
+  ([path, query]) => {
+    if (path === '/search') globalSearch.value = String(query || '')
+  },
+  { immediate: true },
+)
 
 function goLogin() {
   router.push({ name: 'Login', query: { redirect: route.fullPath } })
