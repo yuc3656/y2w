@@ -1,17 +1,27 @@
 <template>
   <div class="reader-sidebar-host" :class="{ 'is-collapsed': collapsed, 'is-mobile-open': mobileOpen }">
-    <nav class="reader-quick-rail" :class="{ 'is-expanded': quickExpanded }" aria-label="阅读快捷操作">
+    <nav
+      class="reader-quick-rail"
+      :class="{
+        'is-expanded': quickVisible,
+        'is-pinned': quickExpanded,
+        'is-preview': quickHoverPreview && !quickExpanded,
+      }"
+      aria-label="阅读快捷操作"
+      @mouseenter="showQuickPreview"
+      @mouseleave="hideQuickPreview"
+    >
       <button
         class="reader-quick-toggle"
         type="button"
-        :title="quickExpanded ? '收起快捷栏' : '展开快捷栏'"
-        :aria-label="quickExpanded ? '收起快捷栏' : '展开快捷栏'"
-        :aria-expanded="quickExpanded"
-        @click="quickExpanded = !quickExpanded"
+        :title="quickExpanded ? '收起快捷栏' : '固定展开快捷栏'"
+        :aria-label="quickExpanded ? '收起快捷栏' : '固定展开快捷栏'"
+        :aria-expanded="quickVisible"
+        @click="toggleQuickExpanded"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="quickExpanded ? 'm15 18-6-6 6-6' : 'm9 18 6-6-6-6'"/></svg>
       </button>
-      <template v-if="quickExpanded">
+      <template v-if="quickVisible">
         <span class="reader-quick-divider"></span>
         <button type="button" title="文档目录" aria-label="文档目录" @click="openDocumentDirectory">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h16"/></svg>
@@ -114,6 +124,7 @@ const keyword = ref('')
 const mobileOpen = ref(false)
 const collapsed = ref(true)
 const quickExpanded = ref(true)
+const quickHoverPreview = ref(false)
 const listRef = ref(null)
 const itemRefs = new Map()
 
@@ -124,10 +135,32 @@ const filteredItems = computed(() => {
   if (!query) return props.items
   return props.items.filter(item => `${item.title || ''}\n${item.description || ''}`.toLocaleLowerCase().includes(query))
 })
+const quickVisible = computed(() => quickExpanded.value || quickHoverPreview.value)
+
+function showQuickPreview() {
+  if (
+    !quickExpanded.value
+    && window.matchMedia('(min-width: 901px) and (hover: hover)').matches
+  ) {
+    quickHoverPreview.value = true
+  }
+}
+
+function hideQuickPreview() {
+  quickHoverPreview.value = false
+}
+
+function toggleQuickExpanded() {
+  quickExpanded.value = !quickExpanded.value
+  quickHoverPreview.value = false
+}
 
 function setCollapsed(value) {
   collapsed.value = value
-  if (value) quickExpanded.value = true
+  if (value) {
+    quickExpanded.value = true
+    quickHoverPreview.value = false
+  }
 }
 
 function openDocumentDirectory() {
@@ -167,6 +200,7 @@ onMounted(revealCurrentItem)
 .reader-quick-rail { position: fixed; z-index: 60; top: 50%; left: 0; width: 38px; display: none; flex-direction: column; align-items: center; gap: 3px; padding: 5px 3px; border: 1px solid rgba(255,255,255,.07); border-left: 0; border-radius: 0 11px 11px 0; background: rgba(24,24,24,.38); box-shadow: 0 8px 22px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.04); opacity: .46; backdrop-filter: blur(12px); transform: translateY(-50%); transition: left .2s ease, width .2s ease, opacity .2s ease, background .2s ease, box-shadow .2s ease; }
 .is-collapsed .reader-quick-rail { display: flex; }
 .reader-quick-rail.is-expanded { left: 8px; border-left: 1px solid rgba(255,255,255,.07); border-radius: 11px; background: rgba(24,24,24,.46); opacity: .62; }
+.reader-quick-rail.is-expanded.is-preview { left: 0; border-left: 0; border-radius: 0 11px 11px 0; }
 .reader-quick-rail:hover, .reader-quick-rail:focus-within { border-color: rgba(42,219,92,.18); background: rgba(24,24,24,.76); box-shadow: 0 10px 28px rgba(0,0,0,.28); opacity: .96; }
 .reader-quick-rail:not(.is-expanded) { width: 25px; padding-right: 0; padding-left: 0; }
 .reader-quick-rail:not(.is-expanded):focus-within { background: rgba(24,24,24,.46); box-shadow: 0 8px 22px rgba(0,0,0,.2); opacity: .62; }
