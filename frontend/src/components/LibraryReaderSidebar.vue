@@ -8,8 +8,8 @@
         'is-preview': quickHoverPreview && !quickExpanded,
       }"
       aria-label="阅读快捷操作"
-      @mouseenter="showQuickPreview"
-      @mouseleave="hideQuickPreview"
+      @pointerenter="showQuickPreview"
+      @pointerleave="hideQuickPreview"
     >
       <button
         class="reader-quick-toggle"
@@ -137,10 +137,11 @@ const filteredItems = computed(() => {
 })
 const quickVisible = computed(() => quickExpanded.value || quickHoverPreview.value)
 
-function showQuickPreview() {
+function showQuickPreview(event) {
   if (
     !quickExpanded.value
-    && window.matchMedia('(min-width: 901px) and (hover: hover)').matches
+    && event.pointerType !== 'touch'
+    && window.matchMedia('(min-width: 901px)').matches
   ) {
     quickHoverPreview.value = true
   }
