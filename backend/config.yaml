@@ -90,6 +90,10 @@ task:
   max_concurrent: ${Y2W_TASK_MAX_CONCURRENT:10}
   max_notes_per_task: ${Y2W_MAX_NOTES_PER_TASK:5}
 
+history:
+  max_records: ${Y2W_HISTORY_MAX_RECORDS:100}
+  preview_size: ${Y2W_HISTORY_PREVIEW_SIZE:8}
+
 anomaly_detection:
   rapid_task_threshold: 5
   rapid_task_window_seconds: 60

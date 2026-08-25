@@ -1,4 +1,4 @@
-1<template>
+<template>
   <div id="app-layout">
     <!-- Header（登录页不显示） -->
     <header v-if="showHeader" class="app-header">
@@ -60,6 +60,7 @@
         <!-- 右侧用户菜单 -->
         <div class="header-right">
           <template v-if="authState.user">
+            <ReadingHistoryPopover />
             <button class="feedback-header-btn" title="反馈中心" aria-label="反馈中心" @click="$router.push('/feedback')">
               <el-icon><ChatDotRound /></el-icon>
               <span class="feedback-label">反馈</span>
@@ -196,6 +197,7 @@ import { ArrowDown, User, SwitchButton, Search, Compass, Collection, ChatDotRoun
 import { authState, fetchCurrentUser, logout, requireLogin } from './utils/auth'
 import { loadCaptchaConfig } from './utils/captcha'
 import api from './utils/api'
+import ReadingHistoryPopover from './components/ReadingHistoryPopover.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -884,6 +886,11 @@ watch(() => authState.user, (newUser) => {
   .app-main { padding: 12px 10px 24px; }
   .feedback-header-btn { width: 28px; padding: 0; justify-content: center; }
   .feedback-label { display: none; }
+}
+
+/* 手机竖屏空间有限：页眉只保留阅读历史入口，反馈仍可从桌面端访问。 */
+@media (max-width: 640px) and (orientation: portrait) {
+  .feedback-header-btn { display: none; }
 }
 </style>
 

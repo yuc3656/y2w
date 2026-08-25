@@ -47,6 +47,12 @@ const routes = [
     component: () => import('../views/FeedbackView.vue'),
     meta: { requiresAuth: true },
   },
+  {
+    path: '/history',
+    name: 'ReadingHistory',
+    component: () => import('../views/ReadingHistoryView.vue'),
+    meta: { requiresAuth: true },
+  },
 ]
 
 const router = createRouter({

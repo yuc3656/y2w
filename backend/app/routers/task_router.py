@@ -974,7 +974,9 @@ async def delete_task(
     # 删除关联的文档库条目（如果存在）
     from app.models.document import DocItem, DocLibrary
     from app.models.note import TaskNote
+    from app.models.reading_history import ReadingHistory
     db.query(TaskNote).filter(TaskNote.task_id == task_id).delete(synchronize_session=False)
+    db.query(ReadingHistory).filter(ReadingHistory.task_id == task_id).delete(synchronize_session=False)
     doc_items = db.query(DocItem).filter(DocItem.task_id == task_id).all()
     for di in doc_items:
         # 清理 Meilisearch 索引 + 封面文件

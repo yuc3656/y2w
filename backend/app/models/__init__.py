@@ -6,6 +6,7 @@ from app.models.anomaly_log import AnomalyLog
 from app.models.document import DocLibrary, DocItem, DocBookmark, DocReview
 from app.models.note import TaskNote
 from app.models.user_config import UserConfig
+from app.models.reading_history import ReadingHistory
 from app.models.feedback import (
     FeedbackAttachment, FeedbackCategory, FeedbackMessage, FeedbackReadState,
     FeedbackSenderType, FeedbackStatus, UserFeedback,
@@ -16,7 +17,7 @@ __all__ = [
     "SysUser", "SysUserSession", "UserType", "UserStatus",
     "UserQuota", "SmsCode", "AnomalyLog",
     "DocLibrary", "DocItem", "DocBookmark", "DocReview", "TaskNote",
-    "UserConfig",
+    "UserConfig", "ReadingHistory",
     "UserFeedback", "FeedbackMessage", "FeedbackAttachment", "FeedbackReadState",
     "FeedbackCategory", "FeedbackStatus", "FeedbackSenderType",
 ]

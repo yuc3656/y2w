@@ -306,6 +306,7 @@ let optimizationTimeoutTimer = null
 let taskRequestSequence = 0
 let preferredViewForNextTask = null
 let initializedViewTaskId = ''
+let recordedHistoryKey = ''
 const retrying = ref(false)
 const retryingOpt = ref(false)
 
@@ -448,6 +449,26 @@ async function loadTask() {
     ElMessage.error(e.message || '加载任务详情失败')
   } finally {
     if (currentRequest === taskRequestSequence) loading.value = false
+  }
+}
+
+async function recordCurrentReading() {
+  const taskData = task.value
+  if (!authState.user || taskData?.status !== 'completed') return
+  if (libId.value && !readerCurrentItem.value) return
+  const itemId = readerCurrentItem.value?.item_id || ''
+  const recordKey = `${taskData.task_id}:${itemId || 'direct'}`
+  if (recordedHistoryKey === recordKey) return
+  recordedHistoryKey = recordKey
+  try {
+    await api.put(`/history/${taskData.task_id}`, {
+      library_id: libId.value ? Number(libId.value) : null,
+      item_id: itemId ? Number(itemId) : null,
+      reader_sort: libId.value ? readerSortBy.value : null,
+    })
+    window.dispatchEvent(new CustomEvent('reading-history:updated'))
+  } catch (error) {
+    console.error('记录阅读历史失败:', error)
   }
 }
 
@@ -604,6 +625,12 @@ watch([taskId, libId], async ([newTaskId], oldValues = []) => {
 watch(readerError, value => {
   if (value) ElMessage.warning(value)
 })
+
+watch(
+  [() => task.value?.task_id, () => task.value?.status, readerCurrentItem, libId],
+  recordCurrentReading,
+  { flush: 'post' },
+)
 
 watch([notePanelRef, viewMode], flushPendingNoteCatalog, { flush: 'post' })
 

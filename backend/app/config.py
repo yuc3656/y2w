@@ -184,6 +184,12 @@ class TaskConfig(BaseModel):
     max_notes_per_task: int = Field(default=5, ge=1, le=20, description="每个任务最多笔记数")
 
 
+class HistoryConfig(BaseModel):
+    """阅读历史配置"""
+    max_records: int = Field(default=100, ge=1, le=1000)
+    preview_size: int = Field(default=8, ge=1, le=20)
+
+
 class AnomalyDetectionConfig(BaseModel):
     """异常检测配置"""
     rapid_task_threshold: int = 5
@@ -263,6 +269,7 @@ class AppConfig(BaseModel):
     user_quota: UserQuotaConfig = UserQuotaConfig()
     rate_limit: RateLimitConfig = RateLimitConfig()
     task: TaskConfig = TaskConfig()
+    history: HistoryConfig = HistoryConfig()
     anomaly_detection: AnomalyDetectionConfig = AnomalyDetectionConfig()
     email: EmailConfig = EmailConfig()
     feedback: FeedbackConfig = FeedbackConfig()
