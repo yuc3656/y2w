@@ -71,7 +71,9 @@ class LLMTextService:
             "temperature": 0.3,
         }
 
-        # MiMo 使用 max_completion_tokens，且文本校对不需要深度思考。
+        # 文本校对、优化和标题生成是确定性的编辑任务，不需要深度思考。
+        # DeepSeek V4 默认开启思考模式，若不显式关闭，思考 token 会占满
+        # max_tokens，导致可见正文被截断并触发原文回退保护。
         if self.provider_key == "mimo":
             payload["max_completion_tokens"] = settings.llm.max_completion_tokens
             payload["thinking"] = {
@@ -80,6 +82,8 @@ class LLMTextService:
         else:
             # 保持其他 OpenAI 兼容 provider 的兼容性。
             payload["max_tokens"] = settings.llm.max_completion_tokens
+            if self.provider_key == "deepseek":
+                payload["thinking"] = {"type": "disabled"}
 
         async with httpx.AsyncClient(
             timeout=settings.llm.request_timeout_seconds,
