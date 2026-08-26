@@ -375,6 +375,7 @@ async function onUnauthorized(event) {
   quotaInfo.value = null
   feedbackUnread.value = 0
   clearInterval(feedbackTimer)
+  if (router.currentRoute.value.name === 'Login') return
   const action = event.detail === '登录已过期' ? '登录状态已失效，继续操作' : '继续操作'
   await requireLogin(router, action)
 }

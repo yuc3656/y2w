@@ -313,7 +313,7 @@ async function handleResetPassword() {
       sms_code: f.smsCode,
       new_password: f.newPassword,
       captcha_verify_param: captchaParam,
-    })
+    }, { skipAuthPrompt: true })
     ElMessage.success('密码重置成功，请返回登录')
     activeTab.value = 'login'
     resetForm.value = { phone: '', smsCode: '', newPassword: '' }

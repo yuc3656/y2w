@@ -6,6 +6,8 @@ import { reactive } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import api from '../utils/api'
 
+const AUTH_REQUEST_CONFIG = { skipAuthPrompt: true }
+
 export const authState = reactive({
   user: null,        // 当前用户信息
   loaded: false,     // 是否已尝试加载
@@ -35,7 +37,7 @@ export async function phoneLogin(phone, smsCode, captchaVerifyParam) {
     phone,
     sms_code: smsCode,
     captcha_verify_param: captchaVerifyParam || '',
-  })
+  }, AUTH_REQUEST_CONFIG)
   authState.user = data.user
   return data
 }
@@ -43,7 +45,7 @@ export async function phoneLogin(phone, smsCode, captchaVerifyParam) {
 export async function guestLogin(captchaVerifyParam) {
   const data = await api.post('/auth/guest', {
     captcha_verify_param: captchaVerifyParam || '',
-  })
+  }, AUTH_REQUEST_CONFIG)
   authState.user = data.user
   return data
 }
@@ -56,7 +58,7 @@ export async function login(username, password, captchaVerifyParam) {
     username,
     password,
     captcha_verify_param: captchaVerifyParam || '',
-  })
+  }, AUTH_REQUEST_CONFIG)
   authState.user = data.user
   return data
 }
@@ -72,7 +74,7 @@ export async function register(username, displayName, password, phone, smsCode, 
     phone: phone || '',
     sms_code: smsCode || '',
     captcha_verify_param: captchaVerifyParam || '',
-  })
+  }, AUTH_REQUEST_CONFIG)
   authState.user = data.user
   return data
 }
@@ -85,7 +87,7 @@ export async function sendSmsCode(phone, captchaVerifyParam, purpose) {
     phone,
     captcha_verify_param: captchaVerifyParam || '',
     purpose: purpose || '',
-  })
+  }, AUTH_REQUEST_CONFIG)
 }
 
 /**
@@ -109,7 +111,7 @@ export async function fetchQuota() {
  */
 export async function logout() {
   try {
-    await api.post('/auth/logout')
+    await api.post('/auth/logout', null, AUTH_REQUEST_CONFIG)
   } catch {
     // 忽略退出失败
   }
