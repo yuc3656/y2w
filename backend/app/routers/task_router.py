@@ -805,10 +805,11 @@ async def retry_optimization(
     db: Session = Depends(get_db),
 ):
     """
-    重新生成优化文本：无论优化文本是否已存在，都基于原始转写重新调用 LLM
+    重新生成优化文本：无论优化文本是否已存在，都沿用首次生成的预处理链路重新调用 LLM
 
     - 仅支持 status=COMPLETED 的任务
     - 需要有原始转写文本（transcript.txt）
+    - SenseVoice 任务复用首次校对文本；旧任务没有缓存时先重新校对
     - 生成成功后原子替换旧优化文本；失败时保留旧结果
     """
     logger.info(f"重试优化文本: task_id={task_id}")
@@ -832,6 +833,8 @@ async def retry_optimization(
         raise HTTPException(status_code=409, detail="优化文本正在重新生成，请勿重复提交")
 
     optimized_file = result_dir / "optimized.txt"
+    proofread_file = result_dir / "proofread.txt"
+    asr_model = task.asr_model or "doubao_v2"
     _running_optimization_tasks.add(task_id)
 
     async def _do_optimize():
@@ -840,6 +843,7 @@ async def retry_optimization(
         temp_suffix = uuid4().hex
         temp_opt_path = result_dir / f"optimized.{temp_suffix}.tmp"
         temp_md_path = result_dir / f"transcript.{temp_suffix}.tmp"
+        temp_proofread_path = result_dir / f"proofread.{temp_suffix}.tmp"
         try:
             transcript = transcript_file.read_text(encoding="utf-8")
             if not transcript.strip():
@@ -848,7 +852,21 @@ async def retry_optimization(
 
             logger.info(f"[{task_id}] Retrying text optimization, transcript_len={len(transcript)}...")
             llm_service = LLMTextService()
-            optimized_text = await llm_service.optimize_text(transcript)
+            optimization_input = transcript
+            if asr_model == "sensevoice":
+                if proofread_file.exists():
+                    optimization_input = proofread_file.read_text(encoding="utf-8")
+                    logger.info(
+                        f"[{task_id}] Reusing saved SenseVoice proofread text, "
+                        f"input_len={len(optimization_input)}"
+                    )
+                else:
+                    logger.info(f"[{task_id}] Proofreading SenseVoice transcript before retry...")
+                    optimization_input = await llm_service.proofread_text(transcript)
+                    temp_proofread_path.write_text(optimization_input, encoding="utf-8")
+                    temp_proofread_path.replace(proofread_file)
+
+            optimized_text = await llm_service.optimize_text(optimization_input)
 
             if optimized_text and optimized_text.strip():
                 # 先写临时文件再原子替换，生成失败时不会破坏旧结果。
@@ -884,6 +902,7 @@ async def retry_optimization(
         finally:
             temp_opt_path.unlink(missing_ok=True)
             temp_md_path.unlink(missing_ok=True)
+            temp_proofread_path.unlink(missing_ok=True)
             _running_optimization_tasks.discard(task_id)
 
     background_tasks.add_task(_do_optimize)

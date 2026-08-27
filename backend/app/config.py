@@ -102,14 +102,12 @@ class LLMProviderConfig(BaseModel):
 
 
 class LLMConfig(BaseModel):
-    default_provider: str = "mimo"
+    default_provider: str = "deepseek"
     providers: Dict[str, LLMProviderConfig] = {}
-    chunk_size_chars: int = Field(default=4000, ge=1000, le=20000)
-    max_completion_tokens: int = Field(default=8192, ge=512, le=131072)
     request_timeout_seconds: int = Field(default=300, ge=30, le=1800)
-    chunk_max_retries: int = Field(default=1, ge=0, le=3)
-    optimization_min_output_ratio: float = Field(default=0.65, ge=0.1, le=1.0)
-    proofread_min_output_ratio: float = Field(default=0.85, ge=0.1, le=1.0)
+    type_detection_sample_chars: int = Field(default=6000, ge=1500, le=30000)
+    optimization_segment_target_chars: int = Field(default=9000, ge=3000, le=20000)
+    temperature: float = Field(default=0.3, ge=0.0, le=2.0)
     mimo_thinking_enabled: bool = False
 
     def get_provider_config(self, provider_key: Optional[str] = None) -> LLMProviderConfig:

@@ -8,6 +8,7 @@
 """
 
 import logging
+import re
 from dataclasses import dataclass
 from typing import Optional
 
@@ -18,12 +19,47 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 
+TRANSCRIPT_TYPE_RULES = {
+    "dialogue": (
+        "多人对话、访谈、会议或问答",
+        "按说话轮次组织内容。每个说话轮次必须单独成段，段落之间必须保留一个空行，问题与回答分别成段；"
+        "禁止使用空格或连续成对引号把多个说话轮次串在同一行；"
+        "只有原文明确出现身份或称呼时才使用姓名、角色标签，否则不要编造说话人姓名或编号。"
+        "保留自然对话语气，但清理无意义的口头禅和紧邻重复。",
+    ),
+    "tutorial": (
+        "教程、课程演示或操作指导",
+        "按操作顺序和知识步骤组织内容。每个关键步骤单独成段，完整保留命令、参数、数字、"
+        "前置条件、注意事项和结果；原文存在明确步骤时可以使用编号，但不要虚构步骤。",
+    ),
+    "explanation": (
+        "科普、知识讲解或主题分析",
+        "按主题和知识点组织内容。概念、原理、原因、案例和结论发生转换时另起一段，"
+        "让每段只承载一个中心意思，并保留必要的解释链条。",
+    ),
+    "monologue": (
+        "独白、演讲、工作汇报或个人叙述",
+        "按话题、论点或时间顺序组织内容。话题转换、阶段变化、观点与例证切换时另起一段，"
+        "避免把整段发言堆成一个超长段落。",
+    ),
+    "mixed": (
+        "混合类型",
+        "按局部内容采用合适规则：对话按说话轮次分段，操作说明按步骤分段，知识讲解按主题分段，"
+        "独白或汇报按话题分段。不同结构之间必须另起一段。",
+    ),
+}
+
+
 @dataclass(frozen=True)
 class ChatCompletionResult:
     content: str
     finish_reason: Optional[str]
     prompt_tokens: Optional[int]
     completion_tokens: Optional[int]
+
+
+class LLMCompletionTruncatedError(RuntimeError):
+    """模型多次达到服务端输出上限，无法生成完整文本。"""
 
 
 class LLMTextService:
@@ -68,22 +104,17 @@ class LLMTextService:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            "temperature": 0.3,
+            "temperature": settings.llm.temperature,
         }
 
         # 文本校对、优化和标题生成是确定性的编辑任务，不需要深度思考。
-        # DeepSeek V4 默认开启思考模式，若不显式关闭，思考 token 会占满
-        # max_tokens，导致可见正文被截断并触发原文回退保护。
+        # 不设置 max_tokens，让各 provider 按模型自身能力决定最大输出长度。
         if self.provider_key == "mimo":
-            payload["max_completion_tokens"] = settings.llm.max_completion_tokens
             payload["thinking"] = {
                 "type": "enabled" if settings.llm.mimo_thinking_enabled else "disabled"
             }
-        else:
-            # 保持其他 OpenAI 兼容 provider 的兼容性。
-            payload["max_tokens"] = settings.llm.max_completion_tokens
-            if self.provider_key == "deepseek":
-                payload["thinking"] = {"type": "disabled"}
+        elif self.provider_key == "deepseek":
+            payload["thinking"] = {"type": "disabled"}
 
         async with httpx.AsyncClient(
             timeout=settings.llm.request_timeout_seconds,
@@ -117,138 +148,218 @@ class LLMTextService:
         return result
 
     @staticmethod
-    def _split_text(text: str, max_chars: int) -> list[str]:
-        """按自然边界切分文本，保证原文字符不丢失、不重叠。"""
+    def _build_type_detection_sample(text: str, max_chars: int) -> str:
+        """从长转写的开头、中间和结尾抽取代表性样本用于类型判断。"""
+        text = text.strip()
         if len(text) <= max_chars:
-            return [text]
+            return text
 
-        chunks: list[str] = []
+        section_size = max_chars // 3
+        middle_start = max(0, (len(text) - section_size) // 2)
+        return (
+            f"[开头片段]\n{text[:section_size]}\n\n"
+            f"[中间片段]\n{text[middle_start:middle_start + section_size]}\n\n"
+            f"[结尾片段]\n{text[-section_size:]}"
+        )
+
+    @staticmethod
+    def _split_at_semantic_boundaries(text: str, target_chars: int) -> list[str]:
+        """优先沿句末或换行拆分长文本，target_chars 只是软目标而非固定切片长度。"""
+        text = text.strip()
+        if not text or len(text) <= target_chars:
+            return [text] if text else []
+
+        boundary_positions = [
+            match.end() for match in re.finditer(r"[。！？!?；;\n]+", text)
+        ]
+        segments: list[str] = []
         start = 0
-        preferred_boundaries = ("\n", "。", "！", "？", "；", ".", "!", "?", ";")
+        text_len = len(text)
 
-        while start < len(text):
-            hard_end = min(start + max_chars, len(text))
-            end = hard_end
-            if hard_end < len(text):
-                search_start = start + max_chars // 2
-                boundary = max(
-                    text.rfind(mark, search_start, hard_end)
-                    for mark in preferred_boundaries
+        while text_len - start > target_chars:
+            ideal_end = start + target_chars
+            earliest_end = start + max(target_chars // 2, 1)
+            candidates = [
+                position
+                for position in boundary_positions
+                if earliest_end <= position <= ideal_end
+            ]
+            split_at = candidates[-1] if candidates else ideal_end
+            segment = text[start:split_at].strip()
+            if segment:
+                segments.append(segment)
+            start = split_at
+
+        tail = text[start:].strip()
+        if tail:
+            segments.append(tail)
+        return segments
+
+    @staticmethod
+    def _normalize_dialogue_paragraphs(text: str) -> str:
+        """统一对话段落；兼容模型用连续中文引号代替换行的输出。"""
+        normalized = text.strip()
+        has_quote_chain = re.search(r"(?<=”)[ \t]*(?=“)", normalized) is not None
+        normalized = re.sub(r"(?<=”)[ \t]*(?=“)", "\n\n", normalized)
+
+        nonempty_lines = [line.strip() for line in normalized.splitlines() if line.strip()]
+        if len(nonempty_lines) > 1:
+            normalized = "\n\n".join(nonempty_lines)
+
+        normalized = re.sub(r"\n(?:[ \t]*\n)+", "\n\n", normalized).strip()
+        if has_quote_chain:
+            paragraphs = [part.strip() for part in normalized.split("\n\n") if part.strip()]
+            wrapped_count = sum(
+                part.startswith("“") and part.endswith("”") for part in paragraphs
+            )
+            if paragraphs and wrapped_count / len(paragraphs) >= 0.8:
+                normalized = "\n\n".join(
+                    part[1:-1].strip()
+                    if part.startswith("“") and part.endswith("”")
+                    else part
+                    for part in paragraphs
                 )
-                if boundary >= search_start:
-                    end = boundary + 1
+        return normalized
 
-            chunks.append(text[start:end])
-            start = end
+    @staticmethod
+    def _paragraph_count(text: str) -> int:
+        return len([part for part in re.split(r"\n\s*\n", text) if part.strip()])
 
-        return chunks
+    async def _ensure_dialogue_paragraphs(self, text: str, segment_label: str) -> str:
+        """保证对话实际分段；格式不合格时仅做一次保真重排。"""
+        normalized = self._normalize_dialogue_paragraphs(text)
+        if len(normalized) < 300 or self._paragraph_count(normalized) > 1:
+            return normalized
 
-    async def _process_chunk(
-        self,
-        chunk: str,
-        system_prompt: str,
-        operation: str,
-        min_output_ratio: float,
-        chunk_index: int,
-        chunk_count: int,
-    ) -> str:
-        """处理单个文本块；检测截断/异常压缩，失败时保留原文块。"""
-        retry_prompt = system_prompt
-        total_attempts = settings.llm.chunk_max_retries + 1
-
-        for attempt in range(1, total_attempts + 1):
-            try:
-                result = await self._chat_completion(retry_prompt, chunk)
-                output_ratio = len(result.content) / max(1, len(chunk))
-                # OpenAI 兼容接口正常结束通常为 stop；部分 provider 可能不返回该字段。
-                # length/max_tokens/content_filter 等其他原因一律视为不完整。
-                finish_reason_ok = result.finish_reason in {None, "stop"}
-                output_ok = bool(result.content.strip()) and output_ratio >= min_output_ratio
-
-                if finish_reason_ok and output_ok:
-                    logger.info(
-                        "%s chunk %s/%s completed, attempt=%s, input_len=%s, "
-                        "output_len=%s, ratio=%.3f",
-                        operation,
-                        chunk_index,
-                        chunk_count,
-                        attempt,
-                        len(chunk),
-                        len(result.content),
-                        output_ratio,
-                    )
-                    return result.content
-
-                logger.warning(
-                    "%s chunk %s/%s incomplete, attempt=%s/%s, finish_reason=%s, "
-                    "input_len=%s, output_len=%s, ratio=%.3f, required_ratio=%.3f",
-                    operation,
-                    chunk_index,
-                    chunk_count,
-                    attempt,
-                    total_attempts,
-                    result.finish_reason,
-                    len(chunk),
-                    len(result.content),
-                    output_ratio,
-                    min_output_ratio,
-                )
-            except Exception as exc:
-                logger.warning(
-                    "%s chunk %s/%s failed, attempt=%s/%s: %s",
-                    operation,
-                    chunk_index,
-                    chunk_count,
-                    attempt,
-                    total_attempts,
-                    exc,
-                )
-
-            retry_prompt = (
-                system_prompt
-                + "\n\n上一轮输出出现截断或内容缺漏。本次必须逐句处理并完整输出输入中的所有内容，"
-                "不得概括、摘要或跳过任何句子。"
+        logger.warning(
+            "Dialogue output has no paragraph breaks for %s, retrying format-only pass, output_len=%s",
+            segment_label,
+            len(normalized),
+        )
+        result = await self._chat_completion(
+            "你是对话文本格式校正器。只能调整换行，禁止增删、改写、概括任何文字。"
+            "识别说话轮次、问答切换和发言转换，每个说话轮次单独成段，段落之间保留一个空行。"
+            "禁止添加说话人姓名、编号、引号、标题或说明，直接输出完整正文。",
+            normalized,
+        )
+        if result.finish_reason in {"length", "max_tokens"}:
+            raise LLMCompletionTruncatedError(
+                f"Dialogue format pass was truncated for {segment_label}"
             )
 
-        logger.error(
-            "%s chunk %s/%s exhausted retries; falling back to original chunk, input_len=%s",
-            operation,
-            chunk_index,
-            chunk_count,
-            len(chunk),
-        )
-        return chunk
+        reformatted = self._normalize_dialogue_paragraphs(result.content)
+        if self._paragraph_count(reformatted) <= 1:
+            raise RuntimeError(
+                f"Dialogue formatting validation failed for {segment_label}: no paragraph breaks"
+            )
+        return reformatted
 
-    async def _process_text_in_chunks(
+    async def _optimize_segment(
         self,
+        system_prompt: str,
         text: str,
-        system_prompt: str,
-        operation: str,
-        min_output_ratio: float,
+        segment_label: str,
+        split_depth: int = 0,
     ) -> str:
-        chunks = self._split_text(text, settings.llm.chunk_size_chars)
-        logger.info(
-            "%s started, input_len=%s, chunks=%s, chunk_size=%s",
-            operation,
-            len(text),
-            len(chunks),
-            settings.llm.chunk_size_chars,
+        """优化一个语义段；若服务端截断，则丢弃半截输出并缩小原文后重试。"""
+        user_prompt = (
+            f"以下是完整转写中的{segment_label}。只整理并输出本段正文，"
+            "不要添加段号、说明、开场语或结尾语。\n\n"
+            f"<待优化正文>\n{text}\n</待优化正文>"
         )
+        result = await self._chat_completion(system_prompt, user_prompt)
+        if result.finish_reason not in {"length", "max_tokens"}:
+            if not result.content.strip():
+                raise RuntimeError(f"LLM returned empty optimization for {segment_label}")
+            return result.content.strip()
 
-        results = []
-        for index, chunk in enumerate(chunks, start=1):
-            results.append(
-                await self._process_chunk(
-                    chunk=chunk,
-                    system_prompt=system_prompt,
-                    operation=operation,
-                    min_output_ratio=min_output_ratio,
-                    chunk_index=index,
-                    chunk_count=len(chunks),
-                )
+        if split_depth >= 6 or len(text) < 1200:
+            raise LLMCompletionTruncatedError(
+                f"LLM output remained truncated for {segment_label}: "
+                f"finish_reason={result.finish_reason}, input_len={len(text)}"
             )
 
-        return "".join(results)
+        retry_segments = self._split_at_semantic_boundaries(
+            text,
+            max(len(text) // 2, 1),
+        )
+        if len(retry_segments) < 2:
+            raise LLMCompletionTruncatedError(
+                f"Unable to split truncated {segment_label}, input_len={len(text)}"
+            )
+
+        logger.warning(
+            "LLM output truncated for %s, discarding partial output and retrying "
+            "with %s smaller semantic segments, input_len=%s, completion_tokens=%s",
+            segment_label,
+            len(retry_segments),
+            len(text),
+            result.completion_tokens,
+        )
+        completed_segments = []
+        for index, retry_text in enumerate(retry_segments, start=1):
+            completed_segments.append(
+                await self._optimize_segment(
+                    system_prompt,
+                    retry_text,
+                    f"{segment_label}的子段 {index}/{len(retry_segments)}",
+                    split_depth + 1,
+                )
+            )
+        return "\n\n".join(completed_segments)
+
+    async def detect_transcript_type(self, raw_text: str) -> str:
+        """识别转写的主要内容类型，失败时回退到混合类型。"""
+        sample = self._build_type_detection_sample(
+            raw_text,
+            settings.llm.type_detection_sample_chars,
+        )
+        system_prompt = (
+            "你是语音转写内容分类器。请判断输入主要属于哪种表达结构，只输出一个英文标签，"
+            "不要解释、不要添加标点：\n"
+            "dialogue：多人对话、访谈、会议讨论、问答\n"
+            "tutorial：教程、课程演示、操作指导、分步骤教学\n"
+            "explanation：科普、知识讲解、主题分析\n"
+            "monologue：独白、演讲、工作汇报、个人叙述\n"
+            "mixed：明显混合了两种或更多结构，无法确定单一主类型"
+        )
+
+        try:
+            result = await self._chat_completion(system_prompt, sample)
+        except Exception as exc:
+            logger.warning("Transcript type detection failed, using mixed: %s", exc)
+            return "mixed"
+
+        normalized = result.content.strip().lower()
+        match = re.search(
+            r"\b(dialogue|tutorial|explanation|monologue|mixed)\b",
+            normalized,
+        )
+        if match:
+            transcript_type = match.group(1)
+        else:
+            chinese_aliases = {
+                "对话": "dialogue",
+                "访谈": "dialogue",
+                "教程": "tutorial",
+                "科普": "explanation",
+                "讲解": "explanation",
+                "独白": "monologue",
+                "汇报": "monologue",
+                "混合": "mixed",
+            }
+            transcript_type = next(
+                (value for key, value in chinese_aliases.items() if key in normalized),
+                "mixed",
+            )
+
+        logger.info(
+            "Transcript type detected: type=%s, sample_len=%s, raw_response=%r",
+            transcript_type,
+            len(sample),
+            result.content[:80],
+        )
+        return transcript_type
 
     async def optimize_text(self, raw_text: str) -> str:
         """
@@ -263,26 +374,54 @@ class LLMTextService:
         if not raw_text.strip():
             return raw_text
 
+        transcript_type = await self.detect_transcript_type(raw_text)
+        type_name, type_rule = TRANSCRIPT_TYPE_RULES[transcript_type]
         system_prompt = (
-            "你是一个专业的文本编辑助手。你的任务是优化语音识别转写后的文本，"
-            "这是一项逐句无损编辑任务，不是摘要或改写任务。必须保留原文的全部信息、顺序和细节，"
-            "包括案例、数字、代码、操作步骤、解释和结论，仅使文本更加通顺易读。具体要求：\n"
-            "1. 修正标点符号，添加合适的句号、逗号、问号等\n"
-            "2. 修正明显的语音识别错误；只删除紧邻且完全重复的口误词\n"
-            "3. 适当分段，使文本结构清晰\n"
-            "4. 不要添加原文中没有的内容\n"
-            "5. 严禁总结、概括、压缩、合并步骤或省略任何有效内容\n"
-            "6. 直接输出优化后的完整文本，不要加标题、说明或前缀"
+            "你是专业的语音转写编辑。请把原始转写整理成忠实、自然、易读的正文。\n"
+            f"已识别的转写类型：{type_name}。\n"
+            f"类型专项规则：{type_rule}\n\n"
+            "通用编辑规则：\n"
+            "1. 保留原文的事实、观点、顺序、数字、专有名词、案例、步骤和结论，不要总结或省略有效内容。\n"
+            "2. 修正明显的语音识别错误和标点，适度清理无意义的语气词、口头禅及紧邻重复，"
+            "但不要改变原意或凭空补充信息。\n"
+            "3. 必须重新组织段落，不要照搬原始转写中可能不合理的换行。使用空行分隔段落；"
+            "通常每段表达一个中心意思、包含1至6句，避免出现数千字不换行的超长段落。\n"
+            "4. 遇到说话人切换、问答转换、操作步骤变化、主题转换或时间阶段变化时，必须另起一段。\n"
+            "5. 不要添加原文没有的标题、章节名、说明、前缀或总结。\n"
+            "6. 直接输出整理后的完整正文。"
         )
 
-        result = await self._process_text_in_chunks(
-            text=raw_text,
-            system_prompt=system_prompt,
-            operation="Text optimization",
-            min_output_ratio=settings.llm.optimization_min_output_ratio,
+        source_segments = self._split_at_semantic_boundaries(
+            raw_text,
+            settings.llm.optimization_segment_target_chars,
         )
-        logger.info(f"Text optimization completed, input_len={len(raw_text)}, output_len={len(result)}")
-        return result
+        logger.info(
+            "Text optimization planned, type=%s, input_len=%s, semantic_segments=%s",
+            transcript_type,
+            len(raw_text),
+            len(source_segments),
+        )
+
+        optimized_segments = []
+        for index, source_segment in enumerate(source_segments, start=1):
+            segment_label = f"第 {index}/{len(source_segments)} 个语义段"
+            optimized_segment = await self._optimize_segment(
+                system_prompt,
+                source_segment,
+                segment_label,
+            )
+            if transcript_type == "dialogue":
+                optimized_segment = await self._ensure_dialogue_paragraphs(
+                    optimized_segment,
+                    segment_label,
+                )
+            optimized_segments.append(optimized_segment)
+        optimized_text = "\n\n".join(optimized_segments)
+        logger.info(
+            f"Text optimization completed, type={transcript_type}, input_len={len(raw_text)}, "
+            f"output_len={len(optimized_text)}, semantic_segments={len(source_segments)}"
+        )
+        return optimized_text
 
     async def generate_title(self, text: str) -> str:
         """
@@ -341,11 +480,9 @@ class LLMTextService:
             "7. 直接输出校正后的文本，绝对不要加任何说明、解释或前缀"
         )
 
-        result = await self._process_text_in_chunks(
-            text=raw_text,
-            system_prompt=system_prompt,
-            operation="Text proofread",
-            min_output_ratio=settings.llm.proofread_min_output_ratio,
+        result = await self._chat_completion(system_prompt, raw_text)
+        logger.info(
+            f"Text proofread completed, input_len={len(raw_text)}, "
+            f"output_len={len(result.content)}"
         )
-        logger.info(f"Text proofread completed, input_len={len(raw_text)}, output_len={len(result)}")
-        return result
+        return result.content

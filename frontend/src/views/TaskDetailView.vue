@@ -359,6 +359,7 @@ async function handleRetryOptimization() {
         confirmButtonText: '继续生成',
         cancelButtonText: '取消',
         type: 'warning',
+        lockScroll: false,
       },
     )
   } catch {
