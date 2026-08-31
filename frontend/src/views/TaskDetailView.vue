@@ -189,12 +189,12 @@
           <!-- 原始转写 -->
           <div v-show="viewMode === 'raw'" class="text-content">
             <div class="hover-actions">
-              <button class="text-act-btn" @click="copyText(task.transcript, '转写内容')" title="复制">
+              <button class="text-act-btn" @click="copyText(task.formatted_transcript || task.transcript, '转写内容')" title="复制">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 复制
               </button>
             </div>
-            <pre>{{ task.transcript || '暂无转写内容' }}</pre>
+            <pre>{{ task.formatted_transcript || task.transcript || '暂无转写内容' }}</pre>
           </div>
           <div v-show="viewMode === 'utterances'" class="utterances-content">
             <el-timeline v-if="task.utterances && task.utterances.length">

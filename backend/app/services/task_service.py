@@ -7,6 +7,7 @@
 import asyncio
 import json
 import logging
+import re
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -46,6 +47,14 @@ logger = logging.getLogger(__name__)
 _task_semaphore: Optional[asyncio.BoundedSemaphore] = None
 _QUEUE_HEARTBEAT_INTERVAL_SECONDS = 10
 _running_transcribe_tasks: set[asyncio.Task] = set()
+
+# 原始转写排版参数：句间短停顿保留为换行，明显停顿或段落过长时插入空行。
+_PARAGRAPH_PAUSE_MS = 1500
+_MAX_SENTENCES_PER_PARAGRAPH = 6
+_MAX_PARAGRAPH_CHARS = 180
+_SENTENCE_PATTERN = re.compile(
+    r".+?(?:(?:[。！？!?；;…]+|(?<!\d)\.(?!\d))[”’」』】）》）]*|$)"
+)
 
 
 def _get_task_semaphore() -> asyncio.BoundedSemaphore:
@@ -402,6 +411,112 @@ def finalize_oss_upload(db: Session, task_id: str) -> TranscribeTask:
     return task
 
 
+def _split_sentences(text: str) -> list[str]:
+    """无 ASR 分句数据时，按中英文句末标点进行保守分句。"""
+    normalized = re.sub(r"\s+", " ", text or "").strip()
+    if not normalized:
+        return []
+
+    sentences = [
+        match.group(0).strip()
+        for match in _SENTENCE_PATTERN.finditer(normalized)
+        if match.group(0).strip()
+    ]
+    return sentences or [normalized]
+
+
+def _format_sentence_groups(
+    sentences: list[str],
+    paragraph_breaks: set[int] | None = None,
+) -> str:
+    """每句一行，并按显式断点或长度上限形成自然段。"""
+    paragraph_breaks = paragraph_breaks or set()
+    lines: list[str] = []
+    paragraph_sentence_count = 0
+    paragraph_char_count = 0
+
+    for index, sentence in enumerate(sentences):
+        cleaned = sentence.strip()
+        if not cleaned:
+            continue
+
+        lines.append(cleaned)
+        paragraph_sentence_count += 1
+        paragraph_char_count += len(cleaned)
+
+        is_last = index == len(sentences) - 1
+        should_break = (
+            index in paragraph_breaks
+            or paragraph_sentence_count >= _MAX_SENTENCES_PER_PARAGRAPH
+            or paragraph_char_count >= _MAX_PARAGRAPH_CHARS
+        )
+        if not is_last and should_break:
+            lines.append("")
+            paragraph_sentence_count = 0
+            paragraph_char_count = 0
+
+    return "\n".join(lines)
+
+
+def format_transcript(text: str, utterances: list | None = None) -> str:
+    """
+    将原始转写排版为“一句一行、自然段间空一行”。
+
+    优先使用 ASR 原生分句和时间戳；数据缺失或覆盖不完整时，降级为标点分句。
+    原始文本本身不会被修改。
+    """
+    raw_text = text or ""
+    usable_utterances = []
+    for utterance in utterances or []:
+        if not isinstance(utterance, dict):
+            continue
+        utterance_text = str(utterance.get("text") or "").strip()
+        if utterance_text:
+            usable_utterances.append((utterance_text, utterance))
+
+    # 防止把不完整或词级时间戳误当成句子，导致丢字或一字一行。
+    raw_compact = re.sub(r"\s+", "", raw_text)
+    utterance_compact = "".join(item[0] for item in usable_utterances)
+    average_utterance_length = (
+        len(utterance_compact) / len(usable_utterances)
+        if usable_utterances
+        else 0
+    )
+    has_sufficient_coverage = (
+        not raw_compact
+        or len(utterance_compact) >= len(raw_compact) * 0.8
+    )
+    has_sentence_level_granularity = average_utterance_length >= 4
+
+    if usable_utterances and has_sufficient_coverage and has_sentence_level_granularity:
+        sentences = [item[0] for item in usable_utterances]
+        paragraph_breaks: set[int] = set()
+        for index in range(len(usable_utterances) - 1):
+            current = usable_utterances[index][1]
+            following = usable_utterances[index + 1][1]
+            try:
+                pause_ms = float(following.get("start_time", 0)) - float(
+                    current.get("end_time", 0)
+                )
+            except (TypeError, ValueError):
+                continue
+            if pause_ms >= _PARAGRAPH_PAUSE_MS:
+                paragraph_breaks.add(index)
+        return _format_sentence_groups(sentences, paragraph_breaks)
+
+    source_paragraphs = [
+        paragraph
+        for paragraph in re.split(r"\n\s*\n+", raw_text.strip())
+        if paragraph.strip()
+    ]
+    formatted_paragraphs = []
+    for paragraph in source_paragraphs:
+        formatted = _format_sentence_groups(_split_sentences(paragraph))
+        if formatted:
+            formatted_paragraphs.append(formatted)
+    return "\n\n".join(formatted_paragraphs)
+
+
 def save_result_files(
     task_id: str,
     text: str,
@@ -429,6 +544,11 @@ def save_result_files(
     txt_path = result_dir / "transcript.txt"
     txt_path.write_text(text, encoding="utf-8")
 
+    # 保存用于页面展示和文档导出的排版文本，原始 ASR 文本仍保留在 transcript.txt。
+    formatted_text = format_transcript(text, utterances)
+    formatted_path = result_dir / "transcript_formatted.txt"
+    formatted_path.write_text(formatted_text, encoding="utf-8")
+
     # 固化首次优化使用的输入，确保后续“重新生成”走完全相同的正文链路。
     if proofread_text is not None:
         proofread_path = result_dir / "proofread.txt"
@@ -448,7 +568,7 @@ def save_result_files(
 
     # 保存 Markdown 格式
     md_path = result_dir / "transcript.md"
-    md_content = f"# 转写结果\n\n## 原始转写\n\n{text}\n"
+    md_content = f"# 转写结果\n\n## 原始转写\n\n{formatted_text}\n"
     if optimized_text:
         md_content += f"\n## 优化后文本\n\n{optimized_text}\n"
     md_path.write_text(md_content, encoding="utf-8")

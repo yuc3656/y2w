@@ -1,6 +1,7 @@
 """转写任务 API 路由"""
 
 import asyncio
+import json
 import logging
 from datetime import datetime
 from pathlib import Path
@@ -22,6 +23,7 @@ from app.services.task_service import (
     create_task, run_transcribe_task, init_upload_task,
     finalize_upload, finalize_oss_upload, fail_upload_task,
     reset_task_for_retry, check_guest_daily_limit, _generate_docx,
+    format_transcript,
 )
 from app.services.rate_limit_service import check_rate_limit
 from app.services.quota_service import check_and_raise_if_quota_exceeded
@@ -711,8 +713,16 @@ async def get_task(
         # 读取带时间戳数据
         json_file = result_dir / "utterances.json"
         if json_file.exists():
-            import json
             result["utterances"] = json.loads(json_file.read_text(encoding="utf-8"))
+
+        # 新任务直接读取已固化的排版文本；旧任务在读取时即时生成，保持兼容。
+        formatted_file = result_dir / "transcript_formatted.txt"
+        if formatted_file.exists():
+            result["formatted_transcript"] = formatted_file.read_text(encoding="utf-8")
+        elif result.get("transcript"):
+            result["formatted_transcript"] = format_transcript(
+                result["transcript"], result.get("utterances")
+            )
 
     result["content_availability"] = {
         "note": has_notes,
@@ -769,14 +779,39 @@ async def download_result(
     filename, media_type = format_map[format]
     file_path = result_dir / filename
 
-    # 兼容旧任务：如果没有 docx 但有 txt，现场转换并存储
-    if not file_path.exists() and format in ("txt", "optimized"):
-        txt_name = "transcript.txt" if format == "txt" else "optimized.txt"
-        legacy_txt = result_dir / txt_name
+    # 原始转写文档始终按当前规则生成，旧任务也能获得逐句、自然分段的排版。
+    if format == "txt":
+        raw_file = result_dir / "transcript.txt"
+        if raw_file.exists():
+            formatted_file = result_dir / "transcript_formatted.txt"
+            if formatted_file.exists():
+                document_text = formatted_file.read_text(encoding="utf-8")
+            else:
+                utterances = []
+                json_file = result_dir / "utterances.json"
+                if json_file.exists():
+                    utterances = json.loads(json_file.read_text(encoding="utf-8"))
+                document_text = format_transcript(
+                    raw_file.read_text(encoding="utf-8"), utterances
+                )
+                formatted_file.write_text(document_text, encoding="utf-8")
+
+            needs_generation = (
+                not file_path.exists()
+                or formatted_file.stat().st_mtime_ns > file_path.stat().st_mtime_ns
+            )
+            if needs_generation:
+                title = task.smart_title or Path(task.original_filename).stem
+                _generate_docx(document_text, str(file_path), title=title)
+                logger.info(f"Generated formatted transcript document for task {task_id}")
+
+    # 兼容旧任务：如果没有优化文本 docx，现场转换并存储。
+    if not file_path.exists() and format == "optimized":
+        legacy_txt = result_dir / "optimized.txt"
         if legacy_txt.exists():
             title = task.smart_title or Path(task.original_filename).stem
             _generate_docx(legacy_txt.read_text(encoding="utf-8"), str(file_path), title=title)
-            logger.info(f"Migrated legacy {txt_name} to {filename} for task {task_id}")
+            logger.info(f"Migrated optimized.txt to {filename} for task {task_id}")
 
     if not file_path.exists():
         raise HTTPException(status_code=404, detail=f"文件不存在: {filename}")
@@ -875,8 +910,17 @@ async def retry_optimization(
 
                 # Markdown 与优化文本同步更新，避免重新生成后导出旧内容。
                 md_path = result_dir / "transcript.md"
+                formatted_file = result_dir / "transcript_formatted.txt"
+                if formatted_file.exists():
+                    markdown_transcript = formatted_file.read_text(encoding="utf-8")
+                else:
+                    utterances = []
+                    json_file = result_dir / "utterances.json"
+                    if json_file.exists():
+                        utterances = json.loads(json_file.read_text(encoding="utf-8"))
+                    markdown_transcript = format_transcript(transcript, utterances)
                 md_content = (
-                    f"# 转写结果\n\n## 原始转写\n\n{transcript}\n"
+                    f"# 转写结果\n\n## 原始转写\n\n{markdown_transcript}\n"
                     f"\n## 优化后文本\n\n{optimized_text}\n"
                 )
                 temp_md_path.write_text(md_content, encoding="utf-8")

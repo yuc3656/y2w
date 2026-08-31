@@ -45,3 +45,5 @@ data.ms
 
 .agents/
 .claude/
+logs/
+email.netrc
