@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "themes:gen": "node scripts/gen-themes.mjs --write",
+    "themes:dry": "node scripts/gen-themes.mjs",
+    "themes:audit": "node scripts/audit-themes.mjs"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",
