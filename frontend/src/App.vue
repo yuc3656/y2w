@@ -59,6 +59,43 @@
 
         <!-- 右侧用户菜单 -->
         <div class="header-right">
+          <!-- 主题切换：访客也需要，所以放在 authState.user 判断之外 -->
+          <el-popover
+            v-model:visible="themePopover"
+            placement="bottom-end"
+            :width="240"
+            trigger="click"
+            popper-class="theme-popover"
+          >
+            <div class="theme-panel">
+              <div class="theme-panel-title">外观</div>
+              <button
+                v-for="t in THEMES"
+                :key="t.id"
+                type="button"
+                class="theme-option"
+                :class="{ 'is-active': themeState.current === t.id }"
+                @click="chooseTheme(t.id)"
+              >
+                <span class="theme-swatch" aria-hidden="true">
+                  <i :style="{ background: t.swatch[0] }"></i>
+                  <i :style="{ background: t.swatch[1] }"></i>
+                  <i :style="{ background: t.swatch[2] }"></i>
+                </span>
+                <span class="theme-meta">
+                  <span class="theme-name">{{ t.label }}</span>
+                  <span class="theme-desc">{{ t.desc }}</span>
+                </span>
+                <el-icon v-if="themeState.current === t.id" class="theme-check"><Select /></el-icon>
+              </button>
+            </div>
+            <template #reference>
+              <button class="theme-header-btn" title="切换外观" aria-label="切换外观">
+                <el-icon><Brush /></el-icon>
+              </button>
+            </template>
+          </el-popover>
+
           <template v-if="authState.user">
             <ReadingHistoryPopover />
             <button class="feedback-header-btn" title="反馈中心" aria-label="反馈中心" @click="$router.push('/feedback')">
@@ -193,8 +230,9 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, User, SwitchButton, Search, Compass, Collection, ChatDotRound } from '@element-plus/icons-vue'
+import { ArrowDown, User, SwitchButton, Search, Compass, Collection, ChatDotRound, Brush, Select } from '@element-plus/icons-vue'
 import { authState, fetchCurrentUser, logout, requireLogin } from './utils/auth'
+import { THEMES, themeState, setTheme } from './utils/theme'
 import { loadCaptchaConfig } from './utils/captcha'
 import api from './utils/api'
 import ReadingHistoryPopover from './components/ReadingHistoryPopover.vue'
@@ -344,6 +382,14 @@ function copyShare() {
   }
 }
 
+/* ---------- 主题切换 ---------- */
+const themePopover = ref(false)
+
+function chooseTheme(id) {
+  setTheme(id)          // 立即生效，写账号配置在后台进行
+  themePopover.value = false
+}
+
 async function handleCommand(cmd) {
   if (cmd === 'profile') {
     router.push('/profile')
@@ -429,12 +475,12 @@ watch(() => authState.user, (newUser) => {
 
 /* Header */
 .app-header {
-  background: rgba(15,15,15,0.35);
-  border-bottom: 1px solid rgba(255,255,255,0.06);
+  background: var(--y2w-surface-1);
+  border-bottom: 1px solid var(--y2w-glass-border);
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.08),
-    inset 0 -1px 0 rgba(255,255,255,0.03),
-    0 1px 3px rgba(0,0,0,0.2);
+    inset 0 1px 0 var(--y2w-bg-6),
+    inset 0 -1px 0 var(--y2w-bg-2),
+    0 1px 3px var(--y2w-shadow-color);
   display: flex;
   align-items: center;
   padding: 0 20px;
@@ -480,10 +526,10 @@ watch(() => authState.user, (newUser) => {
   position: relative;
 }
 .title-y {
-  color: rgba(255,255,255,0.9);
+  color: var(--y2w-text-w-90);
   font-size: 26px;
   z-index: 3;
-  text-shadow: 0 0 20px rgba(42,219,92,0.3);
+  text-shadow: 0 0 20px var(--y2w-green-ring);
 }
 .title-2 {
   color: var(--y2w-green);
@@ -494,7 +540,7 @@ watch(() => authState.user, (newUser) => {
   opacity: 0.85;
 }
 .title-w {
-  color: rgba(255,255,255,0.7);
+  color: var(--y2w-text-w-70);
   font-size: 18px;
   z-index: 1;
   margin-left: -3px;
@@ -502,12 +548,12 @@ watch(() => authState.user, (newUser) => {
   opacity: 0.65;
 }
 .logo:hover .title-y {
-  color: #fff;
-  text-shadow: 0 0 24px rgba(42,219,92,0.5);
+  color: var(--y2w-text-h);
+  text-shadow: 0 0 24px var(--y2w-green-ring-max);
 }
 .logo:hover .title-2 {
   opacity: 1;
-  text-shadow: 0 0 12px rgba(42,219,92,0.3);
+  text-shadow: 0 0 12px var(--y2w-green-ring);
 }
 .logo:hover .title-w {
   opacity: 0.85;
@@ -531,21 +577,21 @@ watch(() => authState.user, (newUser) => {
 }
 .header-search { width: 180px; flex-shrink: 0; }
 .header-search .el-input__wrapper {
-  background: rgba(10,10,10,0.55) !important;
-  border: 1px solid rgba(255,255,255,0.06) !important;
+  background: var(--y2w-panel-bg-soft) !important;
+  border: 1px solid var(--y2w-glass-border) !important;
   box-shadow:
-    inset 0 2px 4px rgba(0,0,0,0.2),
-    inset 0 -1px 0 rgba(255,255,255,0.06) !important;
+    inset 0 2px 4px var(--y2w-shadow-color),
+    inset 0 -1px 0 var(--y2w-bg-5) !important;
   border-radius: 20px !important;
 }
 .header-search .el-input__wrapper:hover {
-  border-color: rgba(255,255,255,0.10) !important;
+  border-color: var(--y2w-border-strong) !important;
 }
 .header-search .el-input__wrapper.is-focus {
-  border-color: rgba(255,255,255,0.14) !important;
+  border-color: var(--y2w-border-stronger) !important;
   box-shadow:
-    inset 0 2px 4px rgba(0,0,0,0.3),
-    inset 0 -1px 0 rgba(255,255,255,0.08) !important;
+    inset 0 2px 4px var(--y2w-shadow-strong),
+    inset 0 -1px 0 var(--y2w-bg-6) !important;
 }
 .header-search .el-input__inner { color: var(--y2w-text-primary) !important; }
 
@@ -569,12 +615,12 @@ watch(() => authState.user, (newUser) => {
   background: transparent;
 }
 .nav-link:hover {
-  color: rgba(255,255,255,0.92);
-  background: rgba(255,255,255,0.04);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
+  color: var(--y2w-text-w-92);
+  background: var(--y2w-bg-3);
+  box-shadow: inset 0 1px 0 var(--y2w-bg-4);
 }
 .nav-link--active {
-  color: rgba(255,255,255,0.95);
+  color: var(--y2w-text-w-95);
   background: transparent;
 }
 .nav-link--active::after {
@@ -586,7 +632,7 @@ watch(() => authState.user, (newUser) => {
   height: 3px;
   background: linear-gradient(90deg, transparent, var(--y2w-green), transparent);
   border-radius: 3px 3px 0 0;
-  box-shadow: 0 0 12px rgba(42,219,92,0.5), 0 0 4px rgba(42,219,92,0.3);
+  box-shadow: 0 0 12px var(--y2w-green-ring-max), 0 0 4px var(--y2w-green-ring);
   filter: blur(0.3px);
 }
 .nav-icon { display: none; }
@@ -607,16 +653,16 @@ watch(() => authState.user, (newUser) => {
   height: 28px;
   padding: 0 9px;
   color: var(--y2w-text);
-  background: rgba(255,255,255,0.035);
-  border: 1px solid rgba(255,255,255,0.08);
+  background: var(--y2w-bg-3);
+  border: 1px solid var(--y2w-border-soft);
   border-radius: var(--y2w-r-sm);
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
 }
 .feedback-header-btn:hover {
   color: var(--y2w-text-h);
-  border-color: rgba(42,219,92,0.25);
-  background: rgba(42,219,92,0.08);
+  border-color: var(--y2w-green-border);
+  background: var(--y2w-green-surface-soft);
 }
 .feedback-label { font-size: 12px; }
 .feedback-header-badge {
@@ -631,10 +677,81 @@ watch(() => authState.user, (newUser) => {
   justify-content: center;
   border-radius: 9px;
   background: var(--y2w-green);
-  color: #06140a;
-  border: 2px solid #111;
+  color: var(--y2w-on-green);
+  border: 2px solid var(--y2w-border-knock);
   font-size: 9px;
   font-weight: 700;
+}
+
+/* ---- 主题切换 ---- */
+.theme-header-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--y2w-text);
+  background: var(--y2w-bg-3);
+  border: 1px solid var(--y2w-border-soft);
+  border-radius: var(--y2w-r-sm);
+  cursor: pointer;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+}
+.theme-header-btn:hover {
+  color: var(--y2w-text-h);
+  border-color: var(--y2w-green-border);
+  background: var(--y2w-green-surface-soft);
+}
+
+.theme-panel-title {
+  padding: 2px 8px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--y2w-text-muted);
+  letter-spacing: 0.04em;
+}
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 8px;
+  text-align: left;
+  color: var(--y2w-text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--y2w-r-sm);
+  cursor: pointer;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+}
+.theme-option:hover { background: var(--y2w-bg-4); }
+.theme-option.is-active {
+  border-color: var(--y2w-green-border);
+  background: var(--y2w-green-surface-soft);
+}
+/* 三格小样：底色 / 卡片 / 品牌色，让人不用挨个试就知道长什么样 */
+.theme-swatch {
+  display: flex;
+  flex: none;
+  width: 34px;
+  height: 22px;
+  overflow: hidden;
+  border: 1px solid var(--y2w-border);
+  border-radius: 4px;
+}
+.theme-swatch i { flex: 1; }
+.theme-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.theme-name { font-size: 13px; font-weight: 500; }
+.theme-desc {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--y2w-text-muted);
+}
+.theme-option.is-active .theme-name { color: var(--y2w-green); }
+.theme-check {
+  flex: none;
+  margin-left: auto;
+  color: var(--y2w-green);
 }
 
 .user-trigger {
@@ -666,26 +783,26 @@ watch(() => authState.user, (newUser) => {
 }
 
 .login-trigger {
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.08);
+  background: var(--y2w-bg-3);
+  border: 1px solid var(--y2w-border-soft);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-text);
   padding: 4px 14px;
   font-size: 13px;
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
+  box-shadow: inset 0 1px 0 var(--y2w-bg-4);
 }
 .login-trigger:hover {
   border-color: var(--y2w-green-border);
   color: var(--y2w-green);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+  box-shadow: inset 0 1px 0 var(--y2w-bg-6);
 }
 
 /* 游客转正按钮 */
 .upgrade-btn {
-  background: rgba(42,219,92,0.10);
-  border: 1px solid rgba(42,219,92,0.25);
+  background: var(--y2w-green-surface);
+  border: 1px solid var(--y2w-green-border);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-green);
   padding: 4px 12px;
@@ -694,33 +811,33 @@ watch(() => authState.user, (newUser) => {
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
   white-space: nowrap;
-  box-shadow: inset 0 1px 0 rgba(42,219,92,0.06);
+  box-shadow: inset 0 1px 0 var(--y2w-green-glow);
 }
 .upgrade-btn:hover {
-  background: rgba(42,219,92,0.16);
-  border-color: rgba(42,219,92,0.40);
-  color: #fff;
-  box-shadow: inset 0 1px 0 rgba(42,219,92,0.1);
+  background: var(--y2w-green-surface-hover);
+  border-color: var(--y2w-green-border-hover);
+  color: var(--y2w-text-h);
+  box-shadow: inset 0 1px 0 var(--y2w-green-glow-strong);
 }
 
 .phone-badge-btn {
-  background: rgba(245,158,11,0.10);
-  border: 1px solid rgba(245,158,11,0.25);
+  background: var(--y2w-warning-2-bg);
+  border: 1px solid var(--y2w-warning-2-border);
   border-radius: var(--y2w-r-sm);
-  color: #f59e0b;
+  color: var(--y2w-warning-2);
   padding: 4px 12px;
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
   white-space: nowrap;
-  box-shadow: inset 0 1px 0 rgba(245,158,11,0.06);
+  box-shadow: inset 0 1px 0 var(--y2w-warning-2-glow);
 }
 .phone-badge-btn:hover {
-  background: rgba(245,158,11,0.16);
-  border-color: rgba(245,158,11,0.40);
-  color: #fff;
-  box-shadow: inset 0 1px 0 rgba(245,158,11,0.1);
+  background: var(--y2w-warning-2-bg-2);
+  border-color: var(--y2w-warning-2-border-hover);
+  color: var(--y2w-text-h);
+  box-shadow: inset 0 1px 0 var(--y2w-warning-2-inset);
 }
 
 /* 额度电池 */
@@ -739,7 +856,7 @@ watch(() => authState.user, (newUser) => {
   position: relative;
   width: 36px;
   height: 14px;
-  border: 1.5px solid rgba(255,255,255,0.25);
+  border: 1.5px solid var(--y2w-border-max);
   border-radius: 3px;
   overflow: hidden;
   display: flex;
@@ -762,8 +879,8 @@ watch(() => authState.user, (newUser) => {
   z-index: 1;
   font-size: 9px;
   font-weight: 600;
-  color: rgba(255,255,255,0.9);
-  text-shadow: 0 0 2px rgba(0,0,0,0.5);
+  color: var(--y2w-text-w-90);
+  text-shadow: 0 0 2px var(--y2w-shadow-opaque);
   line-height: 1;
   text-align: center;
   width: 100%;
@@ -773,17 +890,17 @@ watch(() => authState.user, (newUser) => {
 .battery-cap {
   width: 2px;
   height: 6px;
-  background: rgba(255,255,255,0.25);
+  background: var(--y2w-bg-11);
   border-radius: 0 2px 2px 0;
   margin-left: 1px;
 }
 
 .quota-battery.quota-low .battery-fill {
-  background: #f59e0b;
+  background: var(--y2w-warning-2);
 }
 
 .quota-battery.quota-critical .battery-fill {
-  background: #ef4444;
+  background: var(--y2w-danger-2);
 }
 
 .quota-battery.quota-unlimited .battery-fill {
@@ -802,7 +919,7 @@ watch(() => authState.user, (newUser) => {
   font-size: 12px;
 }
 .quota-remaining {
-  border-top: 1px solid rgba(255,255,255,0.1);
+  border-top: 1px solid var(--y2w-border-strong);
   margin-top: 4px;
   padding-top: 6px;
   color: var(--y2w-green);
@@ -811,7 +928,7 @@ watch(() => authState.user, (newUser) => {
 .quota-rules-link {
   margin-top: 8px;
   padding-top: 6px;
-  border-top: 1px solid rgba(255,255,255,0.08);
+  border-top: 1px solid var(--y2w-border-soft);
   font-size: 12px;
   color: var(--y2w-green);
   cursor: pointer;
@@ -908,7 +1025,7 @@ watch(() => authState.user, (newUser) => {
 .rules-section { margin-bottom: 12px; }
 .rules-section:first-child { margin-top: 8px; }
 .rules-title {
-  font-size: 13px; font-weight: 600; color: var(--y2w-text-h, #e0e0e0);
+  font-size: 13px; font-weight: 600; color: var(--y2w-text-h, var(--y2w-text-bright-2));
   margin: 0 0 10px;
 }
 .rules-table {
@@ -916,19 +1033,19 @@ watch(() => authState.user, (newUser) => {
 }
 .rules-table th, .rules-table td {
   padding: 6px 10px; text-align: center;
-  border: 1px solid rgba(255,255,255,0.08);
+  border: 1px solid var(--y2w-border-soft);
 }
 .rules-table th {
-  background: rgba(255,255,255,0.04);
-  color: var(--y2w-text-muted, #999);
+  background: var(--y2w-bg-3);
+  color: var(--y2w-text-muted, var(--y2w-text-muted));
   font-weight: 500;
 }
 .rules-table td {
-  color: var(--y2w-text-primary, #d9d9d6);
+  color: var(--y2w-text-primary, var(--y2w-text));
 }
 .rules-table td:first-child {
-  text-align: left; color: var(--y2w-text-muted, #999);
-  background: rgba(255,255,255,0.02);
+  text-align: left; color: var(--y2w-text-muted, var(--y2w-text-muted));
+  background: var(--y2w-bg-1);
 }
 .quota-rules-dialog .el-dialog__footer {
   text-align: center;

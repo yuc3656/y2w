@@ -542,30 +542,30 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
 .toolbar { display: flex; gap: 8px; margin: 20px 0 16px; }
 .toolbar-spacer { flex: 1; }
 .add-btn {
-  background: rgba(255,255,255,0.06) !important;
-  border: 1px solid rgba(255,255,255,0.10) !important;
-  color: #d9d9d6 !important; font-weight: 600;
+  background: var(--y2w-bg-5) !important;
+  border: 1px solid var(--y2w-border-strong) !important;
+  color: var(--y2w-text) !important; font-weight: 600;
   border-radius: var(--y2w-r-sm) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.10),
-    inset 0 -1px 0 rgba(255,255,255,0.04),
-    inset 1px 0 0 rgba(255,255,255,0.04),
-    inset -1px 0 0 rgba(255,255,255,0.04),
-    0 1px 3px rgba(0,0,0,0.15) !important;
+    inset 0 1px 0 var(--y2w-inset-hi),
+    inset 0 -1px 0 var(--y2w-bg-3),
+    inset 1px 0 0 var(--y2w-bg-3),
+    inset -1px 0 0 var(--y2w-bg-3),
+    0 1px 3px var(--y2w-inset-lo) !important;
 }
 .el-button.add-btn:hover {
-  background: rgba(255,255,255,0.10) !important;
-  border-color: rgba(255,255,255,0.16) !important;
-  color: #fff !important;
+  background: var(--y2w-bg-7) !important;
+  border-color: var(--y2w-border-strongest) !important;
+  color: var(--y2w-text-h) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.14),
-    inset 0 -1px 0 rgba(255,255,255,0.06),
-    inset 1px 0 0 rgba(255,255,255,0.06),
-    inset -1px 0 0 rgba(255,255,255,0.06),
-    0 2px 6px rgba(0,0,0,0.2) !important;
+    inset 0 1px 0 var(--y2w-bg-8),
+    inset 0 -1px 0 var(--y2w-bg-5),
+    inset 1px 0 0 var(--y2w-bg-5),
+    inset -1px 0 0 var(--y2w-bg-5),
+    0 2px 6px var(--y2w-shadow-color) !important;
 }
 .sort-btn {
-  background: rgba(255,255,255,0.06) !important; border-color: rgba(255,255,255,0.1) !important;
+  background: var(--y2w-bg-5) !important; border-color: var(--y2w-border-strong) !important;
   color: var(--y2w-text-muted) !important;
 }
 
@@ -573,15 +573,15 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
 .item-row {
   display: flex; align-items: center; gap: 12px;
   padding: 10px 12px; border-radius: 10px;
-  background: rgba(255,255,255,0.03);
-  border: 1px solid rgba(255,255,255,0.06);
+  background: var(--y2w-bg-2);
+  border: 1px solid var(--y2w-glass-border);
   transition: all 0.25s ease;
 }
-.item-row:hover { border-color: rgba(42,219,92,0.15); background: rgba(42,219,92,0.03); }
+.item-row:hover { border-color: var(--y2w-green-muted); background: var(--y2w-green-glow); }
 
 .item-cover {
   width: 80px; height: 60px; border-radius: 6px; overflow: hidden; flex-shrink: 0;
-  background: linear-gradient(135deg, rgba(42,219,92,0.06), rgba(0,0,0,0.3));
+  background: linear-gradient(135deg, var(--y2w-green-glow), var(--y2w-grad-dark-2));
 }
 .item-cover-img { width: 100%; height: 100%; object-fit: cover; }
 .item-cover-default { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--y2w-green); }
@@ -597,45 +597,45 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
 }
 .asr-y2w {
   color: var(--y2w-green);
-  background: rgba(42,219,92,0.1);
-  border: 1px solid rgba(42,219,92,0.2);
+  background: var(--y2w-green-surface);
+  border: 1px solid var(--y2w-green-border);
   box-shadow:
-    inset 0 1px 0 rgba(42,219,92,0.12),
-    inset 0 -1px 0 rgba(42,219,92,0.04),
-    0 1px 2px rgba(0,0,0,0.12);
+    inset 0 1px 0 var(--y2w-green-glow-mid),
+    inset 0 -1px 0 var(--y2w-green-glow-faint),
+    0 1px 2px var(--y2w-shadow-soft);
 }
 .asr-doubao {
-  color: #e6a23c;
-  background: rgba(230,162,60,0.1);
-  border: 1px solid rgba(230,162,60,0.2);
+  color: var(--y2w-warning);
+  background: var(--y2w-warning-bg-soft);
+  border: 1px solid var(--y2w-warning-border);
   box-shadow:
-    inset 0 1px 0 rgba(230,162,60,0.12),
-    inset 0 -1px 0 rgba(230,162,60,0.04),
-    0 1px 2px rgba(0,0,0,0.12);
+    inset 0 1px 0 var(--y2w-warning-glow-mid),
+    inset 0 -1px 0 var(--y2w-warning-glow-faint),
+    0 1px 2px var(--y2w-shadow-soft);
 }
 .item-desc { font-size: 11px; color: var(--y2w-text-muted); margin-top: 2px; }
-.item-meta { font-size: 10px; color: rgba(255,255,255,0.25); margin-top: 2px; }
+.item-meta { font-size: 10px; color: var(--y2w-text-faint); margin-top: 2px; }
 
 .item-actions { display: flex; gap: 0; flex-shrink: 0; align-items: center; }
 .item-actions > * { margin-left: 6px; }
 .item-actions > :first-child { margin-left: 0; }
 .action-btn { min-width: 32px !important; }
-.action-btn--active { color: var(--y2w-green) !important; border-color: rgba(42,219,92,0.25) !important; background: rgba(42,219,92,0.08) !important; }
+.action-btn--active { color: var(--y2w-green) !important; border-color: var(--y2w-green-border) !important; background: var(--y2w-green-surface-soft) !important; }
 
 .task-list { max-height: 300px; overflow-y: auto; }
 .task-item { padding: 8px 10px; border-radius: 6px; cursor: pointer; transition: background 0.15s; }
-.task-item:hover, .task-item--sel { background: rgba(42,219,92,0.08); }
+.task-item:hover, .task-item--sel { background: var(--y2w-green-surface-soft); }
 .task-title { font-size: 12px; font-weight: 600; color: var(--y2w-text-primary); }
 .task-meta { font-size: 10px; color: var(--y2w-text-muted); margin-top: 1px; }
 .sel-task-card {
-  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06);
+  background: var(--y2w-bg-3); border: 1px solid var(--y2w-glass-border);
   border-radius: 8px; padding: 12px 14px; margin-top: 16px; margin-bottom: 16px;
 }
 .sel-task-title { font-size: 13px; font-weight: 600; color: var(--y2w-text-primary); font-family: var(--y2w-font); }
 .sel-task-meta { font-size: 11px; color: var(--y2w-text-muted); margin-top: 4px; }
 
 .filter-panel {
-  background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);
+  background: var(--y2w-bg-2); border: 1px solid var(--y2w-glass-border);
   border-radius: 10px; padding: 14px; margin-top: 8px; margin-bottom: 12px;
 }
 .filter-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -643,49 +643,49 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
 .filter-date { flex: 0 0 calc(50% - 4px); min-width: 0; }
 .filter-btn {
   flex-shrink: 0; min-width: 60px;
-  background: rgba(255,255,255,0.06) !important;
-  border: 1px solid rgba(255,255,255,0.10) !important;
+  background: var(--y2w-bg-5) !important;
+  border: 1px solid var(--y2w-border-strong) !important;
   border-radius: var(--y2w-r-sm) !important;
-  color: #d9d9d6 !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -1px 0 rgba(255,255,255,0.04), inset 1px 0 0 rgba(255,255,255,0.04), inset -1px 0 0 rgba(255,255,255,0.04), 0 1px 3px rgba(0,0,0,0.15) !important;
+  color: var(--y2w-text) !important;
+  box-shadow: inset 0 1px 0 var(--y2w-inset-hi), inset 0 -1px 0 var(--y2w-bg-3), inset 1px 0 0 var(--y2w-bg-3), inset -1px 0 0 var(--y2w-bg-3), 0 1px 3px var(--y2w-inset-lo) !important;
 }
 .el-button.filter-btn:hover {
-  background: rgba(255,255,255,0.10) !important;
-  border-color: rgba(255,255,255,0.16) !important;
-  color: #fff !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 0 rgba(255,255,255,0.06), inset 1px 0 0 rgba(255,255,255,0.06), inset -1px 0 0 rgba(255,255,255,0.06), 0 2px 6px rgba(0,0,0,0.2) !important;
+  background: var(--y2w-bg-7) !important;
+  border-color: var(--y2w-border-strongest) !important;
+  color: var(--y2w-text-h) !important;
+  box-shadow: inset 0 1px 0 var(--y2w-bg-8), inset 0 -1px 0 var(--y2w-bg-5), inset 1px 0 0 var(--y2w-bg-5), inset -1px 0 0 var(--y2w-bg-5), 0 2px 6px var(--y2w-shadow-color) !important;
 }
 
 .cancel-btn {
-  background: rgba(255,255,255,0.06) !important;
-  border: 1px solid rgba(255,255,255,0.10) !important;
+  background: var(--y2w-bg-5) !important;
+  border: 1px solid var(--y2w-border-strong) !important;
   border-radius: var(--y2w-r-sm) !important;
   color: var(--y2w-text-muted) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.10),
-    inset 0 -1px 0 rgba(255,255,255,0.04),
-    inset 1px 0 0 rgba(255,255,255,0.04),
-    inset -1px 0 0 rgba(255,255,255,0.04),
-    0 1px 3px rgba(0,0,0,0.15) !important;
+    inset 0 1px 0 var(--y2w-inset-hi),
+    inset 0 -1px 0 var(--y2w-bg-3),
+    inset 1px 0 0 var(--y2w-bg-3),
+    inset -1px 0 0 var(--y2w-bg-3),
+    0 1px 3px var(--y2w-inset-lo) !important;
 }
 .el-button.cancel-btn:hover {
-  background: rgba(245,108,108,0.1) !important;
-  border-color: rgba(245,108,108,0.25) !important;
+  background: var(--y2w-danger-bg) !important;
+  border-color: var(--y2w-danger-border) !important;
   color: var(--y2w-text-muted) !important;
 }
 
 .confirm-btn {
-  background: rgba(255,255,255,0.06) !important;
-  border: 1px solid rgba(255,255,255,0.10) !important;
+  background: var(--y2w-bg-5) !important;
+  border: 1px solid var(--y2w-border-strong) !important;
   border-radius: var(--y2w-r-sm) !important;
-  color: #d9d9d6 !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -1px 0 rgba(255,255,255,0.04), inset 1px 0 0 rgba(255,255,255,0.04), inset -1px 0 0 rgba(255,255,255,0.04), 0 1px 3px rgba(0,0,0,0.15) !important;
+  color: var(--y2w-text) !important;
+  box-shadow: inset 0 1px 0 var(--y2w-inset-hi), inset 0 -1px 0 var(--y2w-bg-3), inset 1px 0 0 var(--y2w-bg-3), inset -1px 0 0 var(--y2w-bg-3), 0 1px 3px var(--y2w-inset-lo) !important;
 }
 .el-button.confirm-btn:hover {
-  background: rgba(255,255,255,0.10) !important;
-  border-color: rgba(255,255,255,0.16) !important;
-  color: #fff !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 0 rgba(255,255,255,0.06), inset 1px 0 0 rgba(255,255,255,0.06), inset -1px 0 0 rgba(255,255,255,0.06), 0 2px 6px rgba(0,0,0,0.2) !important;
+  background: var(--y2w-bg-7) !important;
+  border-color: var(--y2w-border-strongest) !important;
+  color: var(--y2w-text-h) !important;
+  box-shadow: inset 0 1px 0 var(--y2w-bg-8), inset 0 -1px 0 var(--y2w-bg-5), inset 1px 0 0 var(--y2w-bg-5), inset -1px 0 0 var(--y2w-bg-5), 0 2px 6px var(--y2w-shadow-color) !important;
 }
 
 .task-list { max-height: 360px; overflow-y: auto; }
@@ -695,13 +695,13 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
   transition: all 0.15s ease;
 }
 .task-item:hover {
-  background: rgba(255,255,255,0.08);
+  background: var(--y2w-bg-6);
   border-radius: 6px;
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.12),
-    inset 0 -1px 0 rgba(255,255,255,0.04),
-    0 0 0 1px rgba(255,255,255,0.12),
-    0 1px 4px rgba(0,0,0,0.15);
+    inset 0 1px 0 var(--y2w-bg-8),
+    inset 0 -1px 0 var(--y2w-bg-3),
+    0 0 0 1px var(--y2w-bg-8),
+    0 1px 4px var(--y2w-inset-lo);
 }
 .task-item + .task-item { margin-top: 4px; }
 .task-item-main { flex: 1; min-width: 0; }
@@ -722,22 +722,22 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
 .cover-preview-img { width: 100%; height: 100%; object-fit: cover; }
 .cover-placeholder {
   display: flex; align-items: center; justify-content: center;
-  border-radius: 6px; border: 1px dashed rgba(255,255,255,0.12);
-  background: linear-gradient(135deg, rgba(42,219,92,0.06), rgba(0,0,0,0.3));
+  border-radius: 6px; border: 1px dashed var(--y2w-border-stronger);
+  background: linear-gradient(135deg, var(--y2w-green-glow), var(--y2w-grad-dark-2));
   transition: all 0.2s;
 }
-.cover-placeholder:hover { border-color: rgba(42,219,92,0.3); }
+.cover-placeholder:hover { border-color: var(--y2w-green-border-strong); }
 .cover-placeholder-inner {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   color: var(--y2w-green); opacity: 0.4;
 }
-.cover-clear { font-size: 11px; color: #f56c6c; cursor: pointer; }
+.cover-clear { font-size: 11px; color: var(--y2w-danger); cursor: pointer; }
 .cover-clear:hover { text-decoration: underline; }
 
 /* 提交蒙版 */
 .review-overlay {
   position: absolute; inset: 0; z-index: 10;
-  background: rgba(0,0,0,0.7);
+  background: var(--y2w-overlay-7);
   display: flex; align-items: center; justify-content: center;
   border-radius: 12px;
 }
@@ -773,34 +773,34 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
 <style>
 /* Radio 选中圆点液态玻璃效果 */
 .doc-dialog .el-radio__inner {
-  background: rgba(255,255,255,0.04) !important;
-  border: 1px solid rgba(255,255,255,0.15) !important;
+  background: var(--y2w-bg-3) !important;
+  border: 1px solid var(--y2w-border-strongest) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.08),
-    inset 0 -1px 0 rgba(255,255,255,0.03),
-    0 1px 2px rgba(0,0,0,0.12) !important;
+    inset 0 1px 0 var(--y2w-bg-6),
+    inset 0 -1px 0 var(--y2w-bg-2),
+    0 1px 2px var(--y2w-shadow-soft) !important;
   transition: all 0.2s ease !important;
 }
 .doc-dialog .el-radio__inner:hover {
-  border-color: rgba(255,255,255,0.25) !important;
-  background: rgba(255,255,255,0.06) !important;
+  border-color: var(--y2w-border-max) !important;
+  background: var(--y2w-bg-5) !important;
 }
 .doc-dialog .el-radio__input.is-checked .el-radio__inner {
-  background: rgba(255,255,255,0.1) !important;
-  border-color: rgba(255,255,255,0.2) !important;
+  background: var(--y2w-bg-7) !important;
+  border-color: var(--y2w-border-strongest) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.12),
-    inset 0 -1px 0 rgba(255,255,255,0.04),
-    inset 1px 0 0 rgba(255,255,255,0.04),
-    inset -1px 0 0 rgba(255,255,255,0.04),
-    0 1px 3px rgba(0,0,0,0.15) !important;
+    inset 0 1px 0 var(--y2w-bg-8),
+    inset 0 -1px 0 var(--y2w-bg-3),
+    inset 1px 0 0 var(--y2w-bg-3),
+    inset -1px 0 0 var(--y2w-bg-3),
+    0 1px 3px var(--y2w-inset-lo) !important;
 }
 .doc-dialog .el-radio__input.is-checked .el-radio__inner::after {
-  background: linear-gradient(155deg, rgba(150,240,160,0.95) 0%, rgba(42,219,92,0.85) 40%, rgba(20,100,40,0.95) 100%) !important;
+  background: linear-gradient(155deg, var(--y2w-green-hi-1) 0%, var(--y2w-green-grad-solid) 40%, var(--y2w-green-deep-3) 100%) !important;
   box-shadow:
-    inset 0 1px 2px rgba(255,255,255,0.35),
-    inset 0 -1px 1px rgba(0,0,0,0.2),
-    0 0 4px rgba(42,219,92,0.3) !important;
+    inset 0 1px 2px var(--y2w-inset-hi-mid),
+    inset 0 -1px 1px var(--y2w-shadow-color),
+    0 0 4px var(--y2w-green-ring) !important;
   width: 8px !important;
   height: 8px !important;
 }
@@ -813,31 +813,31 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
 <style>
 /* Radio 选中圆点液态玻璃效果（非 scoped，确保优先级） */
 .doc-dialog .el-radio__input.is-checked .el-radio__inner {
-  background: rgba(255,255,255,0.06) !important;
-  border-color: rgba(255,255,255,0.15) !important;
+  background: var(--y2w-bg-5) !important;
+  border-color: var(--y2w-border-strongest) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.10),
-    inset 0 -1px 0 rgba(255,255,255,0.04),
-    0 1px 3px rgba(0,0,0,0.15) !important;
+    inset 0 1px 0 var(--y2w-inset-hi),
+    inset 0 -1px 0 var(--y2w-bg-3),
+    0 1px 3px var(--y2w-inset-lo) !important;
 }
 .doc-dialog .el-radio__input.is-checked .el-radio__inner::after {
   width: 8px !important;
   height: 8px !important;
-  background: linear-gradient(160deg, rgba(180,245,190,0.7) 0%, rgba(42,219,92,0.5) 30%, rgba(15,70,30,0.85) 70%, rgba(10,50,22,0.9) 100%) !important;
+  background: linear-gradient(160deg, var(--y2w-green-hi-2) 0%, var(--y2w-green-grad-d) 30%, var(--y2w-green-deep-1) 70%, var(--y2w-green-deep-2) 100%) !important;
   background-color: transparent !important;
   box-shadow:
-    inset 0 2px 3px rgba(255,255,255,0.6),
-    inset 0 -2px 2px rgba(0,0,0,0.25),
-    0 0 8px rgba(42,219,92,0.4),
-    0 0 2px rgba(255,255,255,0.2) !important;
+    inset 0 2px 3px var(--y2w-inset-hi-strong),
+    inset 0 -2px 2px var(--y2w-shadow-mid),
+    0 0 8px var(--y2w-green-ring-strong),
+    0 0 2px var(--y2w-inset-hi-soft) !important;
 }
 </style>
 
 <!-- 非 scoped: el-dialog teleport 到 body 后 scoped 样式无法穿透 -->
 <style>
 .doc-dialog-footer .action-btn-retry:hover {
-  background: rgba(255,255,255,0.08) !important;
-  border-color: rgba(255,255,255,0.15) !important;
-  color: #fff !important;
+  background: var(--y2w-bg-6) !important;
+  border-color: var(--y2w-border-strongest) !important;
+  color: var(--y2w-text-h) !important;
 }
 </style>

@@ -46,6 +46,37 @@
         </div>
       </el-card>
 
+      <!-- 外观：与页眉的主题按钮共用 themeState，改哪边另一边立刻同步 -->
+      <el-card class="profile-card anim-fade-up">
+        <template #header>
+          <div class="card-header">
+            <div class="card-header-icon">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="M4 20c0-2 1.5-3 3-3 1.6 0 2 1.2 2 2.2 0 1-.8 1.8-1.8 1.8H4z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9.5 17.5 19 8a2.1 2.1 0 0 0-3-3l-9.5 9.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <span>外观</span>
+          </div>
+        </template>
+        <p class="card-desc">挑一套看着舒服的配色。选择会保存到账号，换设备登录同样生效。</p>
+        <div class="theme-grid">
+          <button
+            v-for="t in THEMES"
+            :key="t.id"
+            type="button"
+            class="theme-card"
+            :class="{ 'is-active': themeState.current === t.id }"
+            @click="setTheme(t.id)"
+          >
+            <span class="theme-card-preview" :style="{ background: t.swatch[0] }">
+              <i class="tc-bar" :style="{ background: t.swatch[1] }"></i>
+              <i class="tc-dot" :style="{ background: t.swatch[2] }"></i>
+            </span>
+            <span class="theme-card-name">{{ t.label }}</span>
+            <span class="theme-card-desc">{{ t.desc }}</span>
+            <el-icon v-if="themeState.current === t.id" class="theme-card-check"><Select /></el-icon>
+          </button>
+        </div>
+      </el-card>
+
       <!-- 配额信息 -->
       <el-card class="profile-card anim-fade-up">
         <template #header>
@@ -319,6 +350,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../utils/api'
 import { authState, fetchCurrentUser, isAdmin as isAdminFn, isTop as isTopFn, sendSmsCode, bindPhone } from '../utils/auth'
 import { showCaptcha } from '../utils/captcha'
+import { THEMES, themeState, setTheme } from '../utils/theme'
 
 const user = computed(() => authState.user)
 const isAdmin = computed(() => isAdminFn())
@@ -648,6 +680,70 @@ onMounted(() => {
   margin-bottom: 14px;
 }
 
+/* ---- 外观选择 ---- */
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.theme-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  text-align: left;
+  color: var(--y2w-text);
+  background: var(--y2w-bg-2);
+  border: 1px solid var(--y2w-border-soft);
+  border-radius: var(--y2w-r-md);
+  cursor: pointer;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+}
+.theme-card:hover {
+  border-color: var(--y2w-green-border);
+  background: var(--y2w-bg-4);
+}
+.theme-card.is-active {
+  border-color: var(--y2w-green);
+  background: var(--y2w-green-surface-soft);
+}
+/* 预览小样：一个缩微的界面 —— 底色铺满，卡片条压在下方，品牌色做一个圆点 */
+.theme-card-preview {
+  position: relative;
+  display: block;
+  height: 46px;
+  margin-bottom: 6px;
+  border: 1px solid var(--y2w-border);
+  border-radius: var(--y2w-r-sm);
+  overflow: hidden;
+}
+.tc-bar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  height: 12px;
+  border-radius: 3px;
+}
+.tc-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.theme-card-name { font-size: 13px; font-weight: 600; }
+.theme-card-desc { font-size: 11px; line-height: 1.4; color: var(--y2w-text-muted); }
+/* 放在小样左上角：右上角被品牌色圆点占了，放一起会重叠 */
+.theme-card-check {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  color: var(--y2w-green);
+}
+
 .info-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
@@ -678,21 +774,21 @@ onMounted(() => {
 .form-submit-btn {
   width: 100%;
   height: 38px;
-  background: rgba(42,219,92,0.12);
-  border: 1px solid rgba(42,219,92,0.30);
+  background: var(--y2w-green-muted);
+  border: 1px solid var(--y2w-green-border-strong);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-green);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
-  box-shadow: 0 0 8px rgba(42,219,92,0.06), inset 0 1px 0 rgba(42,219,92,0.08);
+  box-shadow: 0 0 8px var(--y2w-green-glow), inset 0 1px 0 var(--y2w-deco-1);
 }
 .form-submit-btn:hover:not(:disabled) {
-  background: rgba(42,219,92,0.18);
-  border-color: rgba(42,219,92,0.45);
-  color: #fff;
-  box-shadow: 0 0 16px rgba(42,219,92,0.12);
+  background: var(--y2w-green-surface-hover);
+  border-color: var(--y2w-green-border-active);
+  color: var(--y2w-text-h);
+  box-shadow: 0 0 16px var(--y2w-green-glow-mid);
 }
 .form-submit-btn:disabled {
   opacity: 0.5;
@@ -725,8 +821,8 @@ onMounted(() => {
   white-space: nowrap;
   padding: 0 14px;
   min-width: 90px;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.06);
+  background: var(--y2w-bg-3);
+  border: 1px solid var(--y2w-glass-border);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-green);
   font-size: 13px;
@@ -734,7 +830,7 @@ onMounted(() => {
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
 }
-.captcha-btn-2:hover:not(:disabled) { border-color: rgba(42,219,92,0.3); background: rgba(42,219,92,0.08); }
+.captcha-btn-2:hover:not(:disabled) { border-color: var(--y2w-green-border-strong); background: var(--y2w-green-surface-soft); }
 .captcha-btn-2:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* 编辑额度弹窗 */
@@ -772,19 +868,19 @@ onMounted(() => {
 <style>
 .quota-dialog-content .el-input-number__increase,
 .quota-dialog-content .el-input-number__decrease {
-  background: rgba(255, 255, 255, 0.05) !important;
-  border-color: rgba(255, 255, 255, 0.06) !important;
-  color: var(--y2w-text-muted, #999) !important;
+  background: var(--y2w-bg-4) !important;
+  border-color: var(--y2w-glass-border) !important;
+  color: var(--y2w-text-muted, var(--y2w-text-muted)) !important;
 }
 .quota-dialog-content .el-input-number__increase {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.3) !important;
+  border-bottom: 1px solid var(--y2w-border-dark) !important;
 }
 .quota-dialog-content .el-input-number__decrease {
-  border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+  border-top: 1px solid var(--y2w-glass-border) !important;
 }
 .quota-dialog-content .el-input-number__increase:hover,
 .quota-dialog-content .el-input-number__decrease:hover {
-  background: rgba(255, 255, 255, 0.1) !important;
-  color: #e0e0e0 !important;
+  background: var(--y2w-bg-7) !important;
+  color: var(--y2w-text-bright-2) !important;
 }
 </style>

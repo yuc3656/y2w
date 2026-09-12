@@ -702,15 +702,15 @@ onUnmounted(() => {
   font-size: 12px;
   font-family: var(--y2w-font);
   color: var(--y2w-text-muted);
-  background: rgba(255,255,255,0.05);
-  border: 1px solid rgba(255,255,255,0.08);
+  background: var(--y2w-bg-4);
+  border: 1px solid var(--y2w-border-soft);
   border-radius: 6px;
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
 }
 .info-toggle-btn:hover {
   color: var(--y2w-green-light);
-  border-color: rgba(42,219,92,0.3);
+  border-color: var(--y2w-green-border-strong);
 }
 .info-toggle-btn svg {
   transition: transform 0.25s var(--y2w-ease);
@@ -754,7 +754,7 @@ onUnmounted(() => {
 .info-detail {
   margin-top: 14px;
   padding-top: 14px;
-  border-top: 1px solid rgba(255,255,255,0.06);
+  border-top: 1px solid var(--y2w-glass-border);
 }
 
 /* -- View Mode Tabs -- 滑块式 */
@@ -762,7 +762,7 @@ onUnmounted(() => {
   position: relative;
   display: inline-flex;
   gap: 0;
-  background: rgba(255,255,255,0.03);
+  background: var(--y2w-bg-2);
   padding: 3px;
   border-radius: var(--y2w-r-sm);
 }
@@ -772,13 +772,13 @@ onUnmounted(() => {
   left: 3px;
   width: calc((100% - 6px) / 4);
   height: calc(100% - 6px);
-  background: rgba(255,255,255,0.08);
-  border: 1px solid rgba(255,255,255,0.12);
+  background: var(--y2w-bg-6);
+  border: 1px solid var(--y2w-border-stronger);
   border-radius: 6px;
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.12),
-    inset 0 -1px 0 rgba(255,255,255,0.04),
-    0 1px 4px rgba(0,0,0,0.15);
+    inset 0 1px 0 var(--y2w-bg-8),
+    inset 0 -1px 0 var(--y2w-bg-3),
+    0 1px 4px var(--y2w-inset-lo);
   transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 0;
   pointer-events: none;
@@ -821,13 +821,13 @@ onUnmounted(() => {
   line-height: 1.6;
   font-size: 13px;
   font-family: var(--y2w-font-mono);
-  background: rgba(255,255,255,0.03);
+  background: var(--y2w-bg-2);
   color: var(--y2w-text-h);
   padding: 12px;
   border-radius: var(--y2w-r-md);
   max-height: 600px;
   overflow-y: auto;
-  border: 1px solid rgba(255,255,255,0.06);
+  border: 1px solid var(--y2w-glass-border);
 }
 .hover-actions {
   position: absolute;
@@ -853,8 +853,8 @@ onUnmounted(() => {
   font-size: 11px;
   font-family: var(--y2w-font);
   color: var(--y2w-text-h);
-  background: rgba(22,22,22,0.82);
-  border: 1px solid rgba(255,255,255,0.14);
+  background: var(--y2w-surface-7);
+  border: 1px solid var(--y2w-border-stronger);
   border-radius: var(--y2w-r-sm);
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
@@ -862,15 +862,15 @@ onUnmounted(() => {
 }
 .text-act-btn:hover {
   color: var(--y2w-text-h);
-  border-color: rgba(20,80,35,0.4);
-  background: rgba(20,80,35,0.2);
+  border-color: var(--y2w-green-deep-border);
+  background: var(--y2w-green-deep-bg);
 }
 .retry-opt-btn {
   color: var(--y2w-text-h);
 }
 .retry-opt-btn:hover {
-  background: rgba(230,162,60,0.12);
-  border-color: rgba(230,162,60,0.3);
+  background: var(--y2w-warning-bg);
+  border-color: var(--y2w-warning-border-strong);
 }
 .retry-opt-btn:disabled {
   opacity: 0.5;
@@ -927,17 +927,17 @@ onUnmounted(() => {
 .export-btn {
   font-size: 13px !important;
   font-weight: 500 !important;
-  background: rgba(255,255,255,0.06) !important;
-  border: 1px solid rgba(255,255,255,0.10) !important;
+  background: var(--y2w-bg-5) !important;
+  border: 1px solid var(--y2w-border-strong) !important;
   border-radius: var(--y2w-r-sm) !important;
-  color: #d9d9d6 !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -1px 0 rgba(255,255,255,0.04), inset 1px 0 0 rgba(255,255,255,0.04), inset -1px 0 0 rgba(255,255,255,0.04), 0 1px 3px rgba(0,0,0,0.15) !important;
+  color: var(--y2w-text) !important;
+  box-shadow: inset 0 1px 0 var(--y2w-inset-hi), inset 0 -1px 0 var(--y2w-bg-3), inset 1px 0 0 var(--y2w-bg-3), inset -1px 0 0 var(--y2w-bg-3), 0 1px 3px var(--y2w-inset-lo) !important;
 }
 .el-button.export-btn:hover {
-  background: rgba(255,255,255,0.10) !important;
-  border-color: rgba(255,255,255,0.16) !important;
-  color: #fff !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 0 rgba(255,255,255,0.06), inset 1px 0 0 rgba(255,255,255,0.06), inset -1px 0 0 rgba(255,255,255,0.06), 0 2px 6px rgba(0,0,0,0.2) !important;
+  background: var(--y2w-bg-7) !important;
+  border-color: var(--y2w-border-strongest) !important;
+  color: var(--y2w-text-h) !important;
+  box-shadow: inset 0 1px 0 var(--y2w-bg-8), inset 0 -1px 0 var(--y2w-bg-5), inset 1px 0 0 var(--y2w-bg-5), inset -1px 0 0 var(--y2w-bg-5), 0 2px 6px var(--y2w-shadow-color) !important;
 }
 
 @media (max-width: 560px) {
@@ -1007,11 +1007,11 @@ onUnmounted(() => {
   line-height: 1.4;
 }
 .type-upload {
-  background: rgba(153, 153, 153, 0.12);
+  background: var(--y2w-info-bg);
   color: var(--y2w-text-muted);
 }
 .type-url {
-  background: rgba(42,219,92,0.1);
+  background: var(--y2w-green-surface);
   color: var(--y2w-green-deep);
 }
 
@@ -1079,11 +1079,11 @@ onUnmounted(() => {
   content: '';
   position: absolute;
   inset: 2px 0;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.06);
-  border-bottom-color: rgba(255,255,255,0.03);
+  background: var(--y2w-bg-3);
+  border: 1px solid var(--y2w-glass-border);
+  border-bottom-color: var(--y2w-glass-border);
   border-radius: 6px;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.04);
+  box-shadow: 0 1px 4px var(--y2w-shadow-color), inset 0 1px 0 var(--y2w-bg-3);
   z-index: -1;
   pointer-events: none;
 }
@@ -1102,18 +1102,18 @@ onUnmounted(() => {
   font-weight: 600;
   font-family: var(--y2w-font);
   color: var(--y2w-green);
-  background: rgba(42,219,92,0.12);
-  border: 1px solid rgba(42,219,92,0.30);
+  background: var(--y2w-green-muted);
+  border: 1px solid var(--y2w-green-border-strong);
   border-radius: 20px;
   cursor: pointer;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 0 8px rgba(42,219,92,0.06), inset 0 1px 0 rgba(42,219,92,0.08);
+  box-shadow: 0 0 8px var(--y2w-green-glow), inset 0 1px 0 var(--y2w-deco-1);
 }
 .retry-btn-primary:hover:not(:disabled) {
-  background: rgba(42,219,92,0.18);
-  border-color: rgba(42,219,92,0.45);
-  color: #fff;
-  box-shadow: 0 0 20px rgba(42,219,92,0.15);
+  background: var(--y2w-green-surface-hover);
+  border-color: var(--y2w-green-border-active);
+  color: var(--y2w-text-h);
+  box-shadow: 0 0 20px var(--y2w-green-glow-mid);
 }
 .retry-btn-primary:disabled {
   opacity: 0.5;
@@ -1126,16 +1126,16 @@ onUnmounted(() => {
   gap: 7px;
   padding: 8px 15px;
   color: var(--y2w-text);
-  background: rgba(255,255,255,0.05);
-  border: 1px solid rgba(255,255,255,0.1);
+  background: var(--y2w-bg-4);
+  border: 1px solid var(--y2w-border-strong);
   border-radius: var(--y2w-r-sm);
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
 }
 .feedback-task-btn:hover {
   color: var(--y2w-text-h);
-  border-color: rgba(42,219,92,0.3);
-  background: rgba(42,219,92,0.08);
+  border-color: var(--y2w-green-border-strong);
+  background: var(--y2w-green-surface-soft);
 }
 .retry-hint {
   font-size: 12px;

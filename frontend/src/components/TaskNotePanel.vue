@@ -716,19 +716,19 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   gap: 2px;
   margin-bottom: 10px;
   padding: 3px;
-  border: 1px solid rgba(255,255,255,.06);
+  border: 1px solid var(--y2w-glass-border);
   border-radius: var(--y2w-r-md);
-  background: rgba(30,30,30,.08);
+  background: var(--y2w-glass-bg);
   overflow-x: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255,255,255,.12) transparent;
+  scrollbar-color: var(--y2w-bg-8) transparent;
 }
 
 .note-tabs-bar::-webkit-scrollbar { height: 4px; }
 .note-tabs-bar::-webkit-scrollbar-track { background: transparent; }
 .note-tabs-bar::-webkit-scrollbar-thumb {
   border-radius: 4px;
-  background: rgba(255,255,255,.12);
+  background: var(--y2w-bg-8);
 }
 
 .note-tab {
@@ -748,13 +748,13 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
 
 .note-tab:hover {
   color: var(--y2w-text);
-  background: rgba(255,255,255,.04);
+  background: var(--y2w-bg-3);
 }
 
 .note-tab.active {
   color: var(--y2w-text-h);
-  background: rgba(42,219,92,.08);
-  border-color: rgba(42,219,92,.18);
+  background: var(--y2w-green-surface-soft);
+  border-color: var(--y2w-green-border-soft);
 }
 
 .note-tab-drag-handle {
@@ -783,7 +783,7 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   height: 6px;
   border-radius: 50%;
   background: var(--y2w-green);
-  box-shadow: 0 0 6px rgba(42,219,92,.3);
+  box-shadow: 0 0 6px var(--y2w-green-ring);
   flex-shrink: 0;
 }
 
@@ -799,7 +799,7 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   justify-content: center;
   flex-shrink: 0;
   padding: 0;
-  border: 1px dashed rgba(255,255,255,.12);
+  border: 1px dashed var(--y2w-border-stronger);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-text-muted);
   background: transparent;
@@ -810,8 +810,8 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
 
 .note-tab-add:hover {
   color: var(--y2w-green);
-  border-color: rgba(42,219,92,.3);
-  background: rgba(42,219,92,.06);
+  border-color: var(--y2w-green-border-strong);
+  background: var(--y2w-green-glow);
 }
 
 .note-tab-add-disabled {
@@ -821,7 +821,7 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
 
 .note-tab-add-disabled:hover {
   color: var(--y2w-text-muted);
-  border-color: rgba(255,255,255,.12);
+  border-color: var(--y2w-border-stronger);
   background: transparent;
 }
 
@@ -846,11 +846,11 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgba(42,219,92,.18);
+  border: 1px solid var(--y2w-green-border-soft);
   border-radius: 13px;
   color: var(--y2w-text);
-  background: rgba(24,24,24,.88);
-  box-shadow: 0 16px 42px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.05);
+  background: var(--y2w-surface-7);
+  box-shadow: 0 16px 42px var(--y2w-shadow-heavy), inset 0 1px 0 var(--y2w-bg-4);
   backdrop-filter: blur(20px);
   transform: translateY(-50%);
 }
@@ -861,7 +861,7 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   justify-content: space-between;
   gap: 12px;
   padding: 12px 13px;
-  border-bottom: 1px solid rgba(255,255,255,.07);
+  border-bottom: 1px solid var(--y2w-border-soft);
 }
 
 .note-catalog-header > div {
@@ -889,16 +889,16 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   justify-content: center;
   flex: 0 0 auto;
   padding: 0;
-  border: 1px solid rgba(255,255,255,.08);
+  border: 1px solid var(--y2w-border-soft);
   border-radius: 7px;
   color: var(--y2w-text-muted);
-  background: rgba(255,255,255,.03);
+  background: var(--y2w-bg-2);
   cursor: pointer;
 }
 
 .note-catalog-header button:hover {
   color: var(--y2w-green);
-  border-color: rgba(42,219,92,.25);
+  border-color: var(--y2w-green-border);
 }
 
 .note-catalog-header svg,
@@ -916,7 +916,7 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   overflow-y: auto;
   padding: 9px 8px 12px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255,255,255,.16) transparent;
+  scrollbar-color: var(--y2w-bg-9) transparent;
 }
 
 .note-catalog-content::-webkit-scrollbar { width: 6px; }
@@ -924,12 +924,12 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
 .note-catalog-content::-webkit-scrollbar-thumb {
   border: 1px solid transparent;
   border-radius: 6px;
-  background: rgba(255,255,255,.16);
+  background: var(--y2w-bg-9);
   background-clip: padding-box;
 }
 
 .note-catalog-content :deep(.md-editor-catalog) {
-  --md-color: #aaa;
+  --md-color: var(--y2w-text-soft);
   --md-bk-color: transparent;
   font: 400 12px var(--y2w-font);
 }
@@ -957,10 +957,10 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
 
 .note-catalog-empty svg { width: 22px; height: 22px; opacity: .65; }
 .note-catalog-empty span { color: var(--y2w-text); font-size: 12px; }
-.note-catalog-empty small { color: #6f6f6f; font-size: 10px; }
+.note-catalog-empty small { color: var(--y2w-text-muted-2); font-size: 10px; }
 
 @media (max-width: 900px) {
-  .note-catalog-backdrop { background: rgba(0,0,0,.52); }
+  .note-catalog-backdrop { background: var(--y2w-overlay-4); }
   .note-catalog-panel {
     top: 0;
     bottom: 0;
@@ -968,7 +968,7 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
     width: min(86vw, 340px);
     max-height: none;
     border-radius: 0 14px 14px 0;
-    background: rgba(24,24,24,.96);
+    background: var(--y2w-surface-9);
     transform: none;
   }
 }
@@ -994,12 +994,12 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: rgba(255,255,255,.22);
+  background: var(--y2w-bg-10);
 }
 
 .note-status-dot.dirty {
   background: var(--y2w-green);
-  box-shadow: 0 0 8px rgba(42,219,92,.3);
+  box-shadow: 0 0 8px var(--y2w-green-ring);
 }
 
 .note-actions,
@@ -1013,34 +1013,34 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
 .note-btn {
   min-height: 30px;
   padding: 4px 12px;
-  border: 1px solid rgba(255,255,255,.10);
+  border: 1px solid var(--y2w-border-strong);
   border-radius: var(--y2w-r-sm);
-  color: #d9d9d6;
-  background: rgba(255,255,255,.06);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.10), inset 0 -1px 0 rgba(255,255,255,.04), inset 1px 0 0 rgba(255,255,255,.04), inset -1px 0 0 rgba(255,255,255,.04), 0 1px 3px rgba(0,0,0,.15);
+  color: var(--y2w-text);
+  background: var(--y2w-bg-5);
+  box-shadow: inset 0 1px 0 var(--y2w-inset-hi), inset 0 -1px 0 var(--y2w-bg-3), inset 1px 0 0 var(--y2w-bg-3), inset -1px 0 0 var(--y2w-bg-3), 0 1px 3px var(--y2w-inset-lo);
   font: 500 12px var(--y2w-font);
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
 }
 
 .note-btn:hover:not(:disabled) {
-  color: #fff;
-  background: rgba(255,255,255,.09);
-  border-color: rgba(255,255,255,.15);
+  color: var(--y2w-text-h);
+  background: var(--y2w-bg-6);
+  border-color: var(--y2w-border-strongest);
 }
 
 .note-btn-delete:hover:not(:disabled) {
-  background: rgba(245,108,108,.10);
-  border-color: rgba(255,255,255,.10);
-  color: #fff;
-  box-shadow: inset 0 1px 0 rgba(245,108,108,.08), inset 0 -1px 0 rgba(255,255,255,.04), inset 1px 0 0 rgba(255,255,255,.04), inset -1px 0 0 rgba(255,255,255,.04), 0 1px 3px rgba(0,0,0,.15);
+  background: var(--y2w-danger-bg);
+  border-color: var(--y2w-border-strong);
+  color: var(--y2w-text-h);
+  box-shadow: inset 0 1px 0 var(--y2w-danger-glow-hover), inset 0 -1px 0 var(--y2w-bg-3), inset 1px 0 0 var(--y2w-bg-3), inset -1px 0 0 var(--y2w-bg-3), 0 1px 3px var(--y2w-inset-lo);
 }
 
 .note-btn-cancel:hover:not(:disabled) {
-  background: rgba(245,108,108,.10);
-  border-color: rgba(255,255,255,.10);
-  color: #fff;
-  box-shadow: inset 0 1px 0 rgba(245,108,108,.08), 0 1px 3px rgba(0,0,0,.15);
+  background: var(--y2w-danger-bg);
+  border-color: var(--y2w-border-strong);
+  color: var(--y2w-text-h);
+  box-shadow: inset 0 1px 0 var(--y2w-danger-glow-hover), 0 1px 3px var(--y2w-inset-lo);
 }
 
 .note-btn:disabled {
@@ -1058,10 +1058,10 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   gap: 10px;
   padding: 30px 16px;
   text-align: center;
-  border: 1px solid rgba(255,255,255,.06);
+  border: 1px solid var(--y2w-glass-border);
   border-radius: var(--y2w-r-md);
-  background: rgba(30,30,30,.08);
-  box-shadow: 0 2px 12px rgba(0,0,0,.1), inset 0 1px 0 rgba(255,255,255,.04);
+  background: var(--y2w-glass-bg);
+  box-shadow: 0 2px 12px var(--y2w-shadow-soft), inset 0 1px 0 var(--y2w-bg-3);
 }
 
 .note-empty-state h3 {
@@ -1083,25 +1083,25 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   place-items: center;
   border-radius: 50%;
   color: var(--y2w-text-muted);
-  border: 1px solid rgba(255,255,255,.1);
+  border: 1px solid var(--y2w-border-strong);
 }
 
 /* ===== 编辑器 / 预览 ===== */
 .note-preview-shell,
 .note-md-editor {
   overflow: hidden;
-  border: 1px solid rgba(255,255,255,.06) !important;
+  border: 1px solid var(--y2w-glass-border) !important;
   border-radius: var(--y2w-r-md) !important;
-  background: rgba(30,30,30,.08) !important;
-  box-shadow: 0 2px 12px rgba(0,0,0,.1), inset 0 1px 0 rgba(255,255,255,.04);
+  background: var(--y2w-glass-bg) !important;
+  box-shadow: 0 2px 12px var(--y2w-shadow-soft), inset 0 1px 0 var(--y2w-bg-3);
 }
 
 .note-md-editor {
   height: 560px;
-  --md-bk-color: rgba(30,30,30,.08);
-  --md-border-color: rgba(255,255,255,.06);
+  --md-bk-color: var(--y2w-glass-bg);
+  --md-border-color: var(--y2w-glass-border);
   --md-color: var(--y2w-text);
-  --md-hover-color: rgba(255,255,255,.08);
+  --md-hover-color: var(--y2w-bg-6);
 }
 
 .note-md-preview {
@@ -1117,8 +1117,8 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   max-height: none !important;
   border: 0 !important;
   border-radius: 0 !important;
-  background: rgba(10,10,10,.93) !important;
-  --md-bk-color: rgba(10,10,10,.93);
+  background: var(--y2w-panel-bg) !important;
+  --md-bk-color: var(--y2w-panel-bg);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   z-index: 10000 !important;
@@ -1159,7 +1159,7 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
 .note-preview-shell :deep(.mermaid foreignObject div),
 .note-preview-shell :deep(.mermaid foreignObject span),
 .note-preview-shell :deep(.mermaid foreignObject p) {
-  color: #e8e8e8 !important;
+  color: var(--y2w-text-bright) !important;
 }
 
 .note-md-editor :deep(.mermaid foreignObject),
@@ -1167,12 +1167,12 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
 .note-md-editor :deep(.mermaid foreignObject div),
 .note-md-editor :deep(.mermaid foreignObject span),
 .note-md-editor :deep(.mermaid foreignObject p) {
-  color: #e8e8e8 !important;
+  color: var(--y2w-text-bright) !important;
 }
 
 .note-md-editor :deep(.md-editor-toolbar-wrapper) {
-  background: rgba(255,255,255,.03) !important;
-  border-bottom-color: rgba(255,255,255,.06) !important;
+  background: var(--y2w-bg-2) !important;
+  border-bottom-color: var(--y2w-glass-border) !important;
 }
 
 .note-md-editor :deep(.cm-editor),
@@ -1226,13 +1226,13 @@ foreignObject body,
 foreignObject div,
 foreignObject span,
 foreignObject p {
-  color: #e8e8e8 !important;
+  color: var(--y2w-text-bright) !important;
 }
 .md-editor-dark foreignObject,
 .md-editor-dark foreignObject body,
 .md-editor-dark foreignObject div,
 .md-editor-dark foreignObject span,
 .md-editor-dark foreignObject p {
-  color: #e8e8e8 !important;
+  color: var(--y2w-text-bright) !important;
 }
 </style>

@@ -415,19 +415,19 @@ watch(() => route.query.search, (val) => {
 /* -- 滑块切换 -- */
 .mode-switch {
   position: relative; display: inline-flex; gap: 0;
-  background: rgba(255,255,255,0.04);
+  background: var(--y2w-bg-3);
   padding: 3px; border-radius: var(--y2w-r-sm); margin-left: 12px;
 }
 .mode-slider {
   position: absolute; top: 3px; left: 3px;
   width: calc(50% - 3px); height: calc(100% - 6px);
-  background: rgba(255,255,255,0.08);
-  border: 1px solid rgba(255,255,255,0.12);
+  background: var(--y2w-bg-6);
+  border: 1px solid var(--y2w-border-stronger);
   border-radius: 6px;
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.12),
-    inset 0 -1px 0 rgba(255,255,255,0.04),
-    0 1px 4px rgba(0,0,0,0.15);
+    inset 0 1px 0 var(--y2w-bg-8),
+    inset 0 -1px 0 var(--y2w-bg-3),
+    0 1px 4px var(--y2w-inset-lo);
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 0; pointer-events: none;
 }
@@ -446,31 +446,31 @@ watch(() => route.query.search, (val) => {
 .header-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 
 .create-btn {
-  background: rgba(255,255,255,0.06) !important;
-  border: 1px solid rgba(255,255,255,0.10) !important;
-  color: #d9d9d6 !important; font-weight: 600;
+  background: var(--y2w-bg-5) !important;
+  border: 1px solid var(--y2w-border-strong) !important;
+  color: var(--y2w-text) !important; font-weight: 600;
   border-radius: var(--y2w-r-sm) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.10),
-    inset 0 -1px 0 rgba(255,255,255,0.04),
-    inset 1px 0 0 rgba(255,255,255,0.04),
-    inset -1px 0 0 rgba(255,255,255,0.04),
-    0 1px 3px rgba(0,0,0,0.15) !important;
+    inset 0 1px 0 var(--y2w-inset-hi),
+    inset 0 -1px 0 var(--y2w-bg-3),
+    inset 1px 0 0 var(--y2w-bg-3),
+    inset -1px 0 0 var(--y2w-bg-3),
+    0 1px 3px var(--y2w-inset-lo) !important;
 }
 .el-button.create-btn:hover {
-  background: rgba(255,255,255,0.10) !important;
-  border-color: rgba(255,255,255,0.16) !important;
-  color: #fff !important;
+  background: var(--y2w-bg-7) !important;
+  border-color: var(--y2w-border-strongest) !important;
+  color: var(--y2w-text-h) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.14),
-    inset 0 -1px 0 rgba(255,255,255,0.06),
-    inset 1px 0 0 rgba(255,255,255,0.06),
-    inset -1px 0 0 rgba(255,255,255,0.06),
-    0 2px 6px rgba(0,0,0,0.2) !important;
+    inset 0 1px 0 var(--y2w-bg-8),
+    inset 0 -1px 0 var(--y2w-bg-5),
+    inset 1px 0 0 var(--y2w-bg-5),
+    inset -1px 0 0 var(--y2w-bg-5),
+    0 2px 6px var(--y2w-shadow-color) !important;
 }
 
 .sort-btn {
-  background: rgba(255,255,255,0.06) !important; border-color: rgba(255,255,255,0.1) !important;
+  background: var(--y2w-bg-5) !important; border-color: var(--y2w-border-strong) !important;
   color: var(--y2w-text-muted) !important;
 }
 
@@ -489,14 +489,14 @@ watch(() => route.query.search, (val) => {
 .library-card {
   cursor: pointer;
   overflow: hidden;
-  border: 1px solid rgba(255,255,255,0.06);
+  border: 1px solid var(--y2w-glass-border);
   border-radius: 8px;
-  background: rgba(255,255,255,0.03);
+  background: var(--y2w-bg-2);
   transition: transform 0.2s, box-shadow 0.2s;
 }
 .library-card:hover {
-  border-color: rgba(42,219,92,0.25);
-  box-shadow: 0 0 20px rgba(42,219,92,0.06);
+  border-color: var(--y2w-green-border);
+  box-shadow: 0 0 20px var(--y2w-green-glow);
   transform: translateY(-2px);
 }
 .library-card--deleted { cursor: default; opacity: 0.5; filter: grayscale(0.6); }
@@ -504,7 +504,7 @@ watch(() => route.query.search, (val) => {
 
 .card-cover {
   position: relative; aspect-ratio: 16/9; overflow: hidden;
-  background: linear-gradient(135deg, rgba(42,219,92,0.06) 0%, rgba(0,0,0,0.15) 100%);
+  background: linear-gradient(135deg, var(--y2w-green-glow) 0%, var(--y2w-grad-dark-1) 100%);
   border-radius: 8px 8px 0 0;
 }
 .cover-img { width: 100%; height: 100%; object-fit: cover; }
@@ -514,26 +514,26 @@ watch(() => route.query.search, (val) => {
 }
 .card-count {
   position: absolute; bottom: 6px; right: 8px;
-  font-size: 11px; color: rgba(255,255,255,0.7);
-  background: rgba(0,0,0,0.5); padding: 1px 8px; border-radius: 8px;
+  font-size: 11px; color: var(--y2w-text-w-70);
+  background: var(--y2w-overlay-3); padding: 1px 8px; border-radius: 8px;
 }
 
-.card-body { padding: 8px 8px 8px; border-top: 1px solid rgba(255,255,255,0.04); }
+.card-body { padding: 8px 8px 8px; border-top: 1px solid var(--y2w-border-faint); }
 .card-title { font-size: 13px; font-weight: 600; color: var(--y2w-text-primary); font-family: var(--y2w-font); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-desc-row { display: flex; align-items: baseline; gap: 6px; margin-top: 1px; }
 .card-desc { font-size: 11px; color: var(--y2w-text-muted); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
-.card-owner { font-size: 10px; color: rgba(255,255,255,0.3); white-space: nowrap; flex-shrink: 0; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
+.card-owner { font-size: 10px; color: var(--y2w-text-w-30); white-space: nowrap; flex-shrink: 0; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
 
 .card-deleted-overlay {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  background: rgba(0,0,0,0.5); color: rgba(255,255,255,0.5); font-size: 14px; font-weight: 600;
+  background: var(--y2w-overlay-3); color: var(--y2w-text-half); font-size: 14px; font-weight: 600;
 }
 .card-review-tag {
   position: absolute; top: 6px; left: 6px; font-size: 10px; padding: 1px 8px; border-radius: 8px;
-  background: rgba(0,0,0,0.55); color: rgba(255,255,255,0.7);
+  background: var(--y2w-overlay-5); color: var(--y2w-text-w-70);
 }
-.card-review-tag.rejected { color: #f56c6c; }
-.card-review-tag.pending { color: #e6a23c; }
+.card-review-tag.rejected { color: var(--y2w-danger); }
+.card-review-tag.pending { color: var(--y2w-warning); }
 
 .card-actions {
   position: absolute; top: 6px; right: 6px;
@@ -545,8 +545,8 @@ watch(() => route.query.search, (val) => {
 .card-actions .action-btn + .action-btn { margin-left: 1.5px !important; }
 .card-actions .action-btn-delete:hover { color: var(--y2w-text-muted) !important; }
 .card-actions .action-btn-share:hover {
-  background: rgba(20,80,35,0.2) !important;
-  border-color: rgba(20,80,35,0.4) !important;
+  background: var(--y2w-green-deep-bg) !important;
+  border-color: var(--y2w-green-deep-border) !important;
   color: var(--y2w-text-muted) !important;
 }
 
@@ -558,17 +558,17 @@ watch(() => route.query.search, (val) => {
 .cover-placeholder {
   display: flex; align-items: center; justify-content: center;
   width: 100%; aspect-ratio: 16/9; border-radius: 6px;
-  background: linear-gradient(135deg, rgba(42,219,92,0.06), rgba(0,0,0,0.3));
-  border: 1px dashed rgba(255,255,255,0.12);
+  background: linear-gradient(135deg, var(--y2w-green-glow), var(--y2w-grad-dark-2));
+  border: 1px dashed var(--y2w-border-stronger);
   transition: all 0.2s;
 }
-.cover-placeholder:hover { border-color: rgba(42,219,92,0.3); }
+.cover-placeholder:hover { border-color: var(--y2w-green-border-strong); }
 .cover-placeholder-inner {
   display: flex; flex-direction: column; align-items: center; gap: 8px;
   color: var(--y2w-green); opacity: 0.4; font-size: 13px;
 }
 .cover-placeholder-icon { width: 48px; height: 48px; }
-.cover-clear { font-size: 11px; color: #f56c6c; cursor: pointer; }
+.cover-clear { font-size: 11px; color: var(--y2w-danger); cursor: pointer; }
 .cover-clear:hover { text-decoration: underline; }
 
 .empty-state { text-align: center; color: var(--y2w-text-muted); min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
@@ -577,7 +577,7 @@ watch(() => route.query.search, (val) => {
 /* AI审核蒙版 */
 .review-overlay {
   position: absolute; inset: 0; z-index: 10;
-  background: rgba(0,0,0,0.7);
+  background: var(--y2w-overlay-7);
   display: flex; align-items: center; justify-content: center;
   border-radius: 12px;
 }
@@ -591,8 +591,8 @@ watch(() => route.query.search, (val) => {
 .doc-form-item { margin-bottom: 24px; }
 .doc-form-item--switch { margin-bottom: 4px; }
 .switch-row { display: flex; align-items: center; gap: 4px; }
-.doc-form-item--switch :deep(.el-switch__label) { color: #e6a23c !important; font-weight: 500; }
-.doc-form-item--switch :deep(.el-switch__label.is-active) { color: #e6a23c !important; }
+.doc-form-item--switch :deep(.el-switch__label) { color: var(--y2w-warning) !important; font-weight: 500; }
+.doc-form-item--switch :deep(.el-switch__label.is-active) { color: var(--y2w-warning) !important; }
 
 .doc-form-item :deep(.el-form-item__label) {
   font-size: 12px; font-weight: 500;
@@ -600,15 +600,15 @@ watch(() => route.query.search, (val) => {
   margin-bottom: 8px; padding-bottom: 0; line-height: 1.4;
 }
 .doc-form-item :deep(.el-input__wrapper) {
-  background: rgba(255,255,255,0.06) !important;
-  border-color: rgba(255,255,255,0.1) !important;
+  background: var(--y2w-bg-5) !important;
+  border-color: var(--y2w-border-strong) !important;
   box-shadow: none !important;
 }
 .doc-form-item :deep(.el-input__wrapper:hover) {
-  border-color: rgba(255,255,255,0.18) !important;
+  border-color: var(--y2w-border-strongest) !important;
 }
 .doc-form-item :deep(.el-input__wrapper.is-focus) {
-  border-color: rgba(42,219,92,0.35) !important;
+  border-color: var(--y2w-green-border-strong) !important;
 }
 .doc-form-item :deep(.el-input__inner) {
   color: var(--y2w-text-primary);
@@ -616,16 +616,16 @@ watch(() => route.query.search, (val) => {
 
 /* 描述 textarea 暗色 */
 .doc-textarea :deep(textarea) {
-  background: rgba(255,255,255,0.06) !important;
+  background: var(--y2w-bg-5) !important;
   color: var(--y2w-text-primary) !important;
-  border-color: rgba(255,255,255,0.1) !important;
+  border-color: var(--y2w-border-strong) !important;
   resize: none;
 }
 .doc-textarea :deep(textarea):hover {
-  border-color: rgba(255,255,255,0.18) !important;
+  border-color: var(--y2w-border-strongest) !important;
 }
 .doc-textarea :deep(textarea):focus {
-  border-color: rgba(42,219,92,0.35) !important;
+  border-color: var(--y2w-green-border-strong) !important;
 }
 
 .doc-dialog-footer {
@@ -647,8 +647,8 @@ watch(() => route.query.search, (val) => {
 <!-- 非 scoped: el-dialog teleport 到 body 后 scoped 样式无法穿透 -->
 <style>
 .doc-dialog-footer .action-btn-retry:hover {
-  background: rgba(255,255,255,0.08) !important;
-  border-color: rgba(255,255,255,0.15) !important;
-  color: #fff !important;
+  background: var(--y2w-bg-6) !important;
+  border-color: var(--y2w-border-strongest) !important;
+  color: var(--y2w-text-h) !important;
 }
 </style>

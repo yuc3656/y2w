@@ -119,26 +119,26 @@ function relativeTime(value) {
 </script>
 
 <style scoped>
-.history-header-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; border: 1px solid rgba(255,255,255,.08); border-radius: var(--y2w-r-sm); color: var(--y2w-text); background: rgba(255,255,255,.035); cursor: pointer; transition: all var(--y2w-duration) var(--y2w-ease); }
-.history-header-btn:hover { color: var(--y2w-text-h); border-color: rgba(42,219,92,.25); background: rgba(42,219,92,.08); }
+.history-header-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; border: 1px solid var(--y2w-border-soft); border-radius: var(--y2w-r-sm); color: var(--y2w-text); background: var(--y2w-bg-3); cursor: pointer; transition: all var(--y2w-duration) var(--y2w-ease); }
+.history-header-btn:hover { color: var(--y2w-text-h); border-color: var(--y2w-green-border); background: var(--y2w-green-surface-soft); }
 .history-header-btn span { font-size: 12px; }
 .history-preview { color: var(--y2w-text-primary); }
-.history-preview-header { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 10px; border-bottom: 1px solid rgba(255,255,255,.07); }
+.history-preview-header { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 10px; border-bottom: 1px solid var(--y2w-border-soft); }
 .history-preview-header strong { color: var(--y2w-text-h); font-size: 14px; }
 .history-preview-header span { color: var(--y2w-text-muted); font-size: 11px; }
 .history-preview-list { max-height: 390px; overflow-y: auto; padding: 5px 0; }
 .history-preview-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 4px; border: 0; border-radius: 7px; text-align: left; color: inherit; background: transparent; cursor: pointer; }
-.history-preview-item:hover { background: rgba(42,219,92,.07); }
-.history-preview-icon { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 8px; color: var(--y2w-green-light); background: rgba(42,219,92,.08); }
+.history-preview-item:hover { background: var(--y2w-green-glow); }
+.history-preview-icon { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 8px; color: var(--y2w-green-light); background: var(--y2w-green-surface-soft); }
 .history-preview-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 4px; }
 .history-preview-copy strong { overflow: hidden; color: var(--y2w-text-primary); font-size: 12px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
 .history-preview-copy small { overflow: hidden; color: var(--y2w-text-muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .history-preview-state { padding: 34px 0; color: var(--y2w-text-muted); font-size: 12px; text-align: center; }
-.history-preview-more { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; padding: 9px 0 2px; border: 0; border-top: 1px solid rgba(255,255,255,.07); color: var(--y2w-text-muted); background: transparent; cursor: pointer; font-size: 11px; }
+.history-preview-more { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; padding: 9px 0 2px; border: 0; border-top: 1px solid var(--y2w-border-soft); color: var(--y2w-text-muted); background: transparent; cursor: pointer; font-size: 11px; }
 .history-preview-more:hover { color: var(--y2w-green-light); }
 @media (max-width: 640px) { .history-header-btn { width: 28px; padding: 0; justify-content: center; } .history-header-btn span { display: none; } }
 </style>
 
 <style>
-.reading-history-popper.el-popover { max-width: calc(100vw - 20px); padding: 12px !important; border-color: rgba(255,255,255,.09) !important; background: rgba(25,25,25,.98) !important; box-shadow: 0 14px 40px rgba(0,0,0,.42) !important; }
+.reading-history-popper.el-popover { max-width: calc(100vw - 20px); padding: 12px !important; border-color: var(--y2w-border-strong) !important; background: var(--y2w-surface-9) !important; box-shadow: 0 14px 40px var(--y2w-shadow-heavy-2) !important; }
 </style>

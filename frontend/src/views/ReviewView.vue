@@ -161,16 +161,16 @@ onMounted(loadData)
 
 .tab-bar {
   position: relative; display: inline-flex; gap: 0;
-  background: rgba(255,255,255,0.03); padding: 3px; border-radius: 8px;
+  background: var(--y2w-bg-2); padding: 3px; border-radius: 8px;
   margin: 20px 0 16px;
 }
 .tab-slider {
   position: absolute; top: 3px; left: 3px;
   height: calc(100% - 6px);
-  background: rgba(255,255,255,0.08);
-  border: 1px solid rgba(255,255,255,0.12);
+  background: var(--y2w-bg-6);
+  border: 1px solid var(--y2w-border-stronger);
   border-radius: 6px;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -1px 0 rgba(255,255,255,0.04), 0 1px 4px rgba(0,0,0,0.15);
+  box-shadow: inset 0 1px 0 var(--y2w-bg-8), inset 0 -1px 0 var(--y2w-bg-3), 0 1px 4px var(--y2w-inset-lo);
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 0; pointer-events: none;
 }
@@ -202,7 +202,7 @@ onMounted(loadData)
 }
 .review-table .el-table tr { background: transparent !important; }
 .review-table th.el-table__cell { background: transparent !important; }
-.review-table .el-table__body tr:hover > td.el-table__cell { background: rgba(255,255,255,0.04) !important; }
+.review-table .el-table__body tr:hover > td.el-table__cell { background: var(--y2w-bg-3) !important; }
 
 /* 审核类型标签 */
 .review-tag {
@@ -210,35 +210,35 @@ onMounted(loadData)
   font-size: 11px; font-weight: 500; letter-spacing: 0.02em;
 }
 .review-tag--ai {
-  background: rgba(42,219,92,0.08); color: #6ae97a;
-  border: 1px solid rgba(42,219,92,0.15);
+  background: var(--y2w-green-surface-soft); color: var(--y2w-green-light);
+  border: 1px solid var(--y2w-green-muted);
 }
 .review-tag--manual {
-  background: rgba(230,162,60,0.08); color: #e6a23c;
-  border: 1px solid rgba(230,162,60,0.15);
+  background: var(--y2w-warning-bg-soft); color: var(--y2w-warning);
+  border: 1px solid var(--y2w-warning-border-soft);
 }
 
 /* 审核操作按钮 */
 .review-table .el-button--success {
-  background: rgba(255,255,255,0.06) !important;
-  border: 1px solid rgba(255,255,255,0.10) !important;
-  color: #d9d9d6 !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.10), 0 1px 3px rgba(0,0,0,0.15) !important;
+  background: var(--y2w-bg-5) !important;
+  border: 1px solid var(--y2w-border-strong) !important;
+  color: var(--y2w-text) !important;
+  box-shadow: inset 0 1px 0 var(--y2w-inset-hi), 0 1px 3px var(--y2w-inset-lo) !important;
 }
 .review-table .el-button--success:hover {
-  background: rgba(42,219,92,0.10) !important;
-  border-color: rgba(42,219,92,0.25) !important;
+  background: var(--y2w-green-surface) !important;
+  border-color: var(--y2w-green-border) !important;
   color: var(--y2w-green-light) !important;
 }
 .review-table .el-button--danger {
-  background: rgba(255,255,255,0.06) !important;
-  border: 1px solid rgba(255,255,255,0.10) !important;
-  color: #d9d9d6 !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.10), 0 1px 3px rgba(0,0,0,0.15) !important;
+  background: var(--y2w-bg-5) !important;
+  border: 1px solid var(--y2w-border-strong) !important;
+  color: var(--y2w-text) !important;
+  box-shadow: inset 0 1px 0 var(--y2w-inset-hi), 0 1px 3px var(--y2w-inset-lo) !important;
 }
 .review-table .el-button--danger:hover {
-  background: rgba(245,108,108,0.10) !important;
-  border-color: rgba(245,108,108,0.25) !important;
-  color: #f56c6c !important;
+  background: var(--y2w-danger-bg) !important;
+  border-color: var(--y2w-danger-border) !important;
+  color: var(--y2w-danger) !important;
 }
 </style>

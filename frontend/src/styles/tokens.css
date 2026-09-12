@@ -1,0 +1,1243 @@
+/* ==============================================================================
+   Y2W Design Tokens
+   ------------------------------------------------------------------------------
+   本文件是全部主题色值的唯一来源。组件样式层（style.css 与各 .vue 的 <style>）
+   只允许引用 var(--y2w-*)，禁止出现颜色字面量。
+
+   :root 是"暗夜"（品牌默认），也是其余四套主题的**基线**：另外四块由
+   pri_doc/owner_doc/开发日志/_gen_themes.mjs 从 :root 派生 —— 按 token 名判语境，
+   把 rgba(255,255,255,α) 这类"往亮处叠加"的阶梯整体翻成往墨色压，色相族只换基色、
+   alpha 原样保留。手改下面任何一个主题块都会被下次生成覆盖，要改请改生成器里的显式覆盖表。
+
+   文件底部 @generated-themes 标记之后的内容是生成的，不要手改。
+
+   命名约定：
+   - 语义 token（glass-bg / panel-bg / inset-hi ...）用于有明确用途的场景
+   - 阶梯 token（bg-1..8 / border-1..4）用于长尾的、纯明度递进的场景
+     阶梯在亮色主题里整体反向（白色叠加 → 黑色叠加），因此可安全换肤
+   ============================================================================== */
+
+:root {
+  /* -- 基础背景阶梯 ---------------------------------------------------------- */
+  --y2w-bg:             #000000;
+  --y2w-bg-elevated:    #1A1A1A;
+  --y2w-bg-card:        #1E1E1E;
+  --y2w-bg-hover:       #282828;
+  --y2w-bg-input:       #242424;
+
+  /* -- 玻璃与叠加层 ---------------------------------------------------------- */
+  /* 卡片/容器的"玻璃"底与描边 */
+  --y2w-glass-bg:       rgba(30, 30, 30, 0.08);
+  --y2w-glass-bg-hover: rgba(255, 255, 255, 0.03);
+  --y2w-glass-border:   rgba(255, 255, 255, 0.06);
+
+  /* 叠加阶梯：白色叠加，值越大越"浮起"。亮色主题将整体替换为黑色叠加 */
+  --y2w-bg-1:           rgba(255, 255, 255, 0.02);
+  --y2w-bg-2:           rgba(255, 255, 255, 0.03);
+  --y2w-bg-3:           rgba(255, 255, 255, 0.04);
+  --y2w-bg-4:           rgba(255, 255, 255, 0.05);
+  --y2w-bg-5:           rgba(255, 255, 255, 0.06);
+  --y2w-bg-6:           rgba(255, 255, 255, 0.08);
+  --y2w-bg-7:           rgba(255, 255, 255, 0.10);
+  --y2w-bg-8:           rgba(255, 255, 255, 0.12);
+  --y2w-bg-9:           rgba(255, 255, 255, 0.16);
+  --y2w-bg-10:          rgba(255, 255, 255, 0.20);
+  --y2w-bg-11:          rgba(255, 255, 255, 0.25);
+
+  /* 弹层（下拉/对话框/Message/Tooltip 的实底） */
+  --y2w-panel-bg:        rgba(10, 10, 10, 0.93);
+  --y2w-panel-bg-soft:   rgba(10, 10, 10, 0.55);
+  --y2w-panel-bg-mid:    rgba(10, 10, 10, 0.72);
+  --y2w-panel-bg-opaque: rgba(20, 20, 20, 0.96);
+  --y2w-panel-bg-solid:  #0A0A0A;
+
+  /* 模态遮罩 */
+  --y2w-overlay:        rgba(0, 0, 0, 0.30);
+
+  /* -- 凸起高光与阴影 -------------------------------------------------------- */
+  --y2w-inset-hi:       rgba(255, 255, 255, 0.10);
+  --y2w-inset-lo:       rgba(0, 0, 0, 0.15);
+  --y2w-shadow-color:   rgba(0, 0, 0, 0.20);
+  --y2w-shadow-mid:     rgba(0, 0, 0, 0.25);
+  --y2w-shadow-strong:  rgba(0, 0, 0, 0.30);
+  --y2w-shadow-soft:    rgba(0, 0, 0, 0.10);
+  --y2w-shadow-heavy:   rgba(0, 0, 0, 0.40);
+  --y2w-shadow-opaque:  rgba(0, 0, 0, 0.55);
+  --y2w-shadow-black:   rgba(0, 0, 0, 0.70);
+  --y2w-shadow-sm:      0 2px 6px var(--y2w-shadow-strong);
+  --y2w-shadow-md:      0 4px 12px var(--y2w-shadow-heavy);
+  /* Loading 遮罩：比模态遮罩更轻 */
+  --y2w-scrim:          rgba(0, 0, 0, 0.06);
+
+  /* -- 品牌绿 ---------------------------------------------------------------- */
+  --y2w-green:          #2ADB5C;
+  --y2w-green-light:    #6AE97A;
+  --y2w-green-deep:     #1FAF48;
+  --y2w-green-hover-text: #FFFFFF;
+  --y2w-green-on:       #FFFFFF;
+  --y2w-green-muted:    rgba(42, 219, 92, 0.12);
+  --y2w-green-border:   rgba(42, 219, 92, 0.25);
+  --y2w-green-glow:     rgba(42, 219, 92, 0.06);
+  /* 绿底面积色（滑块/进度/选中态） */
+  --y2w-green-surface:        rgba(42, 219, 92, 0.10);
+  --y2w-green-surface-hover:  rgba(42, 219, 92, 0.18);
+  --y2w-green-surface-soft:   rgba(42, 219, 92, 0.08);
+  --y2w-green-surface-active: rgba(42, 219, 92, 0.25);
+  --y2w-green-surface-strong: rgba(42, 219, 92, 0.30);
+  --y2w-green-border-strong:  rgba(42, 219, 92, 0.30);
+  --y2w-green-border-hover:   rgba(42, 219, 92, 0.40);
+  --y2w-green-border-active:  rgba(42, 219, 92, 0.46);
+  --y2w-green-glow-strong:    rgba(42, 219, 92, 0.10);
+
+  /* 绿/红「立体按钮」的渐变两端。亮色主题下需整体降饱和并反转光泽方向 */
+  --y2w-green-grad-a:         rgba(42, 219, 92, 0.20);
+  --y2w-green-grad-b:         rgba(20, 105, 43, 0.16);
+  --y2w-green-grad-a-hover:   rgba(42, 219, 92, 0.28);
+  --y2w-green-grad-b-hover:   rgba(20, 105, 43, 0.22);
+  --y2w-danger-grad-a:        rgba(245, 108, 108, 0.16);
+  --y2w-danger-grad-b:        rgba(115, 38, 38, 0.14);
+  --y2w-danger-grad-a-hover:  rgba(245, 108, 108, 0.24);
+  --y2w-danger-grad-b-hover:  rgba(115, 38, 38, 0.20);
+
+  /* 彩色按钮的顶边内高光与文字 */
+  --y2w-inset-hi-green:        rgba(185, 255, 202, 0.16);
+  --y2w-inset-hi-green-hover:  rgba(210, 255, 220, 0.20);
+  --y2w-inset-hi-danger:       rgba(255, 205, 205, 0.13);
+  --y2w-inset-hi-danger-hover: rgba(255, 220, 220, 0.17);
+  --y2w-green-bright:          #8BF0A8;
+  --y2w-danger-lighter:        #FFAAAA;
+  /* 禁用态的品牌色文字：保留色相、压低不透明度，不能与常态同值 */
+  --y2w-green-dim:             rgba(42, 219, 92, 0.40);
+
+  /* -- 文字 ------------------------------------------------------------------ */
+  --y2w-text:           #D9D9D6;
+  --y2w-text-h:         #FFFFFF;
+  --y2w-text-muted:     #999999;
+  --y2w-text-dim:       #CCCCCC;
+  --y2w-text-disabled:  rgba(255, 255, 255, 0.15);
+  /* 浅底上的深字（悬停时底色变亮） */
+  --y2w-text-inverse:   #303133;
+
+  /* -- 边框与按钮底色 -------------------------------------------------------- */
+  --y2w-border:         #333333;
+  --y2w-border-light:   #3A3A3A;
+  /* 未选中控件（开关/滑块轨道） */
+  --y2w-control-off:    #555555;
+  --y2w-border-soft:    rgba(255, 255, 255, 0.08);
+  --y2w-border-max:     rgba(255, 255, 255, 0.25);
+  --y2w-border-strong:  rgba(255, 255, 255, 0.10);
+  --y2w-border-stronger: rgba(255, 255, 255, 0.12);
+  --y2w-border-strongest: rgba(255, 255, 255, 0.16);
+  --y2w-btn-bg:         #333333;
+  --y2w-btn-bg-hover:   #3A3A3A;
+
+  /* -- 语义色：危险 ---------------------------------------------------------- */
+  --y2w-danger:         #F56C6C;
+  --y2w-danger-light:   #F78989;
+  --y2w-danger-bg:      rgba(245, 108, 108, 0.10);
+  --y2w-danger-bg-soft: rgba(245, 108, 108, 0.08);
+  --y2w-danger-bg-hover: rgba(245, 108, 108, 0.20);
+  --y2w-danger-bg-strong: rgba(245, 108, 108, 0.25);
+  --y2w-danger-glow:    rgba(245, 108, 108, 0.04);
+  --y2w-danger-glow-hover: rgba(245, 108, 108, 0.08);
+  --y2w-danger-border:  rgba(245, 108, 108, 0.25);
+  --y2w-danger-border-hover: rgba(245, 108, 108, 0.40);
+  --y2w-danger-border-active: rgba(245, 108, 108, 0.46);
+
+  /* -- 语义色：警告 ---------------------------------------------------------- */
+  --y2w-warning:        #E6A23C;
+  --y2w-warning-bg:     rgba(230, 162, 60, 0.12);
+  --y2w-warning-bg-soft: rgba(230, 162, 60, 0.10);
+  --y2w-warning-bg-hover: rgba(230, 162, 60, 0.20);
+  --y2w-warning-glow:   rgba(230, 162, 60, 0.08);
+  --y2w-warning-glow-faint: rgba(230, 162, 60, 0.04);
+  --y2w-warning-glow-mid:   rgba(230, 162, 60, 0.12);
+  --y2w-warning-border: rgba(230, 162, 60, 0.25);
+  --y2w-warning-border-soft:   rgba(230, 162, 60, 0.15);
+  --y2w-warning-border-strong: rgba(230, 162, 60, 0.30);
+  --y2w-warning-border-hover: rgba(230, 162, 60, 0.40);
+
+  /* -- 语义色：中性 ---------------------------------------------------------- */
+  --y2w-info:           #999999;
+  --y2w-info-bg:        rgba(153, 153, 153, 0.12);
+  --y2w-info-border:    rgba(153, 153, 153, 0.25);
+
+  /* -- 装饰渐变（body::before 的光斑） --------------------------------------- */
+  --y2w-deco-1:         rgba(42, 219, 92, 0.08);
+  --y2w-deco-2:         rgba(42, 219, 92, 0.05);
+  --y2w-deco-3:         rgba(42, 219, 92, 0.03);
+
+  /* -- 原生行为 -------------------------------------------------------------- */
+  --y2w-color-scheme:   dark;
+  --y2w-autofill-bg:    #242424;
+  --y2w-autofill-text:  #D9D9D6;
+  --y2w-scrollbar-thumb:       #3A3A3A;
+  --y2w-scrollbar-thumb-hover: rgba(42, 219, 92, 0.12);
+
+  /* -- 排版 ------------------------------------------------------------------ */
+  --y2w-font:           'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --y2w-font-mono:      'DM Mono', ui-monospace, Consolas, monospace;
+  --y2w-read-font:      var(--y2w-font);
+  --y2w-font-size:      14px;
+  --y2w-line-height:    1.6;
+  --y2w-letter-spacing: 0.01em;
+
+  /* -- 圆角 ------------------------------------------------------------------ */
+  --y2w-r-sm: 8px;
+  --y2w-r-md: 12px;
+  --y2w-r-lg: 16px;
+
+  /* -- 过渡 ------------------------------------------------------------------ */
+  --y2w-ease:     cubic-bezier(0.4, 0, 0.2, 1);
+  --y2w-ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --y2w-duration: 0.2s;
+
+  /* ==========================================================================
+     长尾 token
+     --------------------------------------------------------------------------
+     以下 token 来自阶段一实测（各 .vue 页面里的页面私有色），不是设计出来的
+     体系，而是把既有实现在不改一个像素的前提下收敛进来的结果。
+     阶段二为它们写亮色值时，会明显感到"同一语义有多个近似变体"的冗余 ——
+     阶段四逐页走查时可以合并，但阶段一不合并，先保证暗夜主题逐位不变。
+     ========================================================================== */
+
+  /* -- 品牌绿：发光 / 聚焦环（用于 box-shadow） ------------------------------ */
+  --y2w-green-glow-faint:  rgba(42, 219, 92, 0.04);
+  --y2w-green-glow-mid:    rgba(42, 219, 92, 0.12);
+  --y2w-green-ring:        rgba(42, 219, 92, 0.30);
+  --y2w-green-ring-strong: rgba(42, 219, 92, 0.35);
+  --y2w-green-ring-max:    rgba(42, 219, 92, 0.50);
+
+  /* -- 品牌绿：实心渐变（进度条 / 高亮块） ---------------------------------- */
+  --y2w-green-grad-c:      rgba(42, 219, 92, 0.40);
+  --y2w-green-grad-d:      rgba(42, 219, 92, 0.50);
+  --y2w-green-grad-solid:  rgba(42, 219, 92, 0.85);
+  --y2w-green-hi-1:        rgba(150, 240, 160, 0.95);
+  --y2w-green-hi-2:        rgba(180, 245, 190, 0.70);
+  --y2w-green-text-dim:    rgba(42, 219, 92, 0.55);
+  --y2w-green-text-3:      rgba(42, 219, 92, 0.52);
+  --y2w-green-border-soft: rgba(42, 219, 92, 0.18);
+  --y2w-green-border-max:  rgba(42, 219, 92, 0.55);
+
+  /* -- 深绿：按钮渐变下端 / 描边 -------------------------------------------- */
+  --y2w-green-deep-bg:     rgba(20, 80, 35, 0.20);
+  --y2w-green-deep-border: rgba(20, 80, 35, 0.40);
+  --y2w-green-deep-1:      rgba(15, 70, 30, 0.85);
+  --y2w-green-deep-2:      rgba(10, 50, 22, 0.90);
+  --y2w-green-deep-3:      rgba(20, 100, 40, 0.95);
+
+  /* -- 页面私有暗色面板阶梯（基色 #181818） --------------------------------- */
+  --y2w-surface-1:  rgba(24, 24, 24, 0.38);
+  --y2w-surface-2:  rgba(24, 24, 24, 0.46);
+  --y2w-surface-3:  rgba(24, 24, 24, 0.58);
+  --y2w-surface-4:  rgba(24, 24, 24, 0.72);
+  --y2w-surface-5:  rgba(24, 24, 24, 0.76);
+  --y2w-surface-6:  rgba(24, 24, 24, 0.78);
+  --y2w-surface-7:  rgba(24, 24, 24, 0.88);
+  --y2w-surface-8:  rgba(24, 24, 24, 0.94);
+  --y2w-surface-9:  rgba(24, 24, 24, 0.96);
+  --y2w-surface-0:  rgba(8, 8, 8, 0.35);
+
+  /* -- 带色调的页面私有面板 -------------------------------------------------- */
+  --y2w-panel-cool:     rgba(20, 22, 28, 0.85);   /* 冷蓝调 */
+  --y2w-panel-read-1:   rgba(7, 12, 9, 0.97);     /* 阅读视图：绿调 */
+  --y2w-panel-read-2:   rgba(11, 14, 12, 0.72);
+  --y2w-panel-read-3:   rgba(4, 7, 5, 0.76);
+  --y2w-panel-read-4:   rgba(14, 17, 15, 0.82);
+  --y2w-panel-read-5:   #0A0D0B;
+  --y2w-bg-inverse:     #FFFFFF;                  /* 亮底块 */
+
+  /* -- 遮罩阶梯 -------------------------------------------------------------- */
+  --y2w-overlay-1: rgba(0, 0, 0, 0.16);
+  --y2w-overlay-2: rgba(0, 0, 0, 0.18);
+  --y2w-overlay-3: rgba(0, 0, 0, 0.50);
+  --y2w-overlay-4: rgba(0, 0, 0, 0.52);
+  --y2w-overlay-5: rgba(0, 0, 0, 0.55);
+  --y2w-overlay-6: rgba(0, 0, 0, 0.58);
+  --y2w-overlay-7: rgba(0, 0, 0, 0.70);
+
+  /* -- 渐变色标（黑 / 白 / 内高光） ------------------------------------------ */
+  --y2w-grad-dark-1:    rgba(0, 0, 0, 0.15);
+  --y2w-grad-dark-2:    rgba(0, 0, 0, 0.30);
+  --y2w-grad-hi-1:      rgba(255, 255, 255, 0.015);
+  --y2w-grad-hi-2:      rgba(255, 255, 255, 0.025);
+  --y2w-grad-hi-3:      rgba(255, 255, 255, 0.06);
+  --y2w-grad-hi-4:      rgba(255, 255, 255, 0.08);
+  --y2w-border-faint:   rgba(255, 255, 255, 0.04);
+  /* 绿底徽标外圈的"抠边"：取近黑，作用是让徽标和纯黑页面之间有一道可辨的边。
+     语义是"贴着页面底色的描边"，不是普通分隔线，所以不吃 --y2w-border。
+     亮色主题下它会变成近白。 */
+  --y2w-border-knock:   #111111;
+  /* 比底色"更暗"的分隔线（黑 + 低 alpha）。它是往内压的一条阴影线，
+     不是 --y2w-border 那种比底色亮的描边，两者在暗夜下差 51/255，
+     换算成 #333 会让一条几乎看不见的分隔线变成明显的灰线。 */
+  --y2w-border-dark:    rgba(0, 0, 0, 0.30);
+  --y2w-shadow-heavy-2: rgba(0, 0, 0, 0.42);
+  --y2w-inset-hi-soft:  rgba(255, 255, 255, 0.20);
+  --y2w-inset-hi-mid:   rgba(255, 255, 255, 0.35);
+  --y2w-inset-hi-strong: rgba(255, 255, 255, 0.60);
+
+  /* -- 文字：白 / 灰 / 绿白阶梯 --------------------------------------------- */
+  /* 半透明白色文字。暗夜主题下它们**必须**保持半透明：把这些 alpha 直接换成
+     不透明的 --y2w-text / --y2w-text-h，在纯黑底上等于把灰字提亮成白字
+     （rgba(255,255,255,0.2) 合成出来是 #333，换成 #999 肉眼一眼能看出）。
+     亮色主题下这一组会整体反转成深色系文字。 */
+  --y2w-text-w-95:      rgba(255, 255, 255, 0.95);
+  --y2w-text-w-92:      rgba(255, 255, 255, 0.92);
+  --y2w-text-w-90:      rgba(255, 255, 255, 0.90);
+  --y2w-text-w-80:      rgba(255, 255, 255, 0.80);
+  --y2w-text-w-70:      rgba(255, 255, 255, 0.70);
+  --y2w-text-w-30:      rgba(255, 255, 255, 0.30);
+  --y2w-text-w-20:      rgba(255, 255, 255, 0.20);
+  --y2w-text-faint:     rgba(255, 255, 255, 0.25);
+  --y2w-text-dim-2:     rgba(255, 255, 255, 0.36);
+  --y2w-text-half:      rgba(255, 255, 255, 0.50);
+  --y2w-text-soft:      #AAAAAA;
+  --y2w-text-bright:    #E8E8E8;
+  --y2w-text-bright-2:  #E0E0E0;
+  --y2w-text-muted-2:   #777777;
+  --y2w-text-muted-3:   #666666;
+  --y2w-text-read-1:    rgba(202, 255, 215, 0.70);
+  --y2w-text-read-2:    rgba(214, 224, 217, 0.38);
+  --y2w-text-read-3:    rgba(214, 224, 217, 0.74);
+  --y2w-text-read-4:    #BFC9C2;
+  --y2w-green-text-1:   #CAFFD7;
+  --y2w-green-text-2:   #BFFFCF;
+
+  /* -- 第二 / 第三变体：警告色与危险色 --------------------------------------
+     同一个应用里存在 3 个警告色（EP 橙 / Tailwind 琥珀 / 状态黄）和
+     3 个红色。阶段一各自保留独立 token，阶段四决定是否合并。 --------------- */
+  --y2w-warning-2:        #F59E0B;
+  --y2w-warning-2-bg:     rgba(245, 158, 11, 0.10);
+  --y2w-warning-2-bg-2:   rgba(245, 158, 11, 0.16);
+  --y2w-warning-2-border: rgba(245, 158, 11, 0.25);
+  --y2w-warning-2-border-hover: rgba(245, 158, 11, 0.40);
+  --y2w-warning-2-glow:   rgba(245, 158, 11, 0.06);
+  --y2w-warning-2-inset:  rgba(245, 158, 11, 0.10);
+
+  --y2w-status-waiting:        #F6C453;             /* 反馈：待管理员处理 */
+  --y2w-status-waiting-bg:     rgba(246, 196, 83, 0.09);
+  --y2w-status-waiting-border: rgba(246, 196, 83, 0.20);
+
+  --y2w-danger-2:        #EF4444;
+  --y2w-danger-muted-text: #E99A9A;
+
+  /* -- 金色 / 蓝色（文档库与搜索页专用） ------------------------------------ */
+  --y2w-gold:        #D5A84F;
+  --y2w-gold-light:  #F2D49A;
+  --y2w-gold-bg:     rgba(213, 168, 79, 0.13);
+  --y2w-blue:        #7DB7FF;
+  --y2w-blue-light:  #C9DCFF;
+  --y2w-blue-bg:     rgba(125, 183, 255, 0.09);
+  --y2w-blue-border: rgba(125, 183, 255, 0.20);
+  --y2w-blue-glow:   rgba(91, 138, 255, 0.13);
+
+  /* -- 绿底上的深色文字 ------------------------------------------------------ */
+  --y2w-on-green:    #06140A;
+
+  /* -- Element Plus 变量映射 ------------------------------------------------- */
+  --el-fill-color-light:    var(--y2w-bg-6);
+  --el-fill-color-lighter:  var(--y2w-bg-4);
+  --el-fill-color-blank:    transparent;
+  --el-bg-color:            var(--y2w-panel-bg);
+  --el-bg-color-overlay:    var(--y2w-panel-bg);
+  --el-bg-color-page:       var(--y2w-bg);
+  --el-text-color-primary:  var(--y2w-text);
+  --el-text-color-regular:  var(--y2w-text-dim);
+  --el-border-color:        var(--y2w-border-strong);
+  --el-border-color-light:  var(--y2w-glass-border);
+}
+/* @generated-themes */
+
+/* ============================== y2w 石墨 ============================== */
+/* 中性深灰替代纯黑，收敛极端对比，久看更省力。 */
+html[data-theme="graphite"] {
+  --y2w-glass-bg: rgba(29, 32, 36, 0.08);
+  --y2w-glass-bg-hover: rgba(255, 255, 255, 0.03);
+  --y2w-glass-border: rgba(255, 255, 255, 0.06);
+  --y2w-bg-1: rgba(255, 255, 255, 0.02);
+  --y2w-bg-2: rgba(255, 255, 255, 0.03);
+  --y2w-bg-3: rgba(255, 255, 255, 0.04);
+  --y2w-bg-4: rgba(255, 255, 255, 0.05);
+  --y2w-bg-5: rgba(255, 255, 255, 0.06);
+  --y2w-bg-6: rgba(255, 255, 255, 0.08);
+  --y2w-bg-7: rgba(255, 255, 255, 0.1);
+  --y2w-bg-8: rgba(255, 255, 255, 0.12);
+  --y2w-bg-9: rgba(255, 255, 255, 0.16);
+  --y2w-bg-10: rgba(255, 255, 255, 0.2);
+  --y2w-bg-11: rgba(255, 255, 255, 0.25);
+  --y2w-panel-bg: rgba(29, 32, 36, 0.93);
+  --y2w-panel-bg-soft: rgba(29, 32, 36, 0.55);
+  --y2w-panel-bg-mid: rgba(29, 32, 36, 0.72);
+  --y2w-panel-bg-opaque: rgba(29, 32, 36, 0.96);
+  --y2w-overlay: rgba(0, 0, 0, 0.3);
+  --y2w-inset-hi: rgba(255, 255, 255, 0.1);
+  --y2w-inset-lo: rgba(0, 0, 0, 0.15);
+  --y2w-shadow-color: rgba(0, 0, 0, 0.2);
+  --y2w-shadow-mid: rgba(0, 0, 0, 0.25);
+  --y2w-shadow-strong: rgba(0, 0, 0, 0.3);
+  --y2w-shadow-soft: rgba(0, 0, 0, 0.1);
+  --y2w-shadow-heavy: rgba(0, 0, 0, 0.4);
+  --y2w-shadow-opaque: rgba(0, 0, 0, 0.55);
+  --y2w-shadow-black: rgba(0, 0, 0, 0.7);
+  --y2w-scrim: rgba(0, 0, 0, 0.06);
+  --y2w-green-hover-text: #EDF0F2;
+  --y2w-green-muted: rgba(42, 219, 92, 0.12);
+  --y2w-green-border: rgba(42, 219, 92, 0.25);
+  --y2w-green-glow: rgba(42, 219, 92, 0.06);
+  --y2w-green-surface: rgba(42, 219, 92, 0.1);
+  --y2w-green-surface-hover: rgba(42, 219, 92, 0.18);
+  --y2w-green-surface-soft: rgba(42, 219, 92, 0.08);
+  --y2w-green-surface-active: rgba(42, 219, 92, 0.25);
+  --y2w-green-surface-strong: rgba(42, 219, 92, 0.3);
+  --y2w-green-border-strong: rgba(42, 219, 92, 0.3);
+  --y2w-green-border-hover: rgba(42, 219, 92, 0.4);
+  --y2w-green-border-active: rgba(42, 219, 92, 0.46);
+  --y2w-green-glow-strong: rgba(42, 219, 92, 0.1);
+  --y2w-green-grad-a: rgba(42, 219, 92, 0.2);
+  --y2w-green-grad-b: rgba(31, 175, 72, 0.16);
+  --y2w-green-grad-a-hover: rgba(42, 219, 92, 0.28);
+  --y2w-green-grad-b-hover: rgba(31, 175, 72, 0.22);
+  --y2w-danger-grad-a: rgba(240, 124, 118, 0.16);
+  --y2w-danger-grad-b: rgba(240, 124, 118, 0.14);
+  --y2w-danger-grad-a-hover: rgba(240, 124, 118, 0.24);
+  --y2w-danger-grad-b-hover: rgba(240, 124, 118, 0.2);
+  --y2w-inset-hi-green: rgba(106, 233, 122, 0.16);
+  --y2w-inset-hi-green-hover: rgba(106, 233, 122, 0.2);
+  --y2w-inset-hi-danger: rgba(240, 124, 118, 0.13);
+  --y2w-inset-hi-danger-hover: rgba(240, 124, 118, 0.17);
+  --y2w-green-bright: #6AE97A;
+  --y2w-danger-lighter: #F07C76;
+  --y2w-green-dim: rgba(42, 219, 92, 0.4);
+  --y2w-text-disabled: rgba(255, 255, 255, 0.15);
+  --y2w-text-inverse: #FFFFFF;
+  --y2w-control-off: #FFFFFF;
+  --y2w-border-soft: rgba(255, 255, 255, 0.08);
+  --y2w-border-max: rgba(255, 255, 255, 0.25);
+  --y2w-border-strong: rgba(255, 255, 255, 0.1);
+  --y2w-border-stronger: rgba(255, 255, 255, 0.12);
+  --y2w-border-strongest: rgba(255, 255, 255, 0.16);
+  --y2w-danger-light: #F07C76;
+  --y2w-danger-bg: rgba(240, 124, 118, 0.1);
+  --y2w-danger-bg-soft: rgba(240, 124, 118, 0.08);
+  --y2w-danger-bg-hover: rgba(240, 124, 118, 0.2);
+  --y2w-danger-bg-strong: rgba(240, 124, 118, 0.25);
+  --y2w-danger-glow: rgba(240, 124, 118, 0.04);
+  --y2w-danger-glow-hover: rgba(240, 124, 118, 0.08);
+  --y2w-danger-border: rgba(240, 124, 118, 0.25);
+  --y2w-danger-border-hover: rgba(240, 124, 118, 0.4);
+  --y2w-danger-border-active: rgba(240, 124, 118, 0.46);
+  --y2w-warning-bg: rgba(224, 169, 84, 0.12);
+  --y2w-warning-bg-soft: rgba(224, 169, 84, 0.1);
+  --y2w-warning-bg-hover: rgba(224, 169, 84, 0.2);
+  --y2w-warning-glow: rgba(224, 169, 84, 0.08);
+  --y2w-warning-glow-faint: rgba(224, 169, 84, 0.04);
+  --y2w-warning-glow-mid: rgba(224, 169, 84, 0.12);
+  --y2w-warning-border: rgba(224, 169, 84, 0.25);
+  --y2w-warning-border-soft: rgba(224, 169, 84, 0.15);
+  --y2w-warning-border-strong: rgba(224, 169, 84, 0.3);
+  --y2w-warning-border-hover: rgba(224, 169, 84, 0.4);
+  --y2w-info-bg: rgba(154, 162, 170, 0.12);
+  --y2w-info-border: rgba(154, 162, 170, 0.25);
+  --y2w-deco-1: rgba(42, 219, 92, 0.08);
+  --y2w-deco-2: rgba(42, 219, 92, 0.05);
+  --y2w-deco-3: rgba(42, 219, 92, 0.03);
+  --y2w-autofill-bg: #2A2D31;
+  --y2w-autofill-text: #C8CDD2;
+  --y2w-scrollbar-thumb: #3E4348;
+  --y2w-scrollbar-thumb-hover: rgba(42, 219, 92, 0.12);
+  --y2w-green-glow-faint: rgba(42, 219, 92, 0.04);
+  --y2w-green-glow-mid: rgba(42, 219, 92, 0.12);
+  --y2w-green-ring: rgba(42, 219, 92, 0.3);
+  --y2w-green-ring-strong: rgba(42, 219, 92, 0.35);
+  --y2w-green-ring-max: rgba(42, 219, 92, 0.5);
+  --y2w-green-grad-c: rgba(42, 219, 92, 0.4);
+  --y2w-green-grad-d: rgba(42, 219, 92, 0.5);
+  --y2w-green-grad-solid: rgba(42, 219, 92, 0.85);
+  --y2w-green-hi-1: rgba(106, 233, 122, 0.95);
+  --y2w-green-hi-2: rgba(106, 233, 122, 0.7);
+  --y2w-green-text-dim: rgba(42, 219, 92, 0.55);
+  --y2w-green-text-3: rgba(42, 219, 92, 0.52);
+  --y2w-green-border-soft: rgba(42, 219, 92, 0.18);
+  --y2w-green-border-max: rgba(42, 219, 92, 0.55);
+  --y2w-green-deep-bg: rgba(31, 175, 72, 0.2);
+  --y2w-green-deep-border: rgba(31, 175, 72, 0.4);
+  --y2w-green-deep-1: rgba(31, 175, 72, 0.85);
+  --y2w-green-deep-2: rgba(31, 175, 72, 0.9);
+  --y2w-green-deep-3: rgba(31, 175, 72, 0.95);
+  --y2w-surface-1: rgba(35, 38, 42, 0.38);
+  --y2w-surface-2: rgba(35, 38, 42, 0.46);
+  --y2w-surface-3: rgba(35, 38, 42, 0.58);
+  --y2w-surface-4: rgba(35, 38, 42, 0.72);
+  --y2w-surface-5: rgba(35, 38, 42, 0.76);
+  --y2w-surface-6: rgba(35, 38, 42, 0.78);
+  --y2w-surface-7: rgba(35, 38, 42, 0.88);
+  --y2w-surface-8: rgba(35, 38, 42, 0.94);
+  --y2w-surface-9: rgba(35, 38, 42, 0.96);
+  --y2w-surface-0: rgba(29, 32, 36, 0.35);
+  --y2w-panel-cool: rgba(29, 32, 36, 0.85);
+  --y2w-panel-read-1: rgba(29, 32, 36, 0.97);
+  --y2w-panel-read-2: rgba(29, 32, 36, 0.72);
+  --y2w-panel-read-3: rgba(29, 32, 36, 0.76);
+  --y2w-panel-read-4: rgba(29, 32, 36, 0.82);
+  --y2w-panel-read-5: #1B1D20;
+  --y2w-bg-inverse: #EDF0F2;
+  --y2w-overlay-1: rgba(0, 0, 0, 0.16);
+  --y2w-overlay-2: rgba(0, 0, 0, 0.18);
+  --y2w-overlay-3: rgba(0, 0, 0, 0.5);
+  --y2w-overlay-4: rgba(0, 0, 0, 0.52);
+  --y2w-overlay-5: rgba(0, 0, 0, 0.55);
+  --y2w-overlay-6: rgba(0, 0, 0, 0.58);
+  --y2w-overlay-7: rgba(0, 0, 0, 0.7);
+  --y2w-grad-dark-1: rgba(0, 0, 0, 0.15);
+  --y2w-grad-dark-2: rgba(0, 0, 0, 0.3);
+  --y2w-grad-hi-1: rgba(255, 255, 255, 0.01);
+  --y2w-grad-hi-2: rgba(255, 255, 255, 0.03);
+  --y2w-grad-hi-3: rgba(255, 255, 255, 0.06);
+  --y2w-grad-hi-4: rgba(255, 255, 255, 0.08);
+  --y2w-border-faint: rgba(255, 255, 255, 0.04);
+  --y2w-border-knock: #FFFFFF;
+  --y2w-border-dark: rgba(0, 0, 0, 0.3);
+  --y2w-shadow-heavy-2: rgba(0, 0, 0, 0.42);
+  --y2w-inset-hi-soft: rgba(255, 255, 255, 0.2);
+  --y2w-inset-hi-mid: rgba(255, 255, 255, 0.35);
+  --y2w-inset-hi-strong: rgba(255, 255, 255, 0.6);
+  --y2w-text-w-95: rgba(255, 255, 255, 0.95);
+  --y2w-text-w-92: rgba(255, 255, 255, 0.92);
+  --y2w-text-w-90: rgba(255, 255, 255, 0.9);
+  --y2w-text-w-80: rgba(255, 255, 255, 0.8);
+  --y2w-text-w-70: rgba(255, 255, 255, 0.7);
+  --y2w-text-w-30: rgba(255, 255, 255, 0.3);
+  --y2w-text-w-20: rgba(255, 255, 255, 0.2);
+  --y2w-text-faint: rgba(255, 255, 255, 0.25);
+  --y2w-text-dim-2: rgba(255, 255, 255, 0.36);
+  --y2w-text-half: rgba(255, 255, 255, 0.5);
+  --y2w-text-soft: #C8CDD2;
+  --y2w-text-muted-2: #C8CDD2;
+  --y2w-text-muted-3: #C8CDD2;
+  --y2w-text-read-1: rgba(31, 175, 72, 0.7);
+  --y2w-text-read-2: rgba(200, 205, 210, 0.38);
+  --y2w-text-read-3: rgba(200, 205, 210, 0.74);
+  --y2w-text-read-4: #C8CDD2;
+  --y2w-green-text-1: #1FAF48;
+  --y2w-green-text-2: #6AE97A;
+  --y2w-warning-2: #E0A954;
+  --y2w-warning-2-bg: rgba(224, 169, 84, 0.1);
+  --y2w-warning-2-bg-2: rgba(224, 169, 84, 0.16);
+  --y2w-warning-2-border: rgba(224, 169, 84, 0.25);
+  --y2w-warning-2-border-hover: rgba(224, 169, 84, 0.4);
+  --y2w-warning-2-glow: rgba(224, 169, 84, 0.06);
+  --y2w-warning-2-inset: rgba(224, 169, 84, 0.1);
+  --y2w-status-waiting: #E0A954;
+  --y2w-status-waiting-bg: rgba(224, 169, 84, 0.09);
+  --y2w-status-waiting-border: rgba(224, 169, 84, 0.2);
+  --y2w-danger-2: #F07C76;
+  --y2w-danger-muted-text: #F07C76;
+  --y2w-gold-bg: rgba(213, 168, 79, 0.13);
+  --y2w-blue-bg: rgba(125, 183, 255, 0.09);
+  --y2w-blue-border: rgba(125, 183, 255, 0.2);
+  --y2w-blue-glow: rgba(125, 183, 255, 0.13);
+  --y2w-on-green: #FFFFFF;
+
+  /* -- 显式覆盖（语义基准色，不靠规则推导） --------------------------------- */
+  --y2w-bg: #1B1D20;
+  --y2w-bg-elevated: #212428;
+  --y2w-bg-card: #24272B;
+  --y2w-bg-hover: #2C3035;
+  --y2w-bg-input: #2A2D31;
+  --y2w-panel-bg-solid: #1B1D20;
+  --y2w-green-on: #10241A;
+  --y2w-green: #2ADB5C;
+  --y2w-green-light: #6AE97A;
+  --y2w-green-deep: #1FAF48;
+  --y2w-blue: #7DB7FF;
+  --y2w-blue-light: #C9DCFF;
+  --y2w-gold: #D5A84F;
+  --y2w-gold-light: #F2D49A;
+  --y2w-text: #C8CDD2;
+  --y2w-text-h: #EDF0F2;
+  --y2w-text-muted: #878E96;
+  --y2w-text-bright: #E4E8EB;
+  --y2w-text-bright-2: #DDE1E5;
+  --y2w-text-dim: #BEC4CB;
+  --y2w-border: #34383D;
+  --y2w-border-light: #3E4348;
+  --y2w-btn-bg: #34383D;
+  --y2w-btn-bg-hover: #3E4348;
+  --y2w-danger: #F07C76;
+  --y2w-warning: #E0A954;
+  --y2w-info: #9AA2AA;
+  --y2w-line-height: 1.62;
+}
+
+/* ============================== y2w 阅读 ============================== */
+/* 暖米纸感，降低屏幕反光，适合长时间阅读长文。 */
+html[data-theme="read"] {
+  --y2w-glass-border: rgba(90, 75, 45, 0.06);
+  --y2w-bg-1: rgba(90, 75, 45, 0.02);
+  --y2w-bg-2: rgba(90, 75, 45, 0.03);
+  --y2w-bg-3: rgba(90, 75, 45, 0.04);
+  --y2w-bg-4: rgba(90, 75, 45, 0.05);
+  --y2w-bg-5: rgba(90, 75, 45, 0.06);
+  --y2w-bg-6: rgba(90, 75, 45, 0.08);
+  --y2w-bg-7: rgba(90, 75, 45, 0.1);
+  --y2w-bg-8: rgba(90, 75, 45, 0.12);
+  --y2w-bg-9: rgba(90, 75, 45, 0.16);
+  --y2w-bg-10: rgba(90, 75, 45, 0.2);
+  --y2w-bg-11: rgba(90, 75, 45, 0.25);
+  --y2w-panel-bg: rgba(253, 251, 246, 0.93);
+  --y2w-panel-bg-soft: rgba(253, 251, 246, 0.55);
+  --y2w-panel-bg-mid: rgba(253, 251, 246, 0.72);
+  --y2w-panel-bg-opaque: rgba(253, 251, 246, 0.96);
+  --y2w-overlay: rgba(90, 75, 45, 0.3);
+  --y2w-inset-hi: rgba(255, 255, 255, 0.1);
+  --y2w-inset-lo: rgba(90, 75, 45, 0.15);
+  --y2w-shadow-color: rgba(90, 75, 45, 0.2);
+  --y2w-shadow-mid: rgba(90, 75, 45, 0.25);
+  --y2w-shadow-strong: rgba(90, 75, 45, 0.3);
+  --y2w-shadow-soft: rgba(90, 75, 45, 0.1);
+  --y2w-shadow-heavy: rgba(90, 75, 45, 0.4);
+  --y2w-shadow-opaque: rgba(90, 75, 45, 0.55);
+  --y2w-shadow-black: rgba(90, 75, 45, 0.7);
+  --y2w-scrim: rgba(90, 75, 45, 0.06);
+  --y2w-green-muted: rgba(25, 122, 60, 0.12);
+  --y2w-green-border: rgba(25, 122, 60, 0.25);
+  --y2w-green-glow: rgba(25, 122, 60, 0.06);
+  --y2w-green-surface: rgba(25, 122, 60, 0.1);
+  --y2w-green-surface-hover: rgba(25, 122, 60, 0.18);
+  --y2w-green-surface-soft: rgba(25, 122, 60, 0.08);
+  --y2w-green-surface-active: rgba(25, 122, 60, 0.25);
+  --y2w-green-surface-strong: rgba(25, 122, 60, 0.3);
+  --y2w-green-border-strong: rgba(25, 122, 60, 0.3);
+  --y2w-green-border-hover: rgba(25, 122, 60, 0.4);
+  --y2w-green-border-active: rgba(25, 122, 60, 0.46);
+  --y2w-green-glow-strong: rgba(25, 122, 60, 0.1);
+  --y2w-green-grad-a: rgba(25, 122, 60, 0.2);
+  --y2w-green-grad-b: rgba(20, 92, 44, 0.16);
+  --y2w-green-grad-a-hover: rgba(25, 122, 60, 0.28);
+  --y2w-green-grad-b-hover: rgba(20, 92, 44, 0.22);
+  --y2w-danger-grad-a: rgba(192, 57, 43, 0.16);
+  --y2w-danger-grad-b: rgba(168, 47, 34, 0.14);
+  --y2w-danger-grad-a-hover: rgba(192, 57, 43, 0.24);
+  --y2w-danger-grad-b-hover: rgba(168, 47, 34, 0.2);
+  --y2w-green-dim: rgba(25, 122, 60, 0.4);
+  --y2w-text-disabled: rgba(90, 75, 45, 0.15);
+  --y2w-border-soft: rgba(90, 75, 45, 0.08);
+  --y2w-border-max: rgba(90, 75, 45, 0.25);
+  --y2w-border-strong: rgba(90, 75, 45, 0.1);
+  --y2w-border-stronger: rgba(90, 75, 45, 0.12);
+  --y2w-border-strongest: rgba(90, 75, 45, 0.16);
+  --y2w-danger-bg: rgba(192, 57, 43, 0.1);
+  --y2w-danger-bg-soft: rgba(192, 57, 43, 0.08);
+  --y2w-danger-bg-hover: rgba(192, 57, 43, 0.2);
+  --y2w-danger-bg-strong: rgba(192, 57, 43, 0.25);
+  --y2w-danger-glow: rgba(192, 57, 43, 0.04);
+  --y2w-danger-glow-hover: rgba(192, 57, 43, 0.08);
+  --y2w-danger-border: rgba(192, 57, 43, 0.25);
+  --y2w-danger-border-hover: rgba(192, 57, 43, 0.4);
+  --y2w-danger-border-active: rgba(192, 57, 43, 0.46);
+  --y2w-warning-bg: rgba(140, 88, 16, 0.12);
+  --y2w-warning-bg-soft: rgba(140, 88, 16, 0.1);
+  --y2w-warning-bg-hover: rgba(140, 88, 16, 0.2);
+  --y2w-warning-glow: rgba(140, 88, 16, 0.08);
+  --y2w-warning-glow-faint: rgba(140, 88, 16, 0.04);
+  --y2w-warning-glow-mid: rgba(140, 88, 16, 0.12);
+  --y2w-warning-border: rgba(140, 88, 16, 0.25);
+  --y2w-warning-border-soft: rgba(140, 88, 16, 0.15);
+  --y2w-warning-border-strong: rgba(140, 88, 16, 0.3);
+  --y2w-warning-border-hover: rgba(140, 88, 16, 0.4);
+  --y2w-info-bg: rgba(111, 103, 89, 0.12);
+  --y2w-info-border: rgba(111, 103, 89, 0.25);
+  --y2w-deco-1: rgba(25, 122, 60, 0.08);
+  --y2w-deco-2: rgba(25, 122, 60, 0.05);
+  --y2w-deco-3: rgba(25, 122, 60, 0.03);
+  --y2w-scrollbar-thumb: #D6CEBC;
+  --y2w-scrollbar-thumb-hover: rgba(25, 122, 60, 0.12);
+  --y2w-green-glow-faint: rgba(25, 122, 60, 0.04);
+  --y2w-green-glow-mid: rgba(25, 122, 60, 0.12);
+  --y2w-green-ring: rgba(25, 122, 60, 0.3);
+  --y2w-green-ring-strong: rgba(25, 122, 60, 0.35);
+  --y2w-green-ring-max: rgba(25, 122, 60, 0.5);
+  --y2w-green-grad-c: rgba(25, 122, 60, 0.4);
+  --y2w-green-grad-d: rgba(25, 122, 60, 0.5);
+  --y2w-green-grad-solid: rgba(25, 122, 60, 0.85);
+  --y2w-green-border-soft: rgba(25, 122, 60, 0.18);
+  --y2w-green-border-max: rgba(25, 122, 60, 0.55);
+  --y2w-green-deep-bg: rgba(20, 92, 44, 0.2);
+  --y2w-green-deep-border: rgba(20, 92, 44, 0.4);
+  --y2w-green-deep-1: rgba(20, 92, 44, 0.85);
+  --y2w-green-deep-2: rgba(20, 92, 44, 0.9);
+  --y2w-green-deep-3: rgba(20, 92, 44, 0.95);
+  --y2w-surface-1: rgba(253, 251, 246, 0.38);
+  --y2w-surface-2: rgba(253, 251, 246, 0.46);
+  --y2w-surface-3: rgba(253, 251, 246, 0.58);
+  --y2w-surface-4: rgba(253, 251, 246, 0.72);
+  --y2w-surface-5: rgba(253, 251, 246, 0.76);
+  --y2w-surface-6: rgba(253, 251, 246, 0.78);
+  --y2w-surface-7: rgba(253, 251, 246, 0.88);
+  --y2w-surface-8: rgba(253, 251, 246, 0.94);
+  --y2w-surface-9: rgba(253, 251, 246, 0.96);
+  --y2w-surface-0: rgba(253, 251, 246, 0.35);
+  --y2w-panel-cool: rgba(253, 251, 246, 0.85);
+  --y2w-panel-read-1: rgba(253, 251, 246, 0.97);
+  --y2w-panel-read-2: rgba(253, 251, 246, 0.72);
+  --y2w-panel-read-3: rgba(253, 251, 246, 0.76);
+  --y2w-panel-read-4: rgba(253, 251, 246, 0.82);
+  --y2w-panel-read-5: #FDFBF6;
+  --y2w-overlay-1: rgba(90, 75, 45, 0.16);
+  --y2w-overlay-2: rgba(90, 75, 45, 0.18);
+  --y2w-overlay-3: rgba(90, 75, 45, 0.5);
+  --y2w-overlay-4: rgba(90, 75, 45, 0.52);
+  --y2w-overlay-5: rgba(90, 75, 45, 0.55);
+  --y2w-overlay-6: rgba(90, 75, 45, 0.58);
+  --y2w-overlay-7: rgba(90, 75, 45, 0.7);
+  --y2w-grad-dark-1: rgba(90, 75, 45, 0.15);
+  --y2w-grad-dark-2: rgba(90, 75, 45, 0.3);
+  --y2w-grad-hi-1: rgba(255, 255, 255, 0.01);
+  --y2w-grad-hi-2: rgba(255, 255, 255, 0.03);
+  --y2w-grad-hi-3: rgba(255, 255, 255, 0.06);
+  --y2w-grad-hi-4: rgba(255, 255, 255, 0.08);
+  --y2w-border-faint: rgba(90, 75, 45, 0.04);
+  --y2w-border-dark: rgba(90, 75, 45, 0.3);
+  --y2w-shadow-heavy-2: rgba(90, 75, 45, 0.42);
+  --y2w-inset-hi-soft: rgba(255, 255, 255, 0.2);
+  --y2w-inset-hi-mid: rgba(255, 255, 255, 0.35);
+  --y2w-inset-hi-strong: rgba(255, 255, 255, 0.6);
+  --y2w-text-w-95: rgba(90, 75, 45, 0.95);
+  --y2w-text-w-92: rgba(90, 75, 45, 0.92);
+  --y2w-text-w-90: rgba(90, 75, 45, 0.9);
+  --y2w-text-w-80: rgba(90, 75, 45, 0.8);
+  --y2w-text-w-70: rgba(90, 75, 45, 0.7);
+  --y2w-text-w-30: rgba(90, 75, 45, 0.3);
+  --y2w-text-w-20: rgba(90, 75, 45, 0.2);
+  --y2w-text-faint: rgba(90, 75, 45, 0.25);
+  --y2w-text-dim-2: rgba(90, 75, 45, 0.36);
+  --y2w-text-half: rgba(90, 75, 45, 0.5);
+  --y2w-warning-2-bg: rgba(154, 100, 16, 0.1);
+  --y2w-warning-2-bg-2: rgba(154, 100, 16, 0.16);
+  --y2w-warning-2-border: rgba(154, 100, 16, 0.25);
+  --y2w-warning-2-border-hover: rgba(154, 100, 16, 0.4);
+  --y2w-warning-2-glow: rgba(154, 100, 16, 0.06);
+  --y2w-warning-2-inset: rgba(154, 100, 16, 0.1);
+  --y2w-status-waiting-bg: rgba(138, 106, 18, 0.09);
+  --y2w-status-waiting-border: rgba(138, 106, 18, 0.2);
+  --y2w-gold-bg: rgba(138, 106, 30, 0.13);
+  --y2w-blue-bg: rgba(42, 92, 143, 0.09);
+  --y2w-blue-border: rgba(42, 92, 143, 0.2);
+  --y2w-blue-glow: rgba(42, 92, 143, 0.13);
+
+  /* -- 显式覆盖（语义基准色，不靠规则推导） --------------------------------- */
+  --y2w-bg: #F5F1E8;
+  --y2w-bg-elevated: #EFEADF;
+  --y2w-bg-card: #FDFBF6;
+  --y2w-bg-hover: #EAE3D5;
+  --y2w-bg-input: #FFFFFF;
+  --y2w-bg-inverse: #1F1B14;
+  --y2w-glass-bg: rgba(255,255,255,0.55);
+  --y2w-glass-bg-hover: rgba(255,255,255,0.72);
+  --y2w-panel-bg-solid: #FDFBF6;
+  --y2w-border-knock: #E6DCC6;
+  --y2w-control-off: #C9BFA8;
+  --y2w-autofill-bg: #FFFFFF;
+  --y2w-autofill-text: #3A352C;
+  --y2w-text: #3A352C;
+  --y2w-text-h: #1F1B14;
+  --y2w-text-muted: #6F6759;
+  --y2w-text-dim: #544D40;
+  --y2w-text-soft: #8A8172;
+  --y2w-text-muted-2: #7A7264;
+  --y2w-text-muted-3: #877E6F;
+  --y2w-text-bright: #2A251D;
+  --y2w-text-bright-2: #322C23;
+  --y2w-text-inverse: #FDFBF6;
+  --y2w-border: #E2DCCC;
+  --y2w-border-light: #D6CEBC;
+  --y2w-btn-bg: #F2EDE2;
+  --y2w-btn-bg-hover: #EAE3D5;
+  --y2w-green: #197A3C;
+  --y2w-green-light: #1E8A45;
+  --y2w-green-deep: #145C2C;
+  --y2w-green-bright: #145C2C;
+  --y2w-green-on: #FFFFFF;
+  --y2w-green-hover-text: #0F4A22;
+  --y2w-on-green: #FFFFFF;
+  --y2w-green-text-1: #145C2C;
+  --y2w-green-text-2: #1E8A45;
+  --y2w-green-text-3: #3A8A59;
+  --y2w-green-text-dim: #529069;
+  --y2w-green-hi-1: #3FA862;
+  --y2w-green-hi-2: #5CBB78;
+  --y2w-danger: #C0392B;
+  --y2w-danger-2: #A82F22;
+  --y2w-danger-light: #B04A3C;
+  --y2w-danger-lighter: #A8564C;
+  --y2w-danger-muted-text: #9E463A;
+  --y2w-warning: #8C5810;
+  --y2w-warning-2: #9A6410;
+  --y2w-status-waiting: #8A6A12;
+  --y2w-info: #6F6759;
+  --y2w-blue: #2A5C8F;
+  --y2w-blue-light: #3D6FA8;
+  --y2w-gold: #8A6A1E;
+  --y2w-gold-light: #96742A;
+  --y2w-inset-hi-green: rgba(25,122,60,0.22);
+  --y2w-inset-hi-green-hover: rgba(25,122,60,0.30);
+  --y2w-inset-hi-danger: rgba(192,57,43,0.18);
+  --y2w-inset-hi-danger-hover: rgba(192,57,43,0.26);
+  --y2w-text-read-1: #145C2C;
+  --y2w-text-read-2: rgba(58,53,44,0.62);
+  --y2w-text-read-3: rgba(58,53,44,0.82);
+  --y2w-text-read-4: #544D40;
+  --y2w-color-scheme: light;
+  --y2w-font-size: 15px;
+  --y2w-line-height: 1.75;
+  --y2w-letter-spacing: 0.02em;
+}
+
+/* ============================== y2w 护眼 ============================== */
+/* 豆沙绿淡彩底色，经典护眼配色，缓解长时间盯屏的干涩。 */
+html[data-theme="eyecare"] {
+  --y2w-glass-border: rgba(45, 70, 45, 0.06);
+  --y2w-bg-1: rgba(45, 70, 45, 0.02);
+  --y2w-bg-2: rgba(45, 70, 45, 0.03);
+  --y2w-bg-3: rgba(45, 70, 45, 0.04);
+  --y2w-bg-4: rgba(45, 70, 45, 0.05);
+  --y2w-bg-5: rgba(45, 70, 45, 0.06);
+  --y2w-bg-6: rgba(45, 70, 45, 0.08);
+  --y2w-bg-7: rgba(45, 70, 45, 0.1);
+  --y2w-bg-8: rgba(45, 70, 45, 0.12);
+  --y2w-bg-9: rgba(45, 70, 45, 0.16);
+  --y2w-bg-10: rgba(45, 70, 45, 0.2);
+  --y2w-bg-11: rgba(45, 70, 45, 0.25);
+  --y2w-panel-bg: rgba(241, 247, 241, 0.93);
+  --y2w-panel-bg-soft: rgba(241, 247, 241, 0.55);
+  --y2w-panel-bg-mid: rgba(241, 247, 241, 0.72);
+  --y2w-panel-bg-opaque: rgba(241, 247, 241, 0.96);
+  --y2w-overlay: rgba(45, 70, 45, 0.3);
+  --y2w-inset-hi: rgba(255, 255, 255, 0.1);
+  --y2w-inset-lo: rgba(45, 70, 45, 0.15);
+  --y2w-shadow-color: rgba(45, 70, 45, 0.2);
+  --y2w-shadow-mid: rgba(45, 70, 45, 0.25);
+  --y2w-shadow-strong: rgba(45, 70, 45, 0.3);
+  --y2w-shadow-soft: rgba(45, 70, 45, 0.1);
+  --y2w-shadow-heavy: rgba(45, 70, 45, 0.4);
+  --y2w-shadow-opaque: rgba(45, 70, 45, 0.55);
+  --y2w-shadow-black: rgba(45, 70, 45, 0.7);
+  --y2w-scrim: rgba(45, 70, 45, 0.06);
+  --y2w-green-muted: rgba(23, 112, 58, 0.12);
+  --y2w-green-border: rgba(23, 112, 58, 0.25);
+  --y2w-green-glow: rgba(23, 112, 58, 0.06);
+  --y2w-green-surface: rgba(23, 112, 58, 0.1);
+  --y2w-green-surface-hover: rgba(23, 112, 58, 0.18);
+  --y2w-green-surface-soft: rgba(23, 112, 58, 0.08);
+  --y2w-green-surface-active: rgba(23, 112, 58, 0.25);
+  --y2w-green-surface-strong: rgba(23, 112, 58, 0.3);
+  --y2w-green-border-strong: rgba(23, 112, 58, 0.3);
+  --y2w-green-border-hover: rgba(23, 112, 58, 0.4);
+  --y2w-green-border-active: rgba(23, 112, 58, 0.46);
+  --y2w-green-glow-strong: rgba(23, 112, 58, 0.1);
+  --y2w-green-grad-a: rgba(23, 112, 58, 0.2);
+  --y2w-green-grad-b: rgba(18, 92, 47, 0.16);
+  --y2w-green-grad-a-hover: rgba(23, 112, 58, 0.28);
+  --y2w-green-grad-b-hover: rgba(18, 92, 47, 0.22);
+  --y2w-danger-grad-a: rgba(179, 58, 46, 0.16);
+  --y2w-danger-grad-b: rgba(156, 50, 39, 0.14);
+  --y2w-danger-grad-a-hover: rgba(179, 58, 46, 0.24);
+  --y2w-danger-grad-b-hover: rgba(156, 50, 39, 0.2);
+  --y2w-green-dim: rgba(23, 112, 58, 0.4);
+  --y2w-text-disabled: rgba(45, 70, 45, 0.15);
+  --y2w-border-soft: rgba(45, 70, 45, 0.08);
+  --y2w-border-max: rgba(45, 70, 45, 0.25);
+  --y2w-border-strong: rgba(45, 70, 45, 0.1);
+  --y2w-border-stronger: rgba(45, 70, 45, 0.12);
+  --y2w-border-strongest: rgba(45, 70, 45, 0.16);
+  --y2w-danger-bg: rgba(179, 58, 46, 0.1);
+  --y2w-danger-bg-soft: rgba(179, 58, 46, 0.08);
+  --y2w-danger-bg-hover: rgba(179, 58, 46, 0.2);
+  --y2w-danger-bg-strong: rgba(179, 58, 46, 0.25);
+  --y2w-danger-glow: rgba(179, 58, 46, 0.04);
+  --y2w-danger-glow-hover: rgba(179, 58, 46, 0.08);
+  --y2w-danger-border: rgba(179, 58, 46, 0.25);
+  --y2w-danger-border-hover: rgba(179, 58, 46, 0.4);
+  --y2w-danger-border-active: rgba(179, 58, 46, 0.46);
+  --y2w-warning-bg: rgba(138, 90, 18, 0.12);
+  --y2w-warning-bg-soft: rgba(138, 90, 18, 0.1);
+  --y2w-warning-bg-hover: rgba(138, 90, 18, 0.2);
+  --y2w-warning-glow: rgba(138, 90, 18, 0.08);
+  --y2w-warning-glow-faint: rgba(138, 90, 18, 0.04);
+  --y2w-warning-glow-mid: rgba(138, 90, 18, 0.12);
+  --y2w-warning-border: rgba(138, 90, 18, 0.25);
+  --y2w-warning-border-soft: rgba(138, 90, 18, 0.15);
+  --y2w-warning-border-strong: rgba(138, 90, 18, 0.3);
+  --y2w-warning-border-hover: rgba(138, 90, 18, 0.4);
+  --y2w-info-bg: rgba(92, 104, 88, 0.12);
+  --y2w-info-border: rgba(92, 104, 88, 0.25);
+  --y2w-deco-1: rgba(23, 112, 58, 0.08);
+  --y2w-deco-2: rgba(23, 112, 58, 0.05);
+  --y2w-deco-3: rgba(23, 112, 58, 0.03);
+  --y2w-scrollbar-thumb: #B7CAB7;
+  --y2w-scrollbar-thumb-hover: rgba(23, 112, 58, 0.12);
+  --y2w-green-glow-faint: rgba(23, 112, 58, 0.04);
+  --y2w-green-glow-mid: rgba(23, 112, 58, 0.12);
+  --y2w-green-ring: rgba(23, 112, 58, 0.3);
+  --y2w-green-ring-strong: rgba(23, 112, 58, 0.35);
+  --y2w-green-ring-max: rgba(23, 112, 58, 0.5);
+  --y2w-green-grad-c: rgba(23, 112, 58, 0.4);
+  --y2w-green-grad-d: rgba(23, 112, 58, 0.5);
+  --y2w-green-grad-solid: rgba(23, 112, 58, 0.85);
+  --y2w-green-border-soft: rgba(23, 112, 58, 0.18);
+  --y2w-green-border-max: rgba(23, 112, 58, 0.55);
+  --y2w-green-deep-bg: rgba(18, 92, 47, 0.2);
+  --y2w-green-deep-border: rgba(18, 92, 47, 0.4);
+  --y2w-green-deep-1: rgba(18, 92, 47, 0.85);
+  --y2w-green-deep-2: rgba(18, 92, 47, 0.9);
+  --y2w-green-deep-3: rgba(18, 92, 47, 0.95);
+  --y2w-surface-1: rgba(241, 247, 241, 0.38);
+  --y2w-surface-2: rgba(241, 247, 241, 0.46);
+  --y2w-surface-3: rgba(241, 247, 241, 0.58);
+  --y2w-surface-4: rgba(241, 247, 241, 0.72);
+  --y2w-surface-5: rgba(241, 247, 241, 0.76);
+  --y2w-surface-6: rgba(241, 247, 241, 0.78);
+  --y2w-surface-7: rgba(241, 247, 241, 0.88);
+  --y2w-surface-8: rgba(241, 247, 241, 0.94);
+  --y2w-surface-9: rgba(241, 247, 241, 0.96);
+  --y2w-surface-0: rgba(241, 247, 241, 0.35);
+  --y2w-panel-cool: rgba(241, 247, 241, 0.85);
+  --y2w-panel-read-1: rgba(241, 247, 241, 0.97);
+  --y2w-panel-read-2: rgba(241, 247, 241, 0.72);
+  --y2w-panel-read-3: rgba(241, 247, 241, 0.76);
+  --y2w-panel-read-4: rgba(241, 247, 241, 0.82);
+  --y2w-panel-read-5: #F1F7F1;
+  --y2w-overlay-1: rgba(45, 70, 45, 0.16);
+  --y2w-overlay-2: rgba(45, 70, 45, 0.18);
+  --y2w-overlay-3: rgba(45, 70, 45, 0.5);
+  --y2w-overlay-4: rgba(45, 70, 45, 0.52);
+  --y2w-overlay-5: rgba(45, 70, 45, 0.55);
+  --y2w-overlay-6: rgba(45, 70, 45, 0.58);
+  --y2w-overlay-7: rgba(45, 70, 45, 0.7);
+  --y2w-grad-dark-1: rgba(45, 70, 45, 0.15);
+  --y2w-grad-dark-2: rgba(45, 70, 45, 0.3);
+  --y2w-grad-hi-1: rgba(255, 255, 255, 0.01);
+  --y2w-grad-hi-2: rgba(255, 255, 255, 0.03);
+  --y2w-grad-hi-3: rgba(255, 255, 255, 0.06);
+  --y2w-grad-hi-4: rgba(255, 255, 255, 0.08);
+  --y2w-border-faint: rgba(45, 70, 45, 0.04);
+  --y2w-border-dark: rgba(45, 70, 45, 0.3);
+  --y2w-shadow-heavy-2: rgba(45, 70, 45, 0.42);
+  --y2w-inset-hi-soft: rgba(255, 255, 255, 0.2);
+  --y2w-inset-hi-mid: rgba(255, 255, 255, 0.35);
+  --y2w-inset-hi-strong: rgba(255, 255, 255, 0.6);
+  --y2w-text-w-95: rgba(45, 70, 45, 0.95);
+  --y2w-text-w-92: rgba(45, 70, 45, 0.92);
+  --y2w-text-w-90: rgba(45, 70, 45, 0.9);
+  --y2w-text-w-80: rgba(45, 70, 45, 0.8);
+  --y2w-text-w-70: rgba(45, 70, 45, 0.7);
+  --y2w-text-w-30: rgba(45, 70, 45, 0.3);
+  --y2w-text-w-20: rgba(45, 70, 45, 0.2);
+  --y2w-text-faint: rgba(45, 70, 45, 0.25);
+  --y2w-text-dim-2: rgba(45, 70, 45, 0.36);
+  --y2w-text-half: rgba(45, 70, 45, 0.5);
+  --y2w-warning-2-bg: rgba(148, 98, 17, 0.1);
+  --y2w-warning-2-bg-2: rgba(148, 98, 17, 0.16);
+  --y2w-warning-2-border: rgba(148, 98, 17, 0.25);
+  --y2w-warning-2-border-hover: rgba(148, 98, 17, 0.4);
+  --y2w-warning-2-glow: rgba(148, 98, 17, 0.06);
+  --y2w-warning-2-inset: rgba(148, 98, 17, 0.1);
+  --y2w-status-waiting-bg: rgba(131, 101, 18, 0.09);
+  --y2w-status-waiting-border: rgba(131, 101, 18, 0.2);
+  --y2w-gold-bg: rgba(131, 102, 25, 0.13);
+  --y2w-blue-bg: rgba(40, 88, 127, 0.09);
+  --y2w-blue-border: rgba(40, 88, 127, 0.2);
+  --y2w-blue-glow: rgba(40, 88, 127, 0.13);
+
+  /* -- 显式覆盖（语义基准色，不靠规则推导） --------------------------------- */
+  --y2w-bg: #E0EAE0;
+  --y2w-bg-elevated: #D7E3D7;
+  --y2w-bg-card: #F1F7F1;
+  --y2w-bg-hover: #D3E0D3;
+  --y2w-bg-input: #F7FBF7;
+  --y2w-bg-inverse: #1B241B;
+  --y2w-glass-bg: rgba(255,255,255,0.55);
+  --y2w-glass-bg-hover: rgba(255,255,255,0.72);
+  --y2w-panel-bg-solid: #F1F7F1;
+  --y2w-border-knock: #C9DAC9;
+  --y2w-control-off: #B0C4B0;
+  --y2w-autofill-bg: #F7FBF7;
+  --y2w-autofill-text: #334033;
+  --y2w-text: #334033;
+  --y2w-text-h: #1B241B;
+  --y2w-text-muted: #5C6858;
+  --y2w-text-dim: #48553F;
+  --y2w-text-soft: #78856F;
+  --y2w-text-muted-2: #69745F;
+  --y2w-text-muted-3: #78836D;
+  --y2w-text-bright: #232C23;
+  --y2w-text-bright-2: #2B342B;
+  --y2w-text-inverse: #F1F7F1;
+  --y2w-border: #C6D6C6;
+  --y2w-border-light: #B7CAB7;
+  --y2w-btn-bg: #D5E2D5;
+  --y2w-btn-bg-hover: #C9DAC9;
+  --y2w-green: #17703A;
+  --y2w-green-light: #1B8443;
+  --y2w-green-deep: #125C2F;
+  --y2w-green-bright: #125C2F;
+  --y2w-green-on: #FFFFFF;
+  --y2w-green-hover-text: #0C4523;
+  --y2w-on-green: #FFFFFF;
+  --y2w-green-text-1: #125C2F;
+  --y2w-green-text-2: #1B8443;
+  --y2w-green-text-3: #3A8355;
+  --y2w-green-text-dim: #4F8C66;
+  --y2w-green-hi-1: #2E9E52;
+  --y2w-green-hi-2: #4FB26C;
+  --y2w-danger: #B33A2E;
+  --y2w-danger-2: #9C3227;
+  --y2w-danger-light: #A8443A;
+  --y2w-danger-lighter: #9E4E45;
+  --y2w-danger-muted-text: #94423A;
+  --y2w-warning: #8A5A12;
+  --y2w-warning-2: #946211;
+  --y2w-status-waiting: #836512;
+  --y2w-info: #5C6858;
+  --y2w-blue: #28587F;
+  --y2w-blue-light: #3A6A99;
+  --y2w-gold: #836619;
+  --y2w-gold-light: #8E7024;
+  --y2w-inset-hi-green: rgba(23,112,58,0.20);
+  --y2w-inset-hi-green-hover: rgba(23,112,58,0.28);
+  --y2w-inset-hi-danger: rgba(179,58,46,0.16);
+  --y2w-inset-hi-danger-hover: rgba(179,58,46,0.24);
+  --y2w-text-read-1: #125C2F;
+  --y2w-text-read-2: rgba(51,64,51,0.60);
+  --y2w-text-read-3: rgba(51,64,51,0.82);
+  --y2w-text-read-4: #48553F;
+  --y2w-color-scheme: light;
+  --y2w-font-size: 15px;
+  --y2w-line-height: 1.7;
+  --y2w-letter-spacing: 0.015em;
+}
+
+/* ============================== y2w 亮白 ============================== */
+/* 中性亮色，干净无偏色。适合白天明亮环境。 */
+html[data-theme="light"] {
+  --y2w-glass-border: rgba(20, 24, 29, 0.06);
+  --y2w-bg-1: rgba(20, 24, 29, 0.02);
+  --y2w-bg-2: rgba(20, 24, 29, 0.03);
+  --y2w-bg-3: rgba(20, 24, 29, 0.04);
+  --y2w-bg-4: rgba(20, 24, 29, 0.05);
+  --y2w-bg-5: rgba(20, 24, 29, 0.06);
+  --y2w-bg-6: rgba(20, 24, 29, 0.08);
+  --y2w-bg-7: rgba(20, 24, 29, 0.1);
+  --y2w-bg-8: rgba(20, 24, 29, 0.12);
+  --y2w-bg-9: rgba(20, 24, 29, 0.16);
+  --y2w-bg-10: rgba(20, 24, 29, 0.2);
+  --y2w-bg-11: rgba(20, 24, 29, 0.25);
+  --y2w-panel-bg: rgba(255, 255, 255, 0.93);
+  --y2w-panel-bg-soft: rgba(255, 255, 255, 0.55);
+  --y2w-panel-bg-mid: rgba(255, 255, 255, 0.72);
+  --y2w-panel-bg-opaque: rgba(255, 255, 255, 0.96);
+  --y2w-overlay: rgba(20, 24, 29, 0.3);
+  --y2w-inset-hi: rgba(255, 255, 255, 0.1);
+  --y2w-inset-lo: rgba(20, 24, 29, 0.15);
+  --y2w-shadow-color: rgba(20, 24, 29, 0.2);
+  --y2w-shadow-mid: rgba(20, 24, 29, 0.25);
+  --y2w-shadow-strong: rgba(20, 24, 29, 0.3);
+  --y2w-shadow-soft: rgba(20, 24, 29, 0.1);
+  --y2w-shadow-heavy: rgba(20, 24, 29, 0.4);
+  --y2w-shadow-opaque: rgba(20, 24, 29, 0.55);
+  --y2w-shadow-black: rgba(20, 24, 29, 0.7);
+  --y2w-scrim: rgba(20, 24, 29, 0.06);
+  --y2w-green-muted: rgba(22, 128, 60, 0.12);
+  --y2w-green-border: rgba(22, 128, 60, 0.25);
+  --y2w-green-glow: rgba(22, 128, 60, 0.06);
+  --y2w-green-surface: rgba(22, 128, 60, 0.1);
+  --y2w-green-surface-hover: rgba(22, 128, 60, 0.18);
+  --y2w-green-surface-soft: rgba(22, 128, 60, 0.08);
+  --y2w-green-surface-active: rgba(22, 128, 60, 0.25);
+  --y2w-green-surface-strong: rgba(22, 128, 60, 0.3);
+  --y2w-green-border-strong: rgba(22, 128, 60, 0.3);
+  --y2w-green-border-hover: rgba(22, 128, 60, 0.4);
+  --y2w-green-border-active: rgba(22, 128, 60, 0.46);
+  --y2w-green-glow-strong: rgba(22, 128, 60, 0.1);
+  --y2w-green-grad-a: rgba(22, 128, 60, 0.2);
+  --y2w-green-grad-b: rgba(15, 90, 42, 0.16);
+  --y2w-green-grad-a-hover: rgba(22, 128, 60, 0.28);
+  --y2w-green-grad-b-hover: rgba(15, 90, 42, 0.22);
+  --y2w-danger-grad-a: rgba(196, 60, 49, 0.16);
+  --y2w-danger-grad-b: rgba(174, 52, 42, 0.14);
+  --y2w-danger-grad-a-hover: rgba(196, 60, 49, 0.24);
+  --y2w-danger-grad-b-hover: rgba(174, 52, 42, 0.2);
+  --y2w-green-dim: rgba(22, 128, 60, 0.4);
+  --y2w-text-disabled: rgba(20, 24, 29, 0.15);
+  --y2w-border-soft: rgba(20, 24, 29, 0.08);
+  --y2w-border-max: rgba(20, 24, 29, 0.25);
+  --y2w-border-strong: rgba(20, 24, 29, 0.1);
+  --y2w-border-stronger: rgba(20, 24, 29, 0.12);
+  --y2w-border-strongest: rgba(20, 24, 29, 0.16);
+  --y2w-danger-bg: rgba(196, 60, 49, 0.1);
+  --y2w-danger-bg-soft: rgba(196, 60, 49, 0.08);
+  --y2w-danger-bg-hover: rgba(196, 60, 49, 0.2);
+  --y2w-danger-bg-strong: rgba(196, 60, 49, 0.25);
+  --y2w-danger-glow: rgba(196, 60, 49, 0.04);
+  --y2w-danger-glow-hover: rgba(196, 60, 49, 0.08);
+  --y2w-danger-border: rgba(196, 60, 49, 0.25);
+  --y2w-danger-border-hover: rgba(196, 60, 49, 0.4);
+  --y2w-danger-border-active: rgba(196, 60, 49, 0.46);
+  --y2w-warning-bg: rgba(143, 94, 20, 0.12);
+  --y2w-warning-bg-soft: rgba(143, 94, 20, 0.1);
+  --y2w-warning-bg-hover: rgba(143, 94, 20, 0.2);
+  --y2w-warning-glow: rgba(143, 94, 20, 0.08);
+  --y2w-warning-glow-faint: rgba(143, 94, 20, 0.04);
+  --y2w-warning-glow-mid: rgba(143, 94, 20, 0.12);
+  --y2w-warning-border: rgba(143, 94, 20, 0.25);
+  --y2w-warning-border-soft: rgba(143, 94, 20, 0.15);
+  --y2w-warning-border-strong: rgba(143, 94, 20, 0.3);
+  --y2w-warning-border-hover: rgba(143, 94, 20, 0.4);
+  --y2w-info-bg: rgba(97, 106, 118, 0.12);
+  --y2w-info-border: rgba(97, 106, 118, 0.25);
+  --y2w-deco-1: rgba(22, 128, 60, 0.08);
+  --y2w-deco-2: rgba(22, 128, 60, 0.05);
+  --y2w-deco-3: rgba(22, 128, 60, 0.03);
+  --y2w-scrollbar-thumb: #D2D7DE;
+  --y2w-scrollbar-thumb-hover: rgba(22, 128, 60, 0.12);
+  --y2w-green-glow-faint: rgba(22, 128, 60, 0.04);
+  --y2w-green-glow-mid: rgba(22, 128, 60, 0.12);
+  --y2w-green-ring: rgba(22, 128, 60, 0.3);
+  --y2w-green-ring-strong: rgba(22, 128, 60, 0.35);
+  --y2w-green-ring-max: rgba(22, 128, 60, 0.5);
+  --y2w-green-grad-c: rgba(22, 128, 60, 0.4);
+  --y2w-green-grad-d: rgba(22, 128, 60, 0.5);
+  --y2w-green-grad-solid: rgba(22, 128, 60, 0.85);
+  --y2w-green-border-soft: rgba(22, 128, 60, 0.18);
+  --y2w-green-border-max: rgba(22, 128, 60, 0.55);
+  --y2w-green-deep-bg: rgba(15, 90, 42, 0.2);
+  --y2w-green-deep-border: rgba(15, 90, 42, 0.4);
+  --y2w-green-deep-1: rgba(15, 90, 42, 0.85);
+  --y2w-green-deep-2: rgba(15, 90, 42, 0.9);
+  --y2w-green-deep-3: rgba(15, 90, 42, 0.95);
+  --y2w-surface-1: rgba(255, 255, 255, 0.38);
+  --y2w-surface-2: rgba(255, 255, 255, 0.46);
+  --y2w-surface-3: rgba(255, 255, 255, 0.58);
+  --y2w-surface-4: rgba(255, 255, 255, 0.72);
+  --y2w-surface-5: rgba(255, 255, 255, 0.76);
+  --y2w-surface-6: rgba(255, 255, 255, 0.78);
+  --y2w-surface-7: rgba(255, 255, 255, 0.88);
+  --y2w-surface-8: rgba(255, 255, 255, 0.94);
+  --y2w-surface-9: rgba(255, 255, 255, 0.96);
+  --y2w-surface-0: rgba(255, 255, 255, 0.35);
+  --y2w-panel-cool: rgba(255, 255, 255, 0.85);
+  --y2w-panel-read-1: rgba(255, 255, 255, 0.97);
+  --y2w-panel-read-2: rgba(255, 255, 255, 0.72);
+  --y2w-panel-read-3: rgba(255, 255, 255, 0.76);
+  --y2w-panel-read-4: rgba(255, 255, 255, 0.82);
+  --y2w-panel-read-5: #FFFFFF;
+  --y2w-overlay-1: rgba(20, 24, 29, 0.16);
+  --y2w-overlay-2: rgba(20, 24, 29, 0.18);
+  --y2w-overlay-3: rgba(20, 24, 29, 0.5);
+  --y2w-overlay-4: rgba(20, 24, 29, 0.52);
+  --y2w-overlay-5: rgba(20, 24, 29, 0.55);
+  --y2w-overlay-6: rgba(20, 24, 29, 0.58);
+  --y2w-overlay-7: rgba(20, 24, 29, 0.7);
+  --y2w-grad-dark-1: rgba(20, 24, 29, 0.15);
+  --y2w-grad-dark-2: rgba(20, 24, 29, 0.3);
+  --y2w-grad-hi-1: rgba(255, 255, 255, 0.01);
+  --y2w-grad-hi-2: rgba(255, 255, 255, 0.03);
+  --y2w-grad-hi-3: rgba(255, 255, 255, 0.06);
+  --y2w-grad-hi-4: rgba(255, 255, 255, 0.08);
+  --y2w-border-faint: rgba(20, 24, 29, 0.04);
+  --y2w-border-dark: rgba(20, 24, 29, 0.3);
+  --y2w-shadow-heavy-2: rgba(20, 24, 29, 0.42);
+  --y2w-inset-hi-soft: rgba(255, 255, 255, 0.2);
+  --y2w-inset-hi-mid: rgba(255, 255, 255, 0.35);
+  --y2w-inset-hi-strong: rgba(255, 255, 255, 0.6);
+  --y2w-text-w-95: rgba(20, 24, 29, 0.95);
+  --y2w-text-w-92: rgba(20, 24, 29, 0.92);
+  --y2w-text-w-90: rgba(20, 24, 29, 0.9);
+  --y2w-text-w-80: rgba(20, 24, 29, 0.8);
+  --y2w-text-w-70: rgba(20, 24, 29, 0.7);
+  --y2w-text-w-30: rgba(20, 24, 29, 0.3);
+  --y2w-text-w-20: rgba(20, 24, 29, 0.2);
+  --y2w-text-faint: rgba(20, 24, 29, 0.25);
+  --y2w-text-dim-2: rgba(20, 24, 29, 0.36);
+  --y2w-text-half: rgba(20, 24, 29, 0.5);
+  --y2w-warning-2-bg: rgba(154, 102, 19, 0.1);
+  --y2w-warning-2-bg-2: rgba(154, 102, 19, 0.16);
+  --y2w-warning-2-border: rgba(154, 102, 19, 0.25);
+  --y2w-warning-2-border-hover: rgba(154, 102, 19, 0.4);
+  --y2w-warning-2-glow: rgba(154, 102, 19, 0.06);
+  --y2w-warning-2-inset: rgba(154, 102, 19, 0.1);
+  --y2w-status-waiting-bg: rgba(137, 104, 20, 0.09);
+  --y2w-status-waiting-border: rgba(137, 104, 20, 0.2);
+  --y2w-gold-bg: rgba(138, 108, 31, 0.13);
+  --y2w-blue-bg: rgba(29, 95, 168, 0.09);
+  --y2w-blue-border: rgba(29, 95, 168, 0.2);
+  --y2w-blue-glow: rgba(29, 95, 168, 0.13);
+
+  /* -- 显式覆盖（语义基准色，不靠规则推导） --------------------------------- */
+  --y2w-bg: #F7F8FA;
+  --y2w-bg-elevated: #EFF1F4;
+  --y2w-bg-card: #FFFFFF;
+  --y2w-bg-hover: #EDF0F3;
+  --y2w-bg-input: #FFFFFF;
+  --y2w-bg-inverse: #14181D;
+  --y2w-glass-bg: rgba(255,255,255,0.70);
+  --y2w-glass-bg-hover: rgba(255,255,255,0.90);
+  --y2w-panel-bg-solid: #FFFFFF;
+  --y2w-border-knock: #E4E8ED;
+  --y2w-control-off: #B4BCC6;
+  --y2w-autofill-bg: #FFFFFF;
+  --y2w-autofill-text: #3A4048;
+  --y2w-text: #3A4048;
+  --y2w-text-h: #14181D;
+  --y2w-text-muted: #616A76;
+  --y2w-text-dim: #4C545E;
+  --y2w-text-soft: #7C8593;
+  --y2w-text-muted-2: #6E7783;
+  --y2w-text-muted-3: #7C8593;
+  --y2w-text-bright: #242A31;
+  --y2w-text-bright-2: #2C333B;
+  --y2w-text-inverse: #FFFFFF;
+  --y2w-border: #E3E6EA;
+  --y2w-border-light: #D2D7DE;
+  --y2w-btn-bg: #FFFFFF;
+  --y2w-btn-bg-hover: #EDF0F3;
+  --y2w-green: #16803C;
+  --y2w-green-light: #1C9346;
+  --y2w-green-deep: #0F5A2A;
+  --y2w-green-bright: #0F5A2A;
+  --y2w-green-on: #FFFFFF;
+  --y2w-green-hover-text: #0A4522;
+  --y2w-on-green: #FFFFFF;
+  --y2w-green-text-1: #0F5A2A;
+  --y2w-green-text-2: #1C9346;
+  --y2w-green-text-3: #3B8F5B;
+  --y2w-green-text-dim: #569872;
+  --y2w-green-hi-1: #2EA455;
+  --y2w-green-hi-2: #4FB771;
+  --y2w-danger: #C43C31;
+  --y2w-danger-2: #AE342A;
+  --y2w-danger-light: #B34740;
+  --y2w-danger-lighter: #AC5049;
+  --y2w-danger-muted-text: #9C4A42;
+  --y2w-warning: #8F5E14;
+  --y2w-warning-2: #9A6613;
+  --y2w-status-waiting: #896814;
+  --y2w-info: #616A76;
+  --y2w-blue: #1D5FA8;
+  --y2w-blue-light: #3169A8;
+  --y2w-gold: #8A6C1F;
+  --y2w-gold-light: #8F7226;
+  --y2w-inset-hi-green: rgba(22,128,60,0.20);
+  --y2w-inset-hi-green-hover: rgba(22,128,60,0.28);
+  --y2w-inset-hi-danger: rgba(196,60,49,0.16);
+  --y2w-inset-hi-danger-hover: rgba(196,60,49,0.24);
+  --y2w-text-read-1: #0F5A2A;
+  --y2w-text-read-2: rgba(58,64,72,0.60);
+  --y2w-text-read-3: rgba(58,64,72,0.82);
+  --y2w-text-read-4: #4C545E;
+  --y2w-color-scheme: light;
+  --y2w-font-size: 14px;
+  --y2w-line-height: 1.65;
+  --y2w-letter-spacing: 0.01em;
+}

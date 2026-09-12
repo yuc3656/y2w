@@ -340,17 +340,17 @@ async function handleResetPassword() {
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 500px 400px at 30% 30%, rgba(42,219,92,0.08) 0%, transparent 70%),
-    radial-gradient(ellipse 400px 400px at 75% 75%, rgba(42,219,92,0.05) 0%, transparent 70%);
+    radial-gradient(ellipse 500px 400px at 30% 30%, var(--y2w-deco-1) 0%, transparent 70%),
+    radial-gradient(ellipse 400px 400px at 75% 75%, var(--y2w-deco-2) 0%, transparent 70%);
 }
 
 .login-card {
   width: 420px;
-  background: rgba(30,30,30,0.10);
-  border: 1px solid rgba(255,255,255,0.08);
+  background: var(--y2w-glass-bg);
+  border: 1px solid var(--y2w-border-soft);
   border-radius: var(--y2w-r-lg);
   padding: 36px 32px 28px;
-  box-shadow: 0 4px 20px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.05), 0 0 0 1px rgba(42,219,92,0.06);
+  box-shadow: 0 4px 20px var(--y2w-shadow-color), inset 0 1px 0 var(--y2w-bg-4), 0 0 0 1px var(--y2w-green-glow);
   position: relative;
   z-index: 1;
 }
@@ -379,10 +379,10 @@ async function handleResetPassword() {
   position: relative;
 }
 .brand-y {
-  color: rgba(255,255,255,0.9);
+  color: var(--y2w-text-w-90);
   font-size: 34px;
   z-index: 3;
-  text-shadow: 0 0 24px rgba(42,219,92,0.35);
+  text-shadow: 0 0 24px var(--y2w-green-ring-strong);
 }
 .brand-2 {
   color: var(--y2w-green);
@@ -393,7 +393,7 @@ async function handleResetPassword() {
   opacity: 0.85;
 }
 .brand-w {
-  color: rgba(255,255,255,0.7);
+  color: var(--y2w-text-w-70);
   font-size: 22px;
   z-index: 1;
   margin-left: -3px;
@@ -401,12 +401,12 @@ async function handleResetPassword() {
   opacity: 0.65;
 }
 .login-logo-row:hover .brand-y {
-  color: #fff;
-  text-shadow: 0 0 28px rgba(42,219,92,0.55);
+  color: var(--y2w-text-h);
+  text-shadow: 0 0 28px var(--y2w-green-ring-max);
 }
 .login-logo-row:hover .brand-2 {
   opacity: 1;
-  text-shadow: 0 0 14px rgba(42,219,92,0.35);
+  text-shadow: 0 0 14px var(--y2w-green-ring-strong);
 }
 .login-logo-row:hover .brand-w {
   opacity: 0.85;
@@ -428,8 +428,8 @@ async function handleResetPassword() {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.08);
+  background: var(--y2w-bg-3);
+  border: 1px solid var(--y2w-border-soft);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-text-h);
   font-size: 15px;
@@ -438,10 +438,10 @@ async function handleResetPassword() {
   transition: all var(--y2w-duration) var(--y2w-ease);
 }
 .guest-btn:hover:not(:disabled) {
-  border-color: rgba(42,219,92,0.4);
+  border-color: var(--y2w-green-border-hover);
   color: var(--y2w-green);
-  background: rgba(42,219,92,0.08);
-  box-shadow: 0 0 12px rgba(42,219,92,0.06);
+  background: var(--y2w-green-surface-soft);
+  box-shadow: 0 0 12px var(--y2w-green-glow);
 }
 .guest-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .guest-btn-vortex { animation: spinSmooth 8s linear infinite; }
@@ -464,17 +464,17 @@ async function handleResetPassword() {
 .auth-tabs {
   position: relative; display: flex;
   margin-bottom: 16px;
-  background: rgba(255,255,255,0.03);
+  background: var(--y2w-bg-2);
   border-radius: var(--y2w-r-sm);
   padding: 3px;
 }
 .auth-tab-slider {
   position: absolute; top: 3px; left: 3px;
   width: calc(100% / 3 - 2px); height: calc(100% - 6px);
-  background: rgba(255,255,255,0.08);
-  border: 1px solid rgba(255,255,255,0.12);
+  background: var(--y2w-bg-6);
+  border: 1px solid var(--y2w-border-stronger);
   border-radius: 6px;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -1px 0 rgba(255,255,255,0.04), 0 1px 4px rgba(0,0,0,0.15);
+  box-shadow: inset 0 1px 0 var(--y2w-bg-8), inset 0 -1px 0 var(--y2w-bg-3), 0 1px 4px var(--y2w-inset-lo);
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 0; pointer-events: none;
 }
@@ -498,7 +498,7 @@ async function handleResetPassword() {
 .login-mode-tabs {
   display: flex;
   margin-bottom: 12px;
-  background: rgba(255,255,255,0.03);
+  background: var(--y2w-bg-2);
   border-radius: var(--y2w-r-sm);
   padding: 2px;
 }
@@ -514,7 +514,7 @@ async function handleResetPassword() {
   transition: all var(--y2w-duration) var(--y2w-ease);
 }
 .login-mode-tab.active {
-  background: rgba(42,219,92,0.1);
+  background: var(--y2w-green-surface);
   color: var(--y2w-green);
 }
 
@@ -532,8 +532,8 @@ async function handleResetPassword() {
 .captcha-btn {
   white-space: nowrap;
   padding: 0 14px;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.06);
+  background: var(--y2w-bg-3);
+  border: 1px solid var(--y2w-glass-border);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-green);
   font-size: 13px;
@@ -541,24 +541,24 @@ async function handleResetPassword() {
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
 }
-.captcha-btn:hover:not(:disabled) { border-color: rgba(42,219,92,0.3); background: rgba(42,219,92,0.08); }
+.captcha-btn:hover:not(:disabled) { border-color: var(--y2w-green-border-strong); background: var(--y2w-green-surface-soft); }
 .captcha-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* 提交按钮 */
 .submit-btn {
   width: 100%;
   height: 42px;
-  background: rgba(42,219,92,0.12);
-  border: 1px solid rgba(42,219,92,0.30);
+  background: var(--y2w-green-muted);
+  border: 1px solid var(--y2w-green-border-strong);
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-green);
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;
   transition: all var(--y2w-duration) var(--y2w-ease);
-  box-shadow: 0 0 8px rgba(42,219,92,0.06), inset 0 1px 0 rgba(42,219,92,0.08);
+  box-shadow: 0 0 8px var(--y2w-green-glow), inset 0 1px 0 var(--y2w-deco-1);
 }
-.submit-btn:hover:not(:disabled) { background: rgba(42,219,92,0.18); border-color: rgba(42,219,92,0.45); color: #fff; box-shadow: 0 0 12px rgba(42,219,92,0.1), inset 0 1px 0 rgba(42,219,92,0.1); }
+.submit-btn:hover:not(:disabled) { background: var(--y2w-green-surface-hover); border-color: var(--y2w-green-border-active); color: var(--y2w-text-h); box-shadow: 0 0 12px var(--y2w-green-glow-strong), inset 0 1px 0 var(--y2w-green-glow-strong); }
 .submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 @keyframes spinSmooth {

@@ -1159,7 +1159,7 @@ onUnmounted(() => {
   position: relative;
   display: inline-flex;
   gap: 0;
-  background: rgba(255,255,255,0.03);
+  background: var(--y2w-bg-2);
   padding: 3px;
   border-radius: var(--y2w-r-sm);
   margin-left: 12px;
@@ -1170,13 +1170,13 @@ onUnmounted(() => {
   left: 3px;
   width: calc(50% - 3px);
   height: calc(100% - 6px);
-  background: rgba(255,255,255,0.08);
-  border: 1px solid rgba(255,255,255,0.12);
+  background: var(--y2w-bg-6);
+  border: 1px solid var(--y2w-border-stronger);
   border-radius: 6px;
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.12),
-    inset 0 -1px 0 rgba(255,255,255,0.04),
-    0 1px 4px rgba(0,0,0,0.15);
+    inset 0 1px 0 var(--y2w-bg-8),
+    inset 0 -1px 0 var(--y2w-bg-3),
+    0 1px 4px var(--y2w-inset-lo);
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 0;
   pointer-events: none;
@@ -1231,18 +1231,18 @@ onUnmounted(() => {
   width: 100%;
 }
 .url-input :deep(.el-input__wrapper) {
-  background: rgba(10,10,10,0.55) !important;
-  border: 1px solid rgba(255,255,255,0.06) !important;
+  background: var(--y2w-panel-bg-soft) !important;
+  border: 1px solid var(--y2w-glass-border) !important;
   box-shadow:
-    inset 0 2px 4px rgba(0,0,0,0.2),
-    inset 0 -1px 0 rgba(255,255,255,0.06) !important;
+    inset 0 2px 4px var(--y2w-shadow-color),
+    inset 0 -1px 0 var(--y2w-bg-5) !important;
 }
 .url-input :deep(.el-input__wrapper:hover),
 .url-input :deep(.el-input__wrapper.is-focus) {
-  border-color: rgba(255,255,255,0.10) !important;
+  border-color: var(--y2w-border-strong) !important;
   box-shadow:
-    inset 0 2px 4px rgba(0,0,0,0.2),
-    inset 0 -1px 0 rgba(255,255,255,0.06) !important;
+    inset 0 2px 4px var(--y2w-shadow-color),
+    inset 0 -1px 0 var(--y2w-bg-5) !important;
 }
 .url-input {
   flex: 1;
@@ -1265,10 +1265,10 @@ onUnmounted(() => {
   gap: 6px;
   padding: 8px 12px;
   margin-bottom: 12px;
-  background: rgba(230,162,60,0.12);
-  border: 1px solid rgba(230,162,60,0.25);
+  background: var(--y2w-warning-bg);
+  border: 1px solid var(--y2w-warning-border);
   border-radius: var(--y2w-r-sm);
-  color: #e6a23c;
+  color: var(--y2w-warning);
   font-size: 12px;
   font-weight: 500;
 }
@@ -1355,7 +1355,7 @@ onUnmounted(() => {
   justify-content: center;
   margin-top: 10px;
   padding-top: 14px;
-  border-top: 1px solid rgba(255,255,255,0.06);
+  border-top: 1px solid var(--y2w-glass-border);
 }
 
 .start-btn {
@@ -1368,12 +1368,12 @@ onUnmounted(() => {
   font-family: var(--y2w-font);
   letter-spacing: 0.06em;
   color: var(--y2w-green);
-  background: rgba(42,219,92,0.12);
-  border: 1px solid rgba(42,219,92,0.30);
+  background: var(--y2w-green-muted);
+  border: 1px solid var(--y2w-green-border-strong);
   border-radius: 20px;
   cursor: pointer;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 0 10px rgba(42,219,92,0.06), inset 0 1px 0 rgba(42,219,92,0.08);
+  box-shadow: 0 0 10px var(--y2w-green-glow), inset 0 1px 0 var(--y2w-deco-1);
   position: relative;
   overflow: hidden;
 }
@@ -1381,18 +1381,18 @@ onUnmounted(() => {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(135deg, rgba(255,255,255,0.06) 0%, transparent 50%);
+  background: linear-gradient(135deg, var(--y2w-grad-hi-3) 0%, transparent 50%);
   pointer-events: none;
 }
 .start-btn:hover:not(.is-disabled) {
-  background: rgba(42,219,92,0.18);
-  border-color: rgba(42,219,92,0.5);
-  color: #fff;
-  box-shadow: 0 0 20px rgba(42,219,92,0.15);
+  background: var(--y2w-green-surface-hover);
+  border-color: var(--y2w-green-border-active);
+  color: var(--y2w-text-h);
+  box-shadow: 0 0 20px var(--y2w-green-glow-mid);
 }
 .start-btn:active:not(.is-disabled) {
   transform: translateY(0);
-  box-shadow: 0 2px 12px rgba(42,219,92,0.12), inset 0 1px 0 rgba(42,219,92,0.1);
+  box-shadow: 0 2px 12px var(--y2w-green-glow-mid), inset 0 1px 0 var(--y2w-green-glow-strong);
 }
 .start-btn.is-disabled {
   opacity: 0.35;
@@ -1430,26 +1430,26 @@ onUnmounted(() => {
 .refresh-btn {
   margin-left: auto !important;
   font-size: 13px !important;
-  background: rgba(255,255,255,0.06) !important;
-  border: 1px solid rgba(255,255,255,0.10) !important;
+  background: var(--y2w-bg-5) !important;
+  border: 1px solid var(--y2w-border-strong) !important;
   border-radius: var(--y2w-r-sm) !important;
   color: var(--y2w-text) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.10),
-    inset 0 -1px 0 rgba(255,255,255,0.04),
-    inset 1px 0 0 rgba(255,255,255,0.04),
-    inset -1px 0 0 rgba(255,255,255,0.04),
-    0 1px 3px rgba(0,0,0,0.15) !important;
+    inset 0 1px 0 var(--y2w-inset-hi),
+    inset 0 -1px 0 var(--y2w-bg-3),
+    inset 1px 0 0 var(--y2w-bg-3),
+    inset -1px 0 0 var(--y2w-bg-3),
+    0 1px 3px var(--y2w-inset-lo) !important;
 }
 .refresh-btn:hover {
   color: var(--y2w-text-h) !important;
-  border-color: rgba(255,255,255,0.16) !important;
+  border-color: var(--y2w-border-strongest) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.14),
-    inset 0 -1px 0 rgba(255,255,255,0.06),
-    inset 1px 0 0 rgba(255,255,255,0.06),
-    inset -1px 0 0 rgba(255,255,255,0.06),
-    0 2px 6px rgba(0,0,0,0.2) !important;
+    inset 0 1px 0 var(--y2w-bg-8),
+    inset 0 -1px 0 var(--y2w-bg-5),
+    inset 1px 0 0 var(--y2w-bg-5),
+    inset -1px 0 0 var(--y2w-bg-5),
+    0 2px 6px var(--y2w-shadow-color) !important;
 }
 
 /* -- Table Cell Styles -- */
@@ -1463,10 +1463,10 @@ onUnmounted(() => {
   background: conic-gradient(
     from 0deg,
     transparent 0%,
-    #2ADB5C calc(var(--progress, 0%) - 15%),
-    #2ADB5C var(--progress, 0%),
-    rgba(255,255,255,0.08) var(--progress, 0%),
-    rgba(255,255,255,0.08) 100%
+    var(--y2w-green) calc(var(--progress, 0%) - 15%),
+    var(--y2w-green) var(--progress, 0%),
+    var(--y2w-grad-hi-4) var(--progress, 0%),
+    var(--y2w-grad-hi-4) 100%
   );
   animation: spinConic 1.2s linear infinite;
 }
@@ -1495,8 +1495,8 @@ onUnmounted(() => {
     from 0deg,
     transparent 0%,
     transparent 70%,
-    #2ADB5C 85%,
-    #2ADB5C 95%,
+    var(--y2w-green) 85%,
+    var(--y2w-green) 95%,
     transparent 100%
   );
   animation: spinConic 1.2s linear infinite;
@@ -1507,7 +1507,7 @@ onUnmounted(() => {
   position: absolute;
   inset: 1px;
   border-radius: calc(var(--y2w-r-sm) - 1px);
-  background: rgba(20, 22, 28, 0.85);
+  background: var(--y2w-panel-cool);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
@@ -1521,8 +1521,8 @@ onUnmounted(() => {
     from 0deg,
     transparent 0%,
     transparent 75%,
-    rgba(42,219,92,0.4) 90%,
-    rgba(42,219,92,0.4) 95%,
+    var(--y2w-green-grad-c) 90%,
+    var(--y2w-green-grad-c) 95%,
     transparent 100%
   );
 }
@@ -1564,7 +1564,7 @@ onUnmounted(() => {
   z-index: 1;
 }
 .status-badge.status-pending {
-  color: rgba(42,219,92,0.5);
+  color: var(--y2w-green-text-3);
   position: relative;
   z-index: 1;
 }
@@ -1584,21 +1584,21 @@ onUnmounted(() => {
 }
 .asr-y2w {
   color: var(--y2w-green);
-  background: rgba(42,219,92,0.1);
-  border: 1px solid rgba(42,219,92,0.2);
+  background: var(--y2w-green-surface);
+  border: 1px solid var(--y2w-green-border);
   box-shadow:
-    inset 0 1px 0 rgba(42,219,92,0.12),
-    inset 0 -1px 0 rgba(42,219,92,0.04),
-    0 1px 2px rgba(0,0,0,0.12);
+    inset 0 1px 0 var(--y2w-green-glow-mid),
+    inset 0 -1px 0 var(--y2w-green-glow-faint),
+    0 1px 2px var(--y2w-shadow-soft);
 }
 .asr-doubao {
-  color: #e6a23c;
-  background: rgba(230,162,60,0.1);
-  border: 1px solid rgba(230,162,60,0.2);
+  color: var(--y2w-warning);
+  background: var(--y2w-warning-bg-soft);
+  border: 1px solid var(--y2w-warning-border);
   box-shadow:
-    inset 0 1px 0 rgba(230,162,60,0.12),
-    inset 0 -1px 0 rgba(230,162,60,0.04),
-    0 1px 2px rgba(0,0,0,0.12);
+    inset 0 1px 0 var(--y2w-warning-glow-mid),
+    inset 0 -1px 0 var(--y2w-warning-glow-faint),
+    0 1px 2px var(--y2w-shadow-soft);
 }
 
 .error-text {
@@ -1633,11 +1633,11 @@ onUnmounted(() => {
   line-height: 1.4;
 }
 .type-upload {
-  background: rgba(153, 153, 153, 0.12);
+  background: var(--y2w-info-bg);
   color: var(--y2w-text-muted);
 }
 .type-url {
-  background: rgba(153, 153, 153, 0.12);
+  background: var(--y2w-info-bg);
   color: var(--y2w-text-muted);
 }
 
@@ -1687,52 +1687,52 @@ onUnmounted(() => {
 /* OSS 加速开关：复用文档集权限开关风格 */
 .oss-accel-toggle .el-switch { --el-switch-width: 52px; --el-switch-height: 26px; }
 .oss-accel-toggle .el-switch .el-switch__core {
-  background-color: rgba(255,255,255,0.06) !important;
-  border-color: rgba(255,255,255,0.08) !important;
+  background-color: var(--y2w-bg-5) !important;
+  border-color: var(--y2w-border-soft) !important;
 }
 .oss-accel-toggle .el-switch.is-checked .el-switch__core {
-  border-color: rgba(42,219,92,0.3) !important;
-  background-color: rgba(42,219,92,0.15) !important;
+  border-color: var(--y2w-green-border-strong) !important;
+  background-color: var(--y2w-green-surface-hover) !important;
 }
 .oss-accel-toggle .el-switch__label { color: var(--y2w-text-muted) !important; font-weight: 500; }
 .oss-accel-toggle .el-switch__label.is-active { color: var(--y2w-green) !important; }
 
 /* ASR 选框：Element Plus 2.14+ 用 el-select__wrapper 而非 el-input__wrapper */
 .asr-model-select .el-select__wrapper {
-  background: rgba(255,255,255,0.03) !important;
+  background: var(--y2w-bg-2) !important;
   box-shadow: none !important;
-  border: 1px solid rgba(255,255,255,0.06) !important;
+  border: 1px solid var(--y2w-glass-border) !important;
   border-radius: var(--y2w-r-sm) !important;
   min-height: 28px;
 }
 .asr-model-select .el-select__wrapper:hover {
   box-shadow: none !important;
-  border-color: rgba(255,255,255,0.10) !important;
+  border-color: var(--y2w-border-strong) !important;
 }
 .asr-model-select.is-focused .el-select__wrapper,
 .asr-model-select .el-select__wrapper.is-focused {
   box-shadow: none !important;
-  border-color: rgba(255,255,255,0.10) !important;
+  border-color: var(--y2w-border-strong) !important;
 }
 
 .el-select-dropdown {
-  background: rgba(10,10,10,0.93) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  background: var(--y2w-panel-bg) !important;
+  border: 1px solid var(--y2w-border-strong) !important;
 }
 .el-select-dropdown__item {
-  color: rgba(255, 255, 255, 0.8);
+  color: var(--y2w-text-w-80);
   padding: 0 12px !important;
 }
 .el-select-dropdown__item:hover,
 .el-select-dropdown__item.hover,
 .el-select-dropdown__item.is-hovering {
-  background: rgba(255, 255, 255, 0.08) !important;
+  background: var(--y2w-bg-6) !important;
   border-radius: 6px !important;
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.12),
-    inset 0 -1px 0 rgba(255,255,255,0.04),
-    0 0 0 1px rgba(255,255,255,0.12),
-    0 1px 4px rgba(0,0,0,0.15) !important;
+    inset 0 1px 0 var(--y2w-bg-8),
+    inset 0 -1px 0 var(--y2w-bg-3),
+    0 0 0 1px var(--y2w-bg-8),
+    0 1px 4px var(--y2w-inset-lo) !important;
 }
 .el-select-dropdown__item.selected {
   color: var(--y2w-green);
@@ -1742,7 +1742,7 @@ onUnmounted(() => {
 .dark-table {
   --y2w-bg-card: transparent;
   --y2w-bg-elevated: transparent;
-  --y2w-bg-hover: rgba(255,255,255,0.04);
+  --y2w-bg-hover: var(--y2w-bg-3);
 }
 .dark-table,
 .dark-table .el-table,
@@ -1765,41 +1765,41 @@ onUnmounted(() => {
 .dark-table .el-table__fixed th.el-table__cell,
 .dark-table th.el-table-fixed-column--right,
 .dark-table th.el-table-fixed-column--left {
-  background: #0a0a0a !important;
-  box-shadow: inset 1px 0 0 rgba(255,255,255,0.06) !important;
+  background: var(--y2w-panel-bg-solid) !important;
+  box-shadow: inset 1px 0 0 var(--y2w-bg-5) !important;
 }
 .dark-table .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell,
 .dark-table .el-table--striped .el-table__body tr.el-table__row--striped {
   background: transparent !important;
 }
 .dark-table .el-table__body tr:hover > td.el-table__cell {
-  background: rgba(255, 255, 255, 0.04) !important;
+  background: var(--y2w-bg-3) !important;
 }
 .dark-table .el-table td.el-table-fixed-column--right,
 .dark-table .el-table td.el-table-fixed-column--left,
 .dark-table .el-table__fixed-right td.el-table__cell,
 .dark-table .el-table__fixed td.el-table__cell {
-  background: rgba(10,10,10,0.93) !important;
-  box-shadow: inset 1px 0 0 rgba(255,255,255,0.06) !important;
+  background: var(--y2w-panel-bg) !important;
+  box-shadow: inset 1px 0 0 var(--y2w-bg-5) !important;
 }
 .dark-table .el-table--striped .el-table__body tr.el-table__row--striped td.el-table-fixed-column--right,
 .dark-table .el-table--striped .el-table__body tr.el-table__row--striped td.el-table-fixed-column--left,
 .dark-table .el-table--striped .el-table__fixed-right tr.el-table__row--striped td.el-table__cell,
 .dark-table .el-table--striped .el-table__fixed tr.el-table__row--striped td.el-table__cell {
-  background: rgba(10,10,10,0.93) !important;
+  background: var(--y2w-panel-bg) !important;
 }
 .dark-table .el-table__body tr:hover td.el-table-fixed-column--right,
 .dark-table .el-table__body tr:hover td.el-table-fixed-column--left,
 .dark-table .el-table__fixed-right tr:hover > td.el-table__cell,
 .dark-table .el-table__fixed tr:hover > td.el-table__cell {
-  background: rgba(20,20,20,0.96) !important;
+  background: var(--y2w-panel-bg-opaque) !important;
 }
 .dark-table .el-table th.el-table-fixed-column--right,
 .dark-table .el-table th.el-table-fixed-column--left,
 .dark-table .el-table__fixed-right th.el-table__cell,
 .dark-table .el-table__fixed th.el-table__cell {
-  background: rgba(10,10,10,0.93) !important;
-  box-shadow: inset 1px 0 0 rgba(255,255,255,0.06) !important;
+  background: var(--y2w-panel-bg) !important;
+  box-shadow: inset 1px 0 0 var(--y2w-bg-5) !important;
 }
 .dark-table .el-table__fixed-right-patch {
   background: transparent !important;
