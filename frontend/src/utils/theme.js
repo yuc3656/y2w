@@ -17,7 +17,8 @@ import api from './api'
 
 const STORAGE_KEY = 'y2w-theme'
 const CONFIG_KEY = 'theme'
-export const DEFAULT_THEME = 'night'
+/** 全新访客（以及 account 里没存过主题的人）拿到的外观。改这里等于改产品的第一屏。 */
+export const DEFAULT_THEME = 'read'
 
 /**
  * 五套主题。id 必须与 tokens.css 里 html[data-theme="..."] 的选择器一致；
@@ -26,7 +27,7 @@ export const DEFAULT_THEME = 'night'
  * mermaid 这类"自带明暗两套配色"的第三方层则靠它选分支（见 isDarkTheme）。
  */
 export const THEMES = [
-  { id: 'night', label: '暗夜', desc: '纯黑背景，绿色点缀。品牌默认外观。', dark: true, swatch: ['#000000', '#1E1E1E', '#2ADB5C'] },
+  { id: 'night', label: '暗夜', desc: '纯黑背景，绿色点缀。对比最强烈。', dark: true, swatch: ['#000000', '#1E1E1E', '#2ADB5C'] },
   { id: 'graphite', label: '石墨', desc: '中性深灰替代纯黑，收敛极端对比，久看更省力。', dark: true, swatch: ['#1B1D20', '#24272B', '#2ADB5C'] },
   { id: 'read', label: '阅读', desc: '暖米纸感，降低屏幕反光，适合长时间阅读长文。', dark: false, swatch: ['#F5F1E8', '#FDFBF6', '#197A3C'] },
   { id: 'eyecare', label: '护眼', desc: '豆沙绿淡彩底色，经典护眼配色，缓解干涩。', dark: false, swatch: ['#E0EAE0', '#F1F7F1', '#17703A'] },
@@ -52,7 +53,8 @@ export function normalizeTheme(id) {
  * initialize，都只有 dark/light 两档，它们读不到我们的令牌，只能靠这个布尔。
  * 我们自己写的样式一律直接用 var(--y2w-*)，不要调它 —— 那会把五套主题压成两套。
  *
- * 未知 id 按暗色处理：暗夜是品牌默认，猜错的代价最小。
+ * 未知 id 先经 normalizeTheme 落到默认主题，再取它的 dark 标记 —— 也就是跟着默认走，
+ * 默认改成浅色，这里对脏值就返回 false。
  */
 export function isDarkTheme(id = themeState.current) {
   return THEMES.find((t) => t.id === normalizeTheme(id))?.dark !== false
