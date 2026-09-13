@@ -1208,7 +1208,22 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   background: transparent !important;
 }
 
-.note-preview-shell :deep(.md-editor-preview-wrapper) {
+/* 阅读态的正文留白。**必须打在这儿，不能打在 .md-editor-preview-wrapper 上** ——
+   两个原因叠在一起：
+
+   1. MdPreview 根本不渲染 wrapper。它是 `.md-editor > .md-editor-preview` 两层，
+      wrapper 只有 MdEditor 的分栏视图才有。原来那条 `:deep(.md-editor-preview-wrapper)`
+      选择器写得没错，但页面里没有这个元素 —— **不报错，静默失效**，
+     于是正文四边直接贴住 .note-preview-shell 的边框。
+   2. 库还刻意把阅读态的 padding 归零了（style.css:853）：
+        .md-editor-previewOnly .md-editor-preview { padding-block: 0; padding-inline: 0 }
+      `.md-editor-previewOnly` 是 MdPreview 挂在根上的类，这条就是冲着阅读态来的，
+      它假定使用方自己套一层带内边距的容器 —— 那一层就是我们这个 shell。
+
+   特异性：本块带 scoped 属性，`.note-preview-shell[data-v-x] .md-editor-preview` 是
+   (0,3,0)，压过库那条 (0,2,0)。编辑器侧不受影响：那里没有 .md-editor-previewOnly，
+   库自己给的 10/20px 内边距照常生效。 */
+.note-preview-shell :deep(.md-editor-preview) {
   padding: 20px 24px !important;
   min-height: 220px;
 }
@@ -1360,7 +1375,8 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
     flex-wrap: nowrap;
     overflow-x: auto;
   }
-  .note-preview-shell :deep(.md-editor-preview-wrapper) {
+  /* 同上，要打在 .md-editor-preview 上（wrapper 在阅读态不存在） */
+  .note-preview-shell :deep(.md-editor-preview) {
     padding: 16px !important;
   }
   .note-tab-label {

@@ -57,8 +57,13 @@
           </div>
         </div>
 
-        <!-- 右侧用户菜单 -->
-        <div class="header-right">
+        <!-- 右侧分两段，桌面端连着排成一排，手机上待遇不同：
+
+             .header-actions —— 主题 / 阅读历史 / 反馈。手机（竖屏与横屏）整组收进
+             「更多」按钮拉出的下行（.header-actions.is-collapsed.is-open）。
+             .header-right  —— 额度电池 / 用户下拉 / 登录。**任何时候都留在页眉上**：
+             额度是随时要瞄一眼的状态，用户菜单是身份入口，两者都不该多点一次才看得见。 -->
+        <div class="header-actions" ref="headerActionsEl" :class="{ 'is-collapsed': collapseActions, 'is-open': actionsOpen }">
           <!-- 主题切换：访客也需要，所以放在 authState.user 判断之外 -->
           <el-popover
             v-model:visible="themePopover"
@@ -92,6 +97,7 @@
             <template #reference>
               <button class="theme-header-btn" title="切换外观" aria-label="切换外观">
                 <el-icon><Brush /></el-icon>
+                <span class="theme-label">主题</span>
               </button>
             </template>
           </el-popover>
@@ -103,7 +109,33 @@
               <span class="feedback-label">反馈</span>
               <span v-if="feedbackUnread" class="feedback-header-badge">{{ feedbackUnread > 99 ? '99+' : feedbackUnread }}</span>
             </button>
+          </template>
+        </div>
 
+        <!-- 手机聚合按钮：位置**在 .header-right 左边**，所以手机上读起来是
+             … 游客转正 | 更多 | 额度电池 | 个人中心 —— 个人中心永远是最右一个。
+             桌面端它 display:none，不占位也不进 tab 序列，放在这儿对桌面没有影响。
+
+             它自己不带任何功能，只是 .header-actions 那一组的开关 —— 按钮本体还是
+             原来那些，不另做一套，所以不存在两处要同步维护的问题。
+
+             未登录时不出现（见 collapseActions）：那时这一组里只有一个主题按钮，
+             用一个按钮去收另一个按钮纯属多余。 -->
+        <button
+          v-if="collapseActions"
+          ref="actionsToggleEl"
+          class="header-actions-toggle"
+          :class="{ 'is-open': actionsOpen }"
+          :aria-expanded="actionsOpen"
+          title="更多操作"
+          aria-label="更多操作"
+          @click="actionsOpen = !actionsOpen"
+        >
+          <el-icon><MoreFilled /></el-icon>
+        </button>
+
+        <div class="header-right">
+          <template v-if="authState.user">
             <!-- 额度电池 -->
             <el-popover
               ref="quotaPopoverRef"
@@ -175,6 +207,9 @@
 
             <el-dropdown trigger="click" @command="handleCommand">
               <span class="user-trigger">
+                <!-- 手机上名字让位给这个头像图标（见下面的媒体查询）：
+                     名字 + 用户类型标签 + 箭头在 360px 的页眉里放不下 -->
+                <el-icon class="user-avatar"><User /></el-icon>
                 <span class="user-name">{{ authState.user.display_name }}</span>
                 <el-tag
                   class="user-type-tag"
@@ -230,7 +265,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, User, SwitchButton, Search, Compass, Collection, ChatDotRound, Brush, Select } from '@element-plus/icons-vue'
+import { ArrowDown, User, SwitchButton, Search, Compass, Collection, ChatDotRound, Brush, Select, MoreFilled } from '@element-plus/icons-vue'
 import { authState, fetchCurrentUser, logout, requireLogin } from './utils/auth'
 import { THEMES, themeState, setTheme } from './utils/theme'
 import { loadCaptchaConfig } from './utils/captcha'
@@ -382,6 +417,30 @@ function copyShare() {
   }
 }
 
+/* ---------- 竖屏聚合按钮 ----------
+   只控制 .header-actions 那一组展开与否。之所以能在「桌面/竖屏」之间只写一份模板：
+   按钮的**排布**由 CSS 媒体查询决定（竖屏脱离页眉、绝对定位到下方），
+   这个 ref 只管**开合**，与视口尺寸无关。
+
+   只有登录后才收：未登录时那一组里只剩主题按钮，收起来等于用一个按钮换另一个。 */
+const collapseActions = computed(() => !!authState.user)
+const actionsOpen = ref(false)
+const actionsToggleEl = ref(null)
+const headerActionsEl = ref(null)
+
+// 点了行内的按钮跳走之后要收起来，否则回来还开着
+watch(() => route.path, () => { actionsOpen.value = false })
+
+/* 点行外收起。这一行是浮在正文上方的，只能靠再点一次按钮才关会显得很糙。
+   要判**两处**：开关按钮本身，以及这一行自己 —— 否则点按钮会先开再被这里关掉
+   （同一次点击冒泡到 document），点行内按钮也会立刻收起、来不及触发跳转。 */
+function onDocumentClick(e) {
+  if (!actionsOpen.value) return
+  if (actionsToggleEl.value?.contains(e.target)) return
+  if (headerActionsEl.value?.contains(e.target)) return
+  actionsOpen.value = false
+}
+
 /* ---------- 主题切换 ---------- */
 const themePopover = ref(false)
 
@@ -444,9 +503,11 @@ onMounted(async () => {
   document.addEventListener('visibilitychange', onVisibilityChange)
 
   window.addEventListener('auth:unauthorized', onUnauthorized)
+  document.addEventListener('click', onDocumentClick)
 })
 
 onUnmounted(() => {
+  document.removeEventListener('click', onDocumentClick)
   clearInterval(feedbackTimer)
   window.removeEventListener('auth:unauthorized', onUnauthorized)
   window.removeEventListener('feedback:read', onFeedbackRead)
@@ -638,11 +699,21 @@ watch(() => authState.user, (newUser) => {
 .nav-icon { display: none; }
 .nav-text { display: inline; }
 
-/* 右侧用户菜单 */
+/* 右栏第一段：会被竖屏收起来的那组（主题 / 阅读历史 / 反馈）。
+   桌面端它俩是连着的一排，所以 .header-right 用 margin-left 补上组间的 8px ——
+   两段之间没有共同父元素可以挂 gap。 */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 右栏第二段：任何视口都留在页眉上的那组（额度电池 / 用户下拉 / 登录） */
 .header-right {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-left: 8px;
 }
 
 .feedback-header-btn {
@@ -684,12 +755,15 @@ watch(() => authState.user, (newUser) => {
 }
 
 /* ---- 主题切换 ---- */
+/* 与 .feedback-header-btn 同款：图标 + 中文名。原来是 28×28 的纯图标方块，
+   改成带文字是因为竖屏聚合行是一整行、放得下；既然两个形态要共用一份模板，
+   桌面端也一起带上文字，省得同一颗按钮两副面孔。 */
 .theme-header-btn {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 28px;
+  gap: 5px;
   height: 28px;
+  padding: 0 9px;
   color: var(--y2w-text);
   background: var(--y2w-bg-3);
   border: 1px solid var(--y2w-border-soft);
@@ -698,6 +772,34 @@ watch(() => authState.user, (newUser) => {
   transition: all var(--y2w-duration) var(--y2w-ease);
 }
 .theme-header-btn:hover {
+  color: var(--y2w-text-h);
+  border-color: var(--y2w-green-border);
+  background: var(--y2w-green-surface-soft);
+}
+.theme-label { font-size: 12px; }
+
+/* ---- 竖屏聚合按钮 ----
+   皮与 .theme-header-btn 同款（但它是个纯图标方块：它是开关，不是功能按钮，
+   没有名字可标）。**默认 display:none** —— 只有竖屏媒体查询里才显示，
+   所以桌面端它既不占位也进不了 tab 序列。 */
+.header-actions-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  /* 它是页眉的逃生口 —— 页眉挤的时候 flex 默认会先把它压扁（实测 667px 下被压到
+     16px），那就正好把唯一的出口挤没了。钉住不让缩。 */
+  flex-shrink: 0;
+  height: 28px;
+  color: var(--y2w-text);
+  background: var(--y2w-bg-3);
+  border: 1px solid var(--y2w-border-soft);
+  border-radius: var(--y2w-r-sm);
+  cursor: pointer;
+  transition: all var(--y2w-duration) var(--y2w-ease);
+}
+.header-actions-toggle:hover,
+.header-actions-toggle.is-open {
   color: var(--y2w-text-h);
   border-color: var(--y2w-green-border);
   background: var(--y2w-green-surface-soft);
@@ -764,6 +866,11 @@ watch(() => authState.user, (newUser) => {
 }
 .user-trigger:hover {
   color: var(--y2w-text-h);
+}
+
+/* 桌面端不出现 —— 那是手机（≤800 或横屏矮视口）专用的紧凑形态，见下面的媒体查询 */
+.user-avatar {
+  display: none;
 }
 
 .user-name {
@@ -1014,9 +1121,139 @@ watch(() => authState.user, (newUser) => {
   .feedback-label { display: none; }
 }
 
-/* 手机竖屏空间有限：页眉只保留阅读历史入口，反馈仍可从桌面端访问。 */
+/* ---- 页眉装不下时：主题 / 阅读历史 / 反馈 收进一个聚合按钮 ----
+   做法是**只改排布，不重做按钮**：.header-actions 那一组脱离页眉的横向 flex，
+   变成绝对定位到页眉正下方的一行。所以按钮本体一个没变，也没有第二份需要同步维护的
+   模板 —— 开合只由 actionsOpen 控制。
+
+   **额度电池与用户下拉不在这一组里**（它们在 .header-right，见上面的分栏注释）：
+   这两个是任何时候都必须一眼看到的，收进二级菜单等于每次都要多点一下。
+
+   页眉是 position:sticky，本身就是定位元素，所以这里的 top:100% 直接落到页眉下沿。
+   左栏（logo + 导航）与中栏（游客转正 / 认证手机号）不受影响，照常留在页眉上。
+
+   ---- 什么时候收：**窄** 或 **横屏的手机**，两个条件取或 ----
+
+   1. max-width: 800px —— 竖屏手机（360~430）和窄窗口。这一条管竖屏。
+   2. (orientation:landscape) and (max-height:500px) and (max-width:1024px)
+      —— 横屏手机。**它们的宽度是 640~932，全都大于 800**，只按宽度一颗也够不着。
+      但横屏手机有个比宽度更稳的特征：**矮**，高度只有 360~430。按高度认不用去
+      枚举机型宽度，也不会有「下一个机型又超了」。后面那个 1024 是挡住「又宽又矮」
+      的桌面窗口（1600×450 那种）—— 它宽度管够，不该被收。
+
+   （原来只写了 (max-width:640px) and (orientation:portrait)，横屏整个漏在外面。
+   两个条件取或之后也没有洞：窄竖屏窗口照样被第 1 条够到。）
+
+   ---- 横屏为什么也得收：它看着「没溢出」，那是被压瘪换来的 ----
+
+   横屏那一段本来走的是整套桌面页眉。它的右边界**一直在视口内**，所以只量
+   「有没有溢出」会得出「装得下」的结论 —— 而真相是 flex 把按钮压小了。
+   被压瘪的按钮右边界当然缩回视口内，那个指标根本看不见挤压。
+
+   改成逐颗按钮量「实际宽 / 自然宽」（自然宽 = 把节点 clone 到一条不设宽的离屏
+   flex 里量），844×390 下：
+
+     主题 50/62   历史 52/66   反馈 51/63   用户名 133/145      ← 四颗全在挨压
+
+   按钮里那个「图标 + 中文名」就是被挤成一团的样子。所以判断依据是
+   「每颗按钮有没有到自己的自然宽」，不是右边界。
+
+   ---- 为什么这一档还必须动用户名 ----
+
+   光把那一组收走是**不够**的，这点容易想错：三颗按钮自然宽 208px，但 667px 下
+   flex 早就把它们压瘪了，所以「聚合省下 216px」实际只兑现一小部分。
+   真正占宽的是 .user-name 的 120px 上限 —— 换成头像（.user-name 藏起来、
+   .user-avatar 露出来）才让得动；角色标签也跟着收（≤640 本来就收，这里对齐）。
+
+   收完的实测（页眉右边界 / 视口，逐颗按钮都到自然宽）：
+     · 390×844 竖屏  376/390      · 844×390  818/844
+     · 640×360       624/640      · 896×414  870/896
+     · 667×375       641/667      · 932×430  906/932
+     · 736×414       710/736
+   展开那一行（三颗按钮恢复「图标 + 中文名」）：行盒 225px，最靠右 918/932，
+   不换行、三颗全是自然宽。
+   1024×600 与 1280×800 走原来那套桌面页眉，逐项与改动前一致。 */
+@media (max-width: 800px),
+       (orientation: landscape) and (max-height: 500px) and (max-width: 1024px) {
+  .user-avatar { display: inline-flex; font-size: 16px; }
+  .user-name { display: none; }
+  /* 名字让位给头像之后，这一格里只剩「角色标签」一处文字，而它正是 641~800 段
+     唯一还会被压的东西：实测 667×375 下 .user-trigger 61/73，被压掉 12px。
+     标签在 ≤640 本来就藏（见下面那条 max-width:640），这里把它对齐到同一档 ——
+     角色在头像下拉里一直看得到，页眉上不值得为它把这一格撑到会变形的宽度。 */
+  .user-type-tag { display: none; }
+  .user-trigger { gap: 4px; }
+  /* 聚合行在窄屏是一整行，宽度管够，所以行内按钮恢复成 PC 那种「图标 + 中文名」。
+     ≤640px 那两条规则本来把它们压成 28px 的纯图标方块（挤在页眉上时是必要的）：
+       App.vue               .feedback-header-btn { width:28px; padding:0; ... }
+       ReadingHistoryPopover .history-header-btn  { width:28px; padding:0; ... }
+     在行内要逐条还回去。只放回文字、不还尺寸的话，文字会被塞进 28px 的盒子里
+     溢出 —— 看起来就是"挤压变形"。 */
+  .header-actions.is-collapsed.is-open .theme-header-btn,
+  .header-actions.is-collapsed.is-open .history-header-btn,
+  .header-actions.is-collapsed.is-open .feedback-header-btn {
+    width: auto;
+    padding: 0 9px;
+  }
+  /* 历史那两条规则在 ReadingHistoryPopover.vue 里、选择器带 data-v 哈希，
+     所以这里要写到三段才压得过它（App 的 <style> 不是 scoped，自身没有哈希）。 */
+  .header-actions.is-collapsed.is-open .history-header-btn span,
+  .header-actions.is-collapsed.is-open .feedback-label { display: inline; }
+  /* 反过来，未登录时 .header-actions 没有「更多」可收、是平铺在页眉上的，
+     那一态下页眉塞不下带文字的主题按钮，只留图标。 */
+  .header-actions:not(.is-collapsed) .theme-label { display: none; }
+
+  /* 只有登录后才收（collapseActions）；未登录时这一组只有一个主题按钮，
+     不挂 .is-collapsed，于是照常平铺在页眉上 */
+  .header-actions.is-collapsed { display: none; }
+  .header-actions-toggle { display: inline-flex; margin-left: 8px; }
+
+  .header-actions.is-collapsed.is-open {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    position: absolute;
+    top: 100%;
+    right: 8px;
+    max-width: calc(100vw - 16px);
+    box-sizing: border-box;
+    padding: 8px;
+    background: var(--y2w-surface-1);
+    border: 1px solid var(--y2w-border-strong);
+    border-radius: var(--y2w-r-md);
+    box-shadow: 0 12px 32px var(--y2w-shadow-heavy-2);
+    z-index: 11;
+  }
+}
+
+/* ---- 手机竖屏的额外瘦身 ----
+   上面那条已经把三颗按钮收走、用户名换成了头像，但竖屏只有 374px 可用
+   （390 减去两侧 8px 内边距），光靠那一条仍差得远：差额主要压在搜索框（120px）、
+   额度电池（39px）和导航文字上。所以这几处还要各自让一步 ——
+   都是"缩"不是"藏"，图标和点击区都还在。
+
+   横屏不走这一档 —— 它宽度够（640~932），聚合 + 头像之后就装下了，
+   没必要把电池压成细条。 */
 @media (max-width: 640px) and (orientation: portrait) {
-  .feedback-header-btn { display: none; }
+  /* 四处各收一点，给下面的图标化腾地方 */
+  .app-header { padding: 0 8px; }
+  .header-nav { margin-left: 8px; }
+  .nav-link { width: 32px; }
+
+  /* 搜索框在竖屏一律让位。游客和未认证用户本来就已被 hideSearchOnMobile 隐掉，
+     这里把认证手机号的用户也一并收掉 —— 120px 是页眉里最贵的一项。
+     代价：手机竖屏上不能直接搜，得进列表页再搜。 */
+  .header-search { display: none; }
+  /* 搜索框没了，.header-search-area 在竖屏就是个空盒子，它那 6px 右边距成了死空间 */
+  .header-search-area { margin-right: 0; }
+
+  /* 额度电池 39px → 21px：只留电池条，百分比文字去掉。
+     它本来就只在这一处显示，而细条本身仍然一眼能看出剩多少。 */
+  .battery-body { width: 18px; height: 12px; }
+  .battery-text { display: none; }
+  .battery-cap { height: 5px; }
 }
 </style>
 
