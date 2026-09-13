@@ -22,13 +22,15 @@ export const DEFAULT_THEME = 'night'
 /**
  * 五套主题。id 必须与 tokens.css 里 html[data-theme="..."] 的选择器一致；
  * swatch 三个色块依次是 背景 / 卡片 / 品牌色，用于切换入口的预览小样。
+ * dark 标记该主题属于暗色系 —— 我们自己只用它做样式判断，md-editor-v3 和
+ * mermaid 这类"自带明暗两套配色"的第三方层则靠它选分支（见 isDarkTheme）。
  */
 export const THEMES = [
-  { id: 'night', label: '暗夜', desc: '纯黑背景，绿色点缀。品牌默认外观。', swatch: ['#000000', '#1E1E1E', '#2ADB5C'] },
-  { id: 'graphite', label: '石墨', desc: '中性深灰替代纯黑，收敛极端对比，久看更省力。', swatch: ['#1B1D20', '#24272B', '#2ADB5C'] },
-  { id: 'read', label: '阅读', desc: '暖米纸感，降低屏幕反光，适合长时间阅读长文。', swatch: ['#F5F1E8', '#FDFBF6', '#197A3C'] },
-  { id: 'eyecare', label: '护眼', desc: '豆沙绿淡彩底色，经典护眼配色，缓解干涩。', swatch: ['#E0EAE0', '#F1F7F1', '#17703A'] },
-  { id: 'light', label: '亮白', desc: '中性亮色，干净无偏色。适合白天明亮环境。', swatch: ['#F7F8FA', '#FFFFFF', '#16803C'] },
+  { id: 'night', label: '暗夜', desc: '纯黑背景，绿色点缀。品牌默认外观。', dark: true, swatch: ['#000000', '#1E1E1E', '#2ADB5C'] },
+  { id: 'graphite', label: '石墨', desc: '中性深灰替代纯黑，收敛极端对比，久看更省力。', dark: true, swatch: ['#1B1D20', '#24272B', '#2ADB5C'] },
+  { id: 'read', label: '阅读', desc: '暖米纸感，降低屏幕反光，适合长时间阅读长文。', dark: false, swatch: ['#F5F1E8', '#FDFBF6', '#197A3C'] },
+  { id: 'eyecare', label: '护眼', desc: '豆沙绿淡彩底色，经典护眼配色，缓解干涩。', dark: false, swatch: ['#E0EAE0', '#F1F7F1', '#17703A'] },
+  { id: 'light', label: '亮白', desc: '中性亮色，干净无偏色。适合白天明亮环境。', dark: false, swatch: ['#F7F8FA', '#FFFFFF', '#16803C'] },
 ]
 
 const VALID = new Set(THEMES.map((t) => t.id))
@@ -41,6 +43,19 @@ export const themeState = reactive({
 /** 主题 id 是否合法，非法一律退回默认，避免脏值把页面变成无样式状态 */
 export function normalizeTheme(id) {
   return VALID.has(id) ? id : DEFAULT_THEME
+}
+
+/**
+ * 该主题是否属于暗色系。默认参数读当前主题。
+ *
+ * 存在的意义是给**第三方层**选分支：md-editor-v3 的 `theme` prop、mermaid 的
+ * initialize，都只有 dark/light 两档，它们读不到我们的令牌，只能靠这个布尔。
+ * 我们自己写的样式一律直接用 var(--y2w-*)，不要调它 —— 那会把五套主题压成两套。
+ *
+ * 未知 id 按暗色处理：暗夜是品牌默认，猜错的代价最小。
+ */
+export function isDarkTheme(id = themeState.current) {
+  return THEMES.find((t) => t.id === normalizeTheme(id))?.dark !== false
 }
 
 /** 读 localStorage 缓存。隐私模式下 localStorage 会抛异常，静默降级。 */

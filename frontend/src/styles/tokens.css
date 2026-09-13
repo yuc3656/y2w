@@ -251,6 +251,16 @@
   --y2w-overlay-6: rgba(0, 0, 0, 0.58);
   --y2w-overlay-7: rgba(0, 0, 0, 0.70);
 
+  /* -- 内容排版层（Markdown 预览：代码块 / 表格斑马纹 / 引用块） ---------------
+     三者都是"叠在卡片上的浅淡层"，取值形态与 --y2w-bg-1..11 同一档 alpha：
+     暗色下往白里叠，浅色主题下由 gen-themes.mjs 整体翻成往墨色压 ——
+     它是靠"白色 + 低 alpha"这个形态判的，不看名字，所以新加的三个能自动跟上。
+     不复用 --y2w-bg-N 而要单给名字：它们是**有语义的排版位置**。以后想把
+     "代码块比表格斑马纹再深一档"单独调掉，改这里就行，不会牵动全局叠加阶梯。 */
+  --y2w-code-bg:      rgba(255, 255, 255, 0.06);
+  --y2w-table-stripe: rgba(255, 255, 255, 0.03);
+  --y2w-quote-bg:     rgba(255, 255, 255, 0.04);
+
   /* -- 渐变色标（黑 / 白 / 内高光） ------------------------------------------ */
   --y2w-grad-dark-1:    rgba(0, 0, 0, 0.15);
   --y2w-grad-dark-2:    rgba(0, 0, 0, 0.30);
@@ -481,6 +491,9 @@ html[data-theme="graphite"] {
   --y2w-overlay-5: rgba(0, 0, 0, 0.55);
   --y2w-overlay-6: rgba(0, 0, 0, 0.58);
   --y2w-overlay-7: rgba(0, 0, 0, 0.7);
+  --y2w-code-bg: rgba(255, 255, 255, 0.06);
+  --y2w-table-stripe: rgba(255, 255, 255, 0.03);
+  --y2w-quote-bg: rgba(255, 255, 255, 0.04);
   --y2w-grad-dark-1: rgba(0, 0, 0, 0.15);
   --y2w-grad-dark-2: rgba(0, 0, 0, 0.3);
   --y2w-grad-hi-1: rgba(255, 255, 255, 0.01);
@@ -678,6 +691,9 @@ html[data-theme="read"] {
   --y2w-overlay-5: rgba(90, 75, 45, 0.55);
   --y2w-overlay-6: rgba(90, 75, 45, 0.58);
   --y2w-overlay-7: rgba(90, 75, 45, 0.7);
+  --y2w-code-bg: rgba(90, 75, 45, 0.06);
+  --y2w-table-stripe: rgba(90, 75, 45, 0.03);
+  --y2w-quote-bg: rgba(90, 75, 45, 0.04);
   --y2w-grad-dark-1: rgba(90, 75, 45, 0.15);
   --y2w-grad-dark-2: rgba(90, 75, 45, 0.3);
   --y2w-grad-hi-1: rgba(255, 255, 255, 0.01);
@@ -896,6 +912,9 @@ html[data-theme="eyecare"] {
   --y2w-overlay-5: rgba(45, 70, 45, 0.55);
   --y2w-overlay-6: rgba(45, 70, 45, 0.58);
   --y2w-overlay-7: rgba(45, 70, 45, 0.7);
+  --y2w-code-bg: rgba(45, 70, 45, 0.06);
+  --y2w-table-stripe: rgba(45, 70, 45, 0.03);
+  --y2w-quote-bg: rgba(45, 70, 45, 0.04);
   --y2w-grad-dark-1: rgba(45, 70, 45, 0.15);
   --y2w-grad-dark-2: rgba(45, 70, 45, 0.3);
   --y2w-grad-hi-1: rgba(255, 255, 255, 0.01);
@@ -1114,6 +1133,9 @@ html[data-theme="light"] {
   --y2w-overlay-5: rgba(20, 24, 29, 0.55);
   --y2w-overlay-6: rgba(20, 24, 29, 0.58);
   --y2w-overlay-7: rgba(20, 24, 29, 0.7);
+  --y2w-code-bg: rgba(20, 24, 29, 0.06);
+  --y2w-table-stripe: rgba(20, 24, 29, 0.03);
+  --y2w-quote-bg: rgba(20, 24, 29, 0.04);
   --y2w-grad-dark-1: rgba(20, 24, 29, 0.15);
   --y2w-grad-dark-2: rgba(20, 24, 29, 0.3);
   --y2w-grad-hi-1: rgba(255, 255, 255, 0.01);

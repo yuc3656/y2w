@@ -70,7 +70,7 @@
             v-model="draft"
             class="note-md-editor"
             language="zh-CN"
-            theme="dark"
+            :theme="mdTheme"
             preview-theme="default"
             code-theme="atom"
             :sanitize="sanitizeMarkdownHtml"
@@ -117,7 +117,7 @@
               :editor-id="notePreviewId"
               :model-value="activeNote.content"
               language="zh-CN"
-              theme="dark"
+              :theme="mdTheme"
               preview-theme="default"
               code-theme="atom"
               :sanitize="sanitizeMarkdownHtml"
@@ -174,7 +174,7 @@
             v-if="catalogHasHeadings"
             :editor-id="notePreviewId"
             :scroll-element="catalogScrollElement"
-            theme="dark"
+            :theme="mdTheme"
             :offset-top="84"
             :scroll-element-offset-top="76"
             :catalog-max-depth="4"
@@ -200,13 +200,85 @@ import 'md-editor-v3/lib/style.css'
 import mermaid from 'mermaid'
 import draggable from 'vuedraggable'
 import api from '../utils/api.js'
+import { isDarkTheme } from '../utils/theme.js'
 
-// Mermaid 暗色主题
-mermaid.initialize({ theme: 'dark', themeVariables: { fontSize: '14px' } })
+/* ---------------- Mermaid ----------------
+   取色一律从当前主题的令牌读，不用 mermaid 自带的 'default'/'dark' 调色板 ——
+   后者是它自己的配色，跟我们的五套主题都对不上。
+   只有 theme:'base' 会完整采纳下面这组 themeVariables。
+
+   为什么用 config({ mermaidConfig }) 而不是自己调 mermaid.initialize 了事：
+   md-editor-v3 在 theme prop 变化时会**用它自己写死的配置覆盖**我们的 ——
+   dark 分支只给 { theme:'dark' }（连 fontSize 都没有），light 分支给一套写死的
+   白灰变量。而 theme prop 翻转恰恰是唯一能让已渲染的图重画的途径（它内部会先清
+   mermaid 缓存再重新 initialize），所以那个覆盖点必须接管。mermaidConfig 就是
+   库为此留的钩子，默认是恒等函数。 */
+function mermaidVars() {
+  const cs = getComputedStyle(document.documentElement)
+  const v = (n) => cs.getPropertyValue(n).trim()
+  const text = v('--y2w-text')
+  return {
+    fontSize: '14px',
+    background: v('--y2w-bg-card'),
+    primaryColor: v('--y2w-bg-elevated'),
+    primaryTextColor: text,
+    primaryBorderColor: v('--y2w-border-light'),
+    secondaryColor: v('--y2w-bg-hover'),
+    secondaryTextColor: text,
+    secondaryBorderColor: v('--y2w-border'),
+    tertiaryColor: v('--y2w-bg-input'),
+    tertiaryTextColor: text,
+    tertiaryBorderColor: v('--y2w-border'),
+    lineColor: v('--y2w-border-light'),
+    textColor: text,
+    titleColor: v('--y2w-text-h'),
+    mainBkg: v('--y2w-bg-elevated'),
+    nodeBorder: v('--y2w-border-light'),
+    nodeTextColor: text,
+    clusterBkg: v('--y2w-bg-elevated'),
+    clusterBorder: v('--y2w-border'),
+    edgeLabelBackground: v('--y2w-bg-card'),
+    // 时序图
+    actorBkg: v('--y2w-bg-elevated'),
+    actorBorder: v('--y2w-border-light'),
+    actorTextColor: text,
+    actorLineColor: v('--y2w-border-light'),
+    signalColor: v('--y2w-border-light'),
+    signalTextColor: text,
+    labelBoxBkgColor: v('--y2w-bg-elevated'),
+    labelBoxBorderColor: v('--y2w-border-light'),
+    labelTextColor: text,
+    loopTextColor: text,
+    noteBkgColor: v('--y2w-bg-hover'),
+    noteBorderColor: v('--y2w-border-light'),
+    noteTextColor: text,
+    // 状态图 / 类图
+    altBackground: v('--y2w-bg-hover'),
+    // 饼图 / 象限图等，用品牌色打头
+    pie1: v('--y2w-green'),
+    pie2: v('--y2w-green-bright'),
+    pie3: v('--y2w-border-light'),
+    pie4: v('--y2w-warning'),
+    // 用对比色画"当前/激活"节点，比全部同色可读
+    activeTaskBkgColor: v('--y2w-bg-hover'),
+    activeTaskBorderColor: v('--y2w-green-border'),
+    doneTaskBkgColor: v('--y2w-bg-elevated'),
+    doneTaskBorderColor: v('--y2w-border'),
+  }
+}
+
+const MERMAID_MERGE = (cfg) => ({
+  ...cfg,                                    // 保留库给的 startOnLoad 等
+  theme: 'base',
+  themeVariables: { ...cfg.themeVariables, ...mermaidVars() },
+})
+
+mermaid.initialize(MERMAID_MERGE({ startOnLoad: false }))
 config({
   editorExtensions: {
     mermaid: { instance: mermaid },
   },
+  mermaidConfig: MERMAID_MERGE,
 })
 
 const MAX_NOTE_BYTES = 1024 * 1024
@@ -216,6 +288,12 @@ const props = defineProps({
   libId: { type: [String, Number], default: null },
   active: { type: Boolean, default: false },
 })
+
+/* md-editor-v3 只认 'dark' | 'light' 两档。它决定的不只是编辑器自身的配色，
+   还决定语法高亮加载哪一份样式表（atom-one-dark / atom-one-light）——
+   那份 CSS 是从 CDN 运行时注入的，令牌覆盖不到，只能靠这个 prop 选对。
+   注意：prop 翻转同时是库清空 mermaid 缓存、重画图的唯一触发点（见上方注释）。 */
+const mdTheme = computed(() => (isDarkTheme() ? 'dark' : 'light'))
 
 // --- 多笔记状态 ---
 const notes = ref([])
@@ -1137,6 +1215,78 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
 
 .note-preview-shell :deep(.md-editor-preview) {
   color: var(--y2w-text) !important;
+}
+
+/* ===== 接管 md-editor-v3 的预览排版层 =====
+   md-editor-v3 通过 style.css 里的 `@import '@vavt/markdown-theme/css/all.css'`
+   带进来整套约 30 个 --md-theme-* 变量，值全是按"白底页面"挑的硬编码色，我们
+   从没覆盖过。这一层和三套主题的问题都有关：
+
+   - 标题恒为深色：--md-theme-color 恒等于 --md-color，而 style.css:751 只有一条
+     **无条件**的 `.md-editor{--md-color:#3f4a54}`，没有 .md-editor-dark 版本
+     （那是个叫 .md-editor-catalog-dark 的别的选择器）。所以 theme="dark" 改不动它，
+     标题在五套主题下永远是 #3f4a54。上面那条 `color: … !important` 治不了它 ——
+     打在父元素上只设了**继承值**，而 h1 上的 color 是**直接规则**，直接规则赢过继承。
+   - 表格斑马纹恒为近黑：all.css 里 .md-editor 那条给 #fafafa、.md-editor-dark
+     那条给 #0c0c0c，两条特异性都是 (0,2,0)，**暗色在后所以恒胜**。改 theme prop
+     也救不了，必须这里覆盖。
+
+   特异性：本块带 scoped 属性，实际是 (0,3,0)，压过 all.css 的两条 (0,2,0)。
+   值一律写成 var(--y2w-*)，所以五套主题自动跟随，不需要逐主题重复。
+   注意编辑器侧的选择器不能写 `.note-md-editor .md-editor …` —— MdEditor 的根元素
+   同时**就是** .note-md-editor 和 .md-editor（同一个元素），那样写要求嵌套，匹配不到。 */
+.note-preview-shell :deep(.md-editor-preview),
+.note-md-editor :deep(.md-editor-preview) {
+  /* 正文 / 引用 / figcaption 的基准色，也是标题色的上游 */
+  --md-theme-color: var(--y2w-text);
+  --md-theme-color-reverse: var(--y2w-bg-inverse);
+  --md-theme-color-hover: var(--y2w-bg-hover);
+  --md-theme-color-hover-inset: var(--y2w-bg-5);
+
+  --md-theme-heading-color: var(--y2w-text-h);
+  --md-theme-heading-border: none;
+
+  --md-theme-link-color: var(--y2w-green);
+  --md-theme-link-hover-color: var(--y2w-green-bright);
+
+  --md-theme-border-color: var(--y2w-border);
+  --md-theme-border-color-inset: var(--y2w-border-light);
+  --md-theme-border-color-reverse: var(--y2w-border-strong);
+
+  --md-theme-bg-color: var(--y2w-bg-card);
+  --md-theme-bg-color-inset: var(--y2w-bg-elevated);
+
+  --md-theme-quote-color: var(--y2w-text-dim);
+  --md-theme-quote-border: 4px solid var(--y2w-green-border);
+  --md-theme-quote-bg-color: var(--y2w-quote-bg);
+
+  --md-theme-table-stripe-color: var(--y2w-table-stripe);
+  --md-theme-table-tr-bg-color: transparent;
+  --md-theme-table-td-border-color: var(--y2w-border);
+
+  /* 代码块底色。--md-theme-code-before-bg-color 默认指向它，所以代码块顶栏
+     也跟着走；不设的话浅色主题下会留一条近黑顶栏。 */
+  --md-theme-code-block-bg-color: var(--y2w-code-bg);
+  --md-theme-code-block-color: var(--y2w-text);
+  --md-theme-code-inline-color: var(--y2w-green);
+  --md-theme-code-inline-bg-color: var(--y2w-green-surface-soft);
+  --md-theme-code-active-color: var(--y2w-green-bright);
+  /* 复制提示气泡。底色是 --y2w-panel-bg 就必须配 --y2w-text ——
+     --y2w-text-inverse 语义是"浅底上的深字"（#303133），配近黑气泡会变成黑底黑字。 */
+  --md-theme-code-copy-tips-color: var(--y2w-text);
+  --md-theme-code-copy-tips-bg-color: var(--y2w-panel-bg);
+
+  --md-theme-radius-s: var(--y2w-r-sm);
+  --md-theme-radius-m: var(--y2w-r-md);
+}
+
+/* 语法 token 的配色来自 hljs 样式表：按 theme prop 选 atom-one-light / atom-one-dark，
+   从 unpkg **运行时注入**，所以令牌覆盖不到，也正因为覆盖不到，那部分保持原样才对。
+   唯独它的 background 要压掉 —— 底色交给 --y2w-code-bg，否则浅色主题下 hljs 自带的
+   #fafafa 会和代码块顶栏的令牌色对不上。 */
+.note-preview-shell :deep(.md-editor-preview .hljs),
+.note-md-editor :deep(.md-editor-preview .hljs) {
+  background: transparent !important;
 }
 
 .note-preview-shell :deep(.md-editor-preview .md-editor-code .md-editor-code-head) {

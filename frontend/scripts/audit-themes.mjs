@@ -191,6 +191,25 @@ const ALLOW = [
 ];
 const LITERAL = /#[0-9a-fA-F]{3,8}\b|rgba?\(\s*[0-9]|hsla?\(\s*[0-9]/;
 const DIM = /currentColor|transparent/i;
+
+/* 必须先剥注释。这个检查是**行级**的，而注释里情有可原会引用一个写死色
+   （例如解释"这里原先写死 #3f4a54，所以标题在五套主题下都是同一个深色"）——
+   不剥的话，说明文字本身会被当成写死色报出来。本节第一次跑就被自己的注释误报
+   了两处。一个会误报自己文档的检查，人很快就会开始无视它，那它就白写了。
+
+   剥的时候用等长空白替换，保住行号不变（报错位置要能对上真实文件）。
+   字符串里的 /* 也会被误剥，但这是启发式提醒、不是门禁，不值得为它上解析器。 */
+function stripComments(src) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    /* Vue 模板里的 <!-- -->。少这一条会**漏报**也**误报**：漏报是因为剥不掉，
+       注释里的字面量照样进 D/E；误报是因为注释里正当地引用一个写法（"别写成
+       theme="dark""）就被当成真写了。E 段的反向测试第二次跑就被这条坑到。 */
+    .replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '))
+    // `//` 前面不能是冒号，否则会把 'https://…' 的后半截吃掉
+    .replace(/(^|[^:])\/\/[^\n]*/g, (m, p1) => p1 + ' '.repeat(m.length - p1.length));
+}
+
 let suspicious = 0;
 for (const f of (function walk2(d, out = []) {
   for (const e of fs.readdirSync(d, { withFileTypes: true })) {
@@ -200,7 +219,7 @@ for (const f of (function walk2(d, out = []) {
   return out;
 })(SRC_DIR)) {
   if (ALLOW.some((re) => re.test(f))) continue;
-  fs.readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+  stripComments(fs.readFileSync(f, 'utf8')).split('\n').forEach((line, i) => {
     if (!LITERAL.test(line) || DIM.test(line)) return;
     /* 只看真正会画出颜色的位置：CSS 声明、SVG 表现属性、JS 里给颜色属性赋值。
        setProperty / cssText 必须单独列 —— 它们的写法是 setProperty('background', '…')，
@@ -214,3 +233,76 @@ for (const f of (function walk2(d, out = []) {
 }
 console.log(`\nD. 绕过令牌体系的写死颜色：${suspicious} 处`);
 if (!suspicious) console.log('   无 ✓（所有颜色都经由 var(--y2w-*)）');
+
+/* ---------- E. md-editor-v3 预览排版层是否被完整接管 ----------
+   A/B/C/D 对 md 这一层**全部失明**：md-editor-v3 通过 style.css 的
+   `@import '@vavt/markdown-theme/css/all.css'` 带进整套按"白底页面"挑好的硬编码色，
+   它不是 var(--y2w-*)，D 段也认不出（值来自 node_modules，不在 src/ 里），
+   而 D 段还会被 CDN 注入的 hljs 样式表绕过。
+
+   本节就是 A 段「漏映射」在这层的对应物。三个曾真实发生的故障 —— 标题恒为
+   #3f4a54、表格斑马纹恒为 #0c0c0c、代码块恒为 atom-one-dark —— 都在这条检查的
+   射程内；它要是一开始就在，那次是一次性全抓出来的。
+
+   只报**库定义为字面色**（不是 var() 链）且我们没接管的那些：
+   - 派生型（如 --md-theme-heading-1-color: var(--md-theme-heading-color)）
+     会自动跟着上游走，不必逐个覆盖，报出来只是噪音。
+   - --md-admonition-* 是另一族，靠 .md-editor-dark / .md-editor 两个分支驱动，
+     我们的 theme prop 已经能带对明暗，只是没有逐主题保真度。它不叫 --md-theme-*，
+     天然落在下面的前缀之外。 */
+const MD_THEME_CSS = path.join(HERE, '..', 'node_modules', '@vavt', 'markdown-theme', 'css', 'default.css');
+console.log('\n' + '─'.repeat(74));
+if (!fs.existsSync(MD_THEME_CSS)) {
+  console.log('E. 跳过：找不到 @vavt/markdown-theme（依赖未安装？）');
+} else {
+  const md = fs.readFileSync(MD_THEME_CSS, 'utf8');
+  /* 只看 .md-editor … .md-editor-preview 基架上的定义，且值是字面色 */
+  const needed = new Set();
+  for (const blk of md.matchAll(/\.md-editor[^{]*\.md-editor-preview\s*\{([^}]*)\}/g)) {
+    for (const m of blk[1].matchAll(/(--md-theme-[a-z0-9-]+)\s*:\s*([^;]+)/g)) {
+      const val = m[2].trim();
+      if (/^(var\(|none$|inherit$|transparent$)/i.test(val)) continue;
+      if (!/#|rgb|hsl/i.test(val)) continue;
+      needed.add(m[1]);
+    }
+  }
+  const srcFiles = (function walk3(d, out = []) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = d + '/' + e.name;
+      e.isDirectory() ? walk3(p, out) : /\.(vue|css|js)$/.test(e.name) && out.push(p);
+    }
+    return out;
+  })(SRC_DIR);
+  const ours = new Set();
+  for (const f of srcFiles) {
+    for (const m of fs.readFileSync(f, 'utf8').matchAll(/(--md-theme-[a-z0-9-]+)\s*:/g)) ours.add(m[1]);
+  }
+  const gap = [...needed].filter((k) => !ours.has(k)).sort();
+  console.log(`   库定义的字面色变量 ${needed.size} 个，我们接管了 ${[...needed].filter((k) => ours.has(k)).length} 个`);
+  if (gap.length) {
+    console.log(`\n   !! 未接管 ${gap.length} 个 —— 这些在五套主题下都取库的固定值：`);
+    for (const k of gap) console.log(`      ${k}`);
+  } else {
+    console.log('   ✓ 全部已接管');
+  }
+
+  /* 第二项：写死的 dark/light 字面量。
+     这一项抓的是**另一种**漏法 —— 上面对照的是"变量有没有接管"，而
+     `theme="dark"` / `mermaid.initialize({ theme: 'dark' })` 走的是第三方库的
+     **明暗开关**，根本不经过 --md-theme-*。三个写死的 theme prop 当初就是这么漏的。
+
+     同一个文件里合法地出现 'dark' 是正常的：我们自己的 `isDarkTheme() ? 'dark' : 'light'`
+     正是**应该**这么写。所以这两行不算 —— 判据是"这一行里有没有依据主题的分支"
+     （三元/逻辑表达式），有分支就是跟随主题，没有才是写死。 */
+  let hard = 0;
+  for (const f of srcFiles) {
+    stripComments(fs.readFileSync(f, 'utf8')).split('\n').forEach((line, i) => {
+      if (!/(?<![A-Za-z-])theme\s*[:=]\s*(['"])(dark|light)\1/.test(line)) return;
+      if (/\?/.test(line)) return;                  // 三元：跟随主题
+      console.log(`  !! ${f.replace(SRC_DIR, 'src').replace(/\\/g, '/')}:${i + 1}  ${line.trim().slice(0, 96)}`);
+      hard++;
+    });
+  }
+  console.log(`\n   写死的 md/mermaid 明暗字面量：${hard} 处`);
+  if (!hard) console.log('   ✓ 无（明暗开关都来自 isDarkTheme()）');
+}
