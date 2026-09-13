@@ -95,12 +95,12 @@
           <svg class="review-vortex" viewBox="0 0 32 32" width="40" height="40">
             <defs><path id="rp2" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
             <g transform="rotate(-20,16,16)">
-              <use href="#rp2" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
-              <use href="#rp2" fill="#555" opacity="0.55" transform="rotate(300,16,16)"/>
-              <use href="#rp2" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
-              <use href="#rp2" fill="#444" opacity="0.35" transform="rotate(120,16,16)"/>
+              <use href="#rp2" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)"/>
+              <use href="#rp2" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)"/>
+              <use href="#rp2" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)"/>
+              <use href="#rp2" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)"/>
             </g>
-            <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
+            <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9"/>
           </svg>
           <p class="review-overlay-text">处理中，请稍候...</p>
         </div>
@@ -193,12 +193,12 @@
           <svg class="review-vortex" viewBox="0 0 32 32" width="40" height="40">
             <defs><path id="rp3" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
             <g transform="rotate(-20,16,16)">
-              <use href="#rp3" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
-              <use href="#rp3" fill="#555" opacity="0.55" transform="rotate(300,16,16)"/>
-              <use href="#rp3" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
-              <use href="#rp3" fill="#444" opacity="0.35" transform="rotate(120,16,16)"/>
+              <use href="#rp3" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)"/>
+              <use href="#rp3" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)"/>
+              <use href="#rp3" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)"/>
+              <use href="#rp3" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)"/>
             </g>
-            <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
+            <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9"/>
           </svg>
           <p class="review-overlay-text">处理中，请稍候...</p>
         </div>
@@ -587,7 +587,7 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
 .item-cover-default { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--y2w-green); }
 
 .item-body { flex: 1; cursor: pointer; min-width: 0; }
-.item-title { font-size: 13px; font-weight: 600; color: var(--y2w-text-primary); font-family: var(--y2w-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
+.item-title { font-size: 13px; font-weight: 600; color: var(--y2w-text); font-family: var(--y2w-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
 .asr-tag {
   font-size: 10px;
   padding: 0px 4px;
@@ -625,13 +625,13 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
 .task-list { max-height: 300px; overflow-y: auto; }
 .task-item { padding: 8px 10px; border-radius: 6px; cursor: pointer; transition: background 0.15s; }
 .task-item:hover, .task-item--sel { background: var(--y2w-green-surface-soft); }
-.task-title { font-size: 12px; font-weight: 600; color: var(--y2w-text-primary); }
+.task-title { font-size: 12px; font-weight: 600; color: var(--y2w-text); }
 .task-meta { font-size: 10px; color: var(--y2w-text-muted); margin-top: 1px; }
 .sel-task-card {
   background: var(--y2w-bg-3); border: 1px solid var(--y2w-glass-border);
   border-radius: 8px; padding: 12px 14px; margin-top: 16px; margin-bottom: 16px;
 }
-.sel-task-title { font-size: 13px; font-weight: 600; color: var(--y2w-text-primary); font-family: var(--y2w-font); }
+.sel-task-title { font-size: 13px; font-weight: 600; color: var(--y2w-text); font-family: var(--y2w-font); }
 .sel-task-meta { font-size: 11px; color: var(--y2w-text-muted); margin-top: 4px; }
 
 .filter-panel {
@@ -705,7 +705,7 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
 }
 .task-item + .task-item { margin-top: 4px; }
 .task-item-main { flex: 1; min-width: 0; }
-.task-title { font-size: 13px; font-weight: 600; color: var(--y2w-text-primary); font-family: var(--y2w-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
+.task-title { font-size: 13px; font-weight: 600; color: var(--y2w-text); font-family: var(--y2w-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
 .task-meta { font-size: 11px; color: var(--y2w-text-muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-item-arrow { color: var(--y2w-text-muted); flex-shrink: 0; opacity: 0; transition: opacity 0.15s; }
 .task-item:hover .task-item-arrow { opacity: 0.5; }

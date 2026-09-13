@@ -122,7 +122,7 @@ function relativeTime(value) {
 .history-header-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; border: 1px solid var(--y2w-border-soft); border-radius: var(--y2w-r-sm); color: var(--y2w-text); background: var(--y2w-bg-3); cursor: pointer; transition: all var(--y2w-duration) var(--y2w-ease); }
 .history-header-btn:hover { color: var(--y2w-text-h); border-color: var(--y2w-green-border); background: var(--y2w-green-surface-soft); }
 .history-header-btn span { font-size: 12px; }
-.history-preview { color: var(--y2w-text-primary); }
+.history-preview { color: var(--y2w-text); }
 .history-preview-header { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 10px; border-bottom: 1px solid var(--y2w-border-soft); }
 .history-preview-header strong { color: var(--y2w-text-h); font-size: 14px; }
 .history-preview-header span { color: var(--y2w-text-muted); font-size: 11px; }
@@ -131,7 +131,7 @@ function relativeTime(value) {
 .history-preview-item:hover { background: var(--y2w-green-glow); }
 .history-preview-icon { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 8px; color: var(--y2w-green-light); background: var(--y2w-green-surface-soft); }
 .history-preview-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 4px; }
-.history-preview-copy strong { overflow: hidden; color: var(--y2w-text-primary); font-size: 12px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.history-preview-copy strong { overflow: hidden; color: var(--y2w-text); font-size: 12px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
 .history-preview-copy small { overflow: hidden; color: var(--y2w-text-muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .history-preview-state { padding: 34px 0; color: var(--y2w-text-muted); font-size: 12px; text-align: center; }
 .history-preview-more { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; padding: 9px 0 2px; border: 0; border-top: 1px solid var(--y2w-border-soft); color: var(--y2w-text-muted); background: transparent; cursor: pointer; font-size: 11px; }

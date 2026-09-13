@@ -62,8 +62,8 @@ body.el-popup-parent--hidden {
 /* 自定义滚动条 */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--y2w-border-light); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--y2w-green-muted); }
+::-webkit-scrollbar-thumb { background: var(--y2w-scrollbar-thumb); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--y2w-scrollbar-thumb-hover); }
 
 ::selection { background: var(--y2w-green-muted); color: var(--y2w-green-light); }
 
@@ -145,7 +145,9 @@ body.note-editor-is-fullscreen .result-card {
 .el-button--primary:hover {
   background: var(--y2w-green-surface-hover) !important;
   border-color: var(--y2w-green-border-active) !important;
-  color: var(--y2w-text-h) !important;
+  /* 绿底上的字要跟着绿走：暗夜下与 --y2w-text-h 同为白，浅色主题下则压成深绿，
+     用 --y2w-text-h 会变成近黑，跟绿底脱节。对比度实测 7.05~8.24，均过 AA。 */
+  color: var(--y2w-green-hover-text) !important;
   box-shadow: 0 0 12px var(--y2w-green-glow-strong), inset 0 1px 0 var(--y2w-green-glow-strong) !important;
 }
 .el-button--primary.is-disabled,
@@ -268,7 +270,7 @@ body.note-editor-is-fullscreen .result-card {
   border: 1px solid !important;
   transition: all var(--y2w-duration) var(--y2w-ease) !important;
 }
-.el-tag--info     { background: var(--y2w-info-bg) !important; border-color: var(--y2w-info-border) !important; color: var(--y2w-text-muted) !important; }
+.el-tag--info     { background: var(--y2w-info-bg) !important; border-color: var(--y2w-info-border) !important; color: var(--y2w-info) !important; }
 .el-tag--warning  { background: var(--y2w-warning-bg) !important; border-color: var(--y2w-warning-border) !important; color: var(--y2w-warning) !important; }
 .el-tag--success  { background: var(--y2w-green-muted) !important; border-color: var(--y2w-green-border) !important; color: var(--y2w-green) !important; }
 .el-tag--danger   { background: var(--y2w-danger-bg) !important; border-color: var(--y2w-danger-border) !important; color: var(--y2w-danger) !important; }
@@ -326,7 +328,7 @@ input:-webkit-autofill:hover,
 input:-webkit-autofill:focus {
   -webkit-box-shadow: 0 0 0 1000px var(--y2w-autofill-bg) inset !important;
   box-shadow: 0 0 0 1000px var(--y2w-autofill-bg) inset !important;
-  -webkit-text-fill-color: var(--y2w-text) !important;
+  -webkit-text-fill-color: var(--y2w-autofill-text) !important;
   -webkit-text-decoration: none !important;
   text-decoration: none !important;
 }

@@ -41,15 +41,15 @@ function _patchCaptchaStyles() {
   const slider = document.getElementById('aliyunCaptcha-sliding-slider')
   if (slider && !slider.dataset.y2wPatched) {
     slider.dataset.y2wPatched = '1'
-    slider.style.setProperty('background', 'rgba(255,255,255,0.06)', 'important')
-    slider.style.setProperty('border', '1px solid rgba(255,255,255,0.10)', 'important')
+    slider.style.setProperty('background', 'var(--y2w-bg-5)', 'important')
+    slider.style.setProperty('border', '1px solid var(--y2w-border-strong)', 'important')
     slider.style.setProperty('border-radius', '8px', 'important')
     slider.style.setProperty('box-shadow',
-      'inset 0 1px 0 rgba(255,255,255,0.10), ' +
-      'inset 0 -1px 0 rgba(255,255,255,0.04), ' +
-      'inset 1px 0 0 rgba(255,255,255,0.04), ' +
-      'inset -1px 0 0 rgba(255,255,255,0.04), ' +
-      '0 1px 3px rgba(0,0,0,0.15)', 'important')
+      'inset 0 1px 0 var(--y2w-inset-hi), ' +
+      'inset 0 -1px 0 var(--y2w-border-faint), ' +
+      'inset 1px 0 0 var(--y2w-border-faint), ' +
+      'inset -1px 0 0 var(--y2w-border-faint), ' +
+      '0 1px 3px var(--y2w-shadow-soft)', 'important')
     slider.style.setProperty('position', 'relative', 'important')
     slider.style.setProperty('overflow', 'hidden', 'important')
     slider.style.setProperty('flex-shrink', '0', 'important')
@@ -59,12 +59,12 @@ function _patchCaptchaStyles() {
     icon.innerHTML = `<svg viewBox="0 0 32 32" width="20" height="20" xmlns="http://www.w3.org/2000/svg">
       <defs><path id="p" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
       <g transform="rotate(-20,16,16)">
-        <use href="#p" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
-        <use href="#p" fill="#555" opacity="0.55" transform="rotate(300,16,16)"/>
-        <use href="#p" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
-        <use href="#p" fill="#444" opacity="0.35" transform="rotate(120,16,16)"/>
+        <use href="#p" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)"/>
+        <use href="#p" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)"/>
+        <use href="#p" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)"/>
+        <use href="#p" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)"/>
       </g>
-      <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
+      <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9"/>
     </svg>`
     icon.style.cssText = 'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;pointer-events:none;'
     slider.appendChild(icon)

@@ -6,12 +6,12 @@
         <svg class="login-vortex" viewBox="0 0 32 32" width="36" height="36">
           <defs><path id="lp-petal" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" /></defs>
           <g transform="rotate(-20,16,16)">
-            <use href="#lp-petal" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)" />
-            <use href="#lp-petal" fill="#555" opacity="0.55" transform="rotate(300,16,16)" />
-            <use href="#lp-petal" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)" />
-            <use href="#lp-petal" fill="#444" opacity="0.35" transform="rotate(120,16,16)" />
+            <use href="#lp-petal" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)" />
+            <use href="#lp-petal" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)" />
+            <use href="#lp-petal" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)" />
+            <use href="#lp-petal" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)" />
           </g>
-          <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9" />
+          <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9" />
         </svg>
         <span class="login-brand">
           <span class="brand-char brand-y">y</span>
@@ -26,12 +26,12 @@
         <svg v-if="!loading" class="guest-btn-vortex" viewBox="0 0 32 32" width="18" height="18">
           <defs><path id="gb-petal" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" /></defs>
           <g transform="rotate(-20,16,16)">
-            <use href="#gb-petal" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)" />
-            <use href="#gb-petal" fill="#555" opacity="0.55" transform="rotate(300,16,16)" />
-            <use href="#gb-petal" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)" />
-            <use href="#gb-petal" fill="#444" opacity="0.35" transform="rotate(120,16,16)" />
+            <use href="#gb-petal" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)" />
+            <use href="#gb-petal" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)" />
+            <use href="#gb-petal" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)" />
+            <use href="#gb-petal" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)" />
           </g>
-          <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9" />
+          <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9" />
         </svg>
         <svg v-else class="guest-btn-spin" viewBox="0 0 24 24" width="18" height="18">
           <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round" />

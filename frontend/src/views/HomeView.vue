@@ -7,11 +7,11 @@
           <div class="card-header-icon">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
               <!-- 声波漩涡：实心中心+粗曲线辐射 -->
-              <circle cx="12" cy="12" r="3" fill="#2ADB5C" opacity="0.85" />
-              <path d="M12,12 C9,7 5,4 2,3" stroke="#2ADB5C" stroke-width="2.5" stroke-linecap="round" opacity="0.7" />
-              <path d="M12,12 C7,9 3,7 2,12" stroke="#555" stroke-width="2.5" stroke-linecap="round" opacity="0.4" />
-              <path d="M12,12 C15,17 19,20 22,21" stroke="#2ADB5C" stroke-width="2.5" stroke-linecap="round" opacity="0.55" />
-              <path d="M12,12 C17,15 21,17 22,12" stroke="#555" stroke-width="2.5" stroke-linecap="round" opacity="0.3" />
+              <circle cx="12" cy="12" r="3" style="fill: var(--y2w-green)" opacity="0.85" />
+              <path d="M12,12 C9,7 5,4 2,3" style="stroke: var(--y2w-green)" stroke-width="2.5" stroke-linecap="round" opacity="0.7" />
+              <path d="M12,12 C7,9 3,7 2,12" style="stroke: var(--y2w-control-off)" stroke-width="2.5" stroke-linecap="round" opacity="0.4" />
+              <path d="M12,12 C15,17 19,20 22,21" style="stroke: var(--y2w-green)" stroke-width="2.5" stroke-linecap="round" opacity="0.55" />
+              <path d="M12,12 C17,15 21,17 22,12" style="stroke: var(--y2w-control-off)" stroke-width="2.5" stroke-linecap="round" opacity="0.3" />
             </svg>
           </div>
           <span>音视频转文本</span>
@@ -59,12 +59,12 @@
             </filter>
           </defs>
           <g transform="rotate(-20,16,16)" filter="url(#urlglow)">
-            <use href="#urlp" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
-            <use href="#urlp" fill="#555555" opacity="0.55" transform="rotate(300,16,16)"/>
-            <use href="#urlp" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
-            <use href="#urlp" fill="#444444" opacity="0.35" transform="rotate(120,16,16)"/>
+            <use href="#urlp" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)"/>
+            <use href="#urlp" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)"/>
+            <use href="#urlp" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)"/>
+            <use href="#urlp" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)"/>
           </g>
-          <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
+          <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9"/>
         </svg>
         <div class="url-input-wrapper">
           <el-input
@@ -115,12 +115,12 @@
               </filter>
             </defs>
             <g transform="rotate(-20,16,16)" filter="url(#vglow)">
-              <use href="#up" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
-              <use href="#up" fill="#555555" opacity="0.55" transform="rotate(300,16,16)"/>
-              <use href="#up" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
-              <use href="#up" fill="#444444" opacity="0.35" transform="rotate(120,16,16)"/>
+              <use href="#up" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)"/>
+              <use href="#up" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)"/>
+              <use href="#up" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)"/>
+              <use href="#up" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)"/>
             </g>
-            <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
+            <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9"/>
           </svg>
           <p class="upload-hint">拖拽文件到此处，或 <em>点击上传</em></p>
           <p class="upload-sub">支持 mp4/avi/mkv/mov/mp3/wav/flac/m4a 格式，最多同时3个文件</p>
@@ -170,10 +170,10 @@
           <div class="card-header-icon">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
               <!-- 文本行列表：厚实实心圆角条 -->
-              <rect x="3" y="3" width="18" height="2.8" rx="1.4" fill="#555" opacity="0.5" />
-              <rect x="3" y="8" width="13" height="2.8" rx="1.4" fill="#2ADB5C" opacity="0.75" />
-              <rect x="3" y="13" width="18" height="2.8" rx="1.4" fill="#555" opacity="0.5" />
-              <rect x="3" y="18" width="9" height="2.8" rx="1.4" fill="#2ADB5C" opacity="0.6" />
+              <rect x="3" y="3" width="18" height="2.8" rx="1.4" style="fill: var(--y2w-control-off)" opacity="0.5" />
+              <rect x="3" y="8" width="13" height="2.8" rx="1.4" style="fill: var(--y2w-green)" opacity="0.75" />
+              <rect x="3" y="13" width="18" height="2.8" rx="1.4" style="fill: var(--y2w-control-off)" opacity="0.5" />
+              <rect x="3" y="18" width="9" height="2.8" rx="1.4" style="fill: var(--y2w-green)" opacity="0.6" />
             </svg>
           </div>
           <span>转写任务列表</span>
@@ -1222,7 +1222,7 @@ onUnmounted(() => {
   left: 50%;
   transform: translate(-50%, 0);
   animation: spinSmooth 4s linear infinite;
-  filter: drop-shadow(0 0 18px rgba(42,219,92,0.25));
+  filter: drop-shadow(0 0 18px var(--y2w-green-glow-strong));
   opacity: 0.35;
 }
 .url-input-wrapper {
@@ -1311,7 +1311,7 @@ onUnmounted(() => {
   position: absolute;
   z-index: 0;
   animation: spinSmooth 4s linear infinite;
-  filter: drop-shadow(0 0 18px rgba(42,219,92,0.25));
+  filter: drop-shadow(0 0 18px var(--y2w-green-glow-strong));
   opacity: 0.35;
   top: 50%;
   left: 50%;

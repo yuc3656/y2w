@@ -41,8 +41,7 @@ const THEMES = [
     shadow: '#000000',     // 阴影 / 遮罩基色
     surface: '#181818',    // surface-0..9 的基色
     panel: '#0A0A0A',      // panel-* 的基色
-    explicit: {},
-  },
+    explicit: {} },
   {
     id: 'graphite', label: 'y2w 石墨', short: '石墨', kind: 'dark',
     desc: '中性深灰替代纯黑，收敛极端对比，久看更省力。',
@@ -55,7 +54,6 @@ const THEMES = [
       '--y2w-bg': '#1B1D20', '--y2w-bg-elevated': '#212428', '--y2w-bg-card': '#24272B',
       '--y2w-bg-hover': '#2C3035', '--y2w-bg-input': '#2A2D31',
       '--y2w-panel-bg-solid': '#1B1D20',
-      '--y2w-green-on': '#10241A',
       '--y2w-green': '#2ADB5C', '--y2w-green-light': '#6AE97A', '--y2w-green-deep': '#1FAF48',
       /* 石墨仍是深色，蓝/金沿用暗夜的色调；写出来是为了让"漏映射"检查干净，
          而不是靠"和暗夜同值所以不输出"这种隐式继承。 */
@@ -64,11 +62,8 @@ const THEMES = [
       '--y2w-text': '#C8CDD2', '--y2w-text-h': '#EDF0F2', '--y2w-text-muted': '#878E96',
       '--y2w-text-bright': '#E4E8EB', '--y2w-text-bright-2': '#DDE1E5', '--y2w-text-dim': '#BEC4CB',
       '--y2w-border': '#34383D', '--y2w-border-light': '#3E4348',
-      '--y2w-btn-bg': '#34383D', '--y2w-btn-bg-hover': '#3E4348',
       '--y2w-danger': '#F07C76', '--y2w-warning': '#E0A954', '--y2w-info': '#9AA2AA',
-      '--y2w-line-height': '1.62',
-    },
-  },
+      '--y2w-line-height': '1.62' } },
   {
     id: 'read', label: 'y2w 阅读', short: '阅读', kind: 'light',
     desc: '暖米纸感，降低屏幕反光，适合长时间阅读长文。',
@@ -81,8 +76,7 @@ const THEMES = [
       '--y2w-bg': '#F5F1E8', '--y2w-bg-elevated': '#EFEADF', '--y2w-bg-card': '#FDFBF6',
       '--y2w-bg-hover': '#EAE3D5', '--y2w-bg-input': '#FFFFFF',
       '--y2w-bg-inverse': '#1F1B14',
-      '--y2w-glass-bg': 'rgba(255,255,255,0.55)', '--y2w-glass-bg-hover': 'rgba(255,255,255,0.72)',
-      '--y2w-panel-bg-solid': '#FDFBF6',
+      '--y2w-glass-bg': 'rgba(255,255,255,0.55)', '--y2w-panel-bg-solid': '#FDFBF6',
       '--y2w-border-knock': '#E6DCC6', '--y2w-control-off': '#C9BFA8',
       '--y2w-autofill-bg': '#FFFFFF', '--y2w-autofill-text': '#3A352C',
       '--y2w-text': '#3A352C', '--y2w-text-h': '#1F1B14', '--y2w-text-muted': '#6F6759',
@@ -91,9 +85,8 @@ const THEMES = [
       '--y2w-text-bright': '#2A251D', '--y2w-text-bright-2': '#322C23',
       '--y2w-text-inverse': '#FDFBF6',
       '--y2w-border': '#E2DCCC', '--y2w-border-light': '#D6CEBC',
-      '--y2w-btn-bg': '#F2EDE2', '--y2w-btn-bg-hover': '#EAE3D5',
       '--y2w-green': '#197A3C', '--y2w-green-light': '#1E8A45', '--y2w-green-deep': '#145C2C',
-      '--y2w-green-bright': '#145C2C', '--y2w-green-on': '#FFFFFF', '--y2w-green-hover-text': '#0F4A22',
+      '--y2w-green-bright': '#145C2C', '--y2w-green-hover-text': '#0F4A22',
       '--y2w-on-green': '#FFFFFF',
       '--y2w-green-text-1': '#145C2C', '--y2w-green-text-2': '#1E8A45',
       /* 绿色文字的"渐弱档"在暗夜靠降 alpha 实现（0.52 / 0.55），
@@ -112,9 +105,7 @@ const THEMES = [
       '--y2w-text-read-1': '#145C2C', '--y2w-text-read-2': 'rgba(58,53,44,0.62)',
       '--y2w-text-read-3': 'rgba(58,53,44,0.82)', '--y2w-text-read-4': '#544D40',
       '--y2w-color-scheme': 'light',
-      '--y2w-font-size': '15px', '--y2w-line-height': '1.75', '--y2w-letter-spacing': '0.02em',
-    },
-  },
+      '--y2w-font-size': '15px', '--y2w-line-height': '1.75', '--y2w-letter-spacing': '0.02em' } },
   {
     id: 'eyecare', label: 'y2w 护眼', short: '护眼', kind: 'light',
     desc: '豆沙绿淡彩底色，经典护眼配色，缓解长时间盯屏的干涩。',
@@ -127,8 +118,7 @@ const THEMES = [
       '--y2w-bg': '#E0EAE0', '--y2w-bg-elevated': '#D7E3D7', '--y2w-bg-card': '#F1F7F1',
       '--y2w-bg-hover': '#D3E0D3', '--y2w-bg-input': '#F7FBF7',
       '--y2w-bg-inverse': '#1B241B',
-      '--y2w-glass-bg': 'rgba(255,255,255,0.55)', '--y2w-glass-bg-hover': 'rgba(255,255,255,0.72)',
-      '--y2w-panel-bg-solid': '#F1F7F1',
+      '--y2w-glass-bg': 'rgba(255,255,255,0.55)', '--y2w-panel-bg-solid': '#F1F7F1',
       '--y2w-border-knock': '#C9DAC9', '--y2w-control-off': '#B0C4B0',
       '--y2w-autofill-bg': '#F7FBF7', '--y2w-autofill-text': '#334033',
       '--y2w-text': '#334033', '--y2w-text-h': '#1B241B', '--y2w-text-muted': '#5C6858',
@@ -137,9 +127,8 @@ const THEMES = [
       '--y2w-text-bright': '#232C23', '--y2w-text-bright-2': '#2B342B',
       '--y2w-text-inverse': '#F1F7F1',
       '--y2w-border': '#C6D6C6', '--y2w-border-light': '#B7CAB7',
-      '--y2w-btn-bg': '#D5E2D5', '--y2w-btn-bg-hover': '#C9DAC9',
       '--y2w-green': '#17703A', '--y2w-green-light': '#1B8443', '--y2w-green-deep': '#125C2F',
-      '--y2w-green-bright': '#125C2F', '--y2w-green-on': '#FFFFFF', '--y2w-green-hover-text': '#0C4523',
+      '--y2w-green-bright': '#125C2F', '--y2w-green-hover-text': '#0C4523',
       '--y2w-on-green': '#FFFFFF',
       '--y2w-green-text-1': '#125C2F', '--y2w-green-text-2': '#1B8443',
       '--y2w-green-text-3': '#3A8355', '--y2w-green-text-dim': '#4F8C66',
@@ -155,9 +144,7 @@ const THEMES = [
       '--y2w-text-read-1': '#125C2F', '--y2w-text-read-2': 'rgba(51,64,51,0.60)',
       '--y2w-text-read-3': 'rgba(51,64,51,0.82)', '--y2w-text-read-4': '#48553F',
       '--y2w-color-scheme': 'light',
-      '--y2w-font-size': '15px', '--y2w-line-height': '1.7', '--y2w-letter-spacing': '0.015em',
-    },
-  },
+      '--y2w-font-size': '15px', '--y2w-line-height': '1.7', '--y2w-letter-spacing': '0.015em' } },
   {
     id: 'light', label: 'y2w 亮白', short: '亮白', kind: 'light',
     desc: '中性亮色，干净无偏色。适合白天明亮环境。',
@@ -170,8 +157,7 @@ const THEMES = [
       '--y2w-bg': '#F7F8FA', '--y2w-bg-elevated': '#EFF1F4', '--y2w-bg-card': '#FFFFFF',
       '--y2w-bg-hover': '#EDF0F3', '--y2w-bg-input': '#FFFFFF',
       '--y2w-bg-inverse': '#14181D',
-      '--y2w-glass-bg': 'rgba(255,255,255,0.70)', '--y2w-glass-bg-hover': 'rgba(255,255,255,0.90)',
-      '--y2w-panel-bg-solid': '#FFFFFF',
+      '--y2w-glass-bg': 'rgba(255,255,255,0.70)', '--y2w-panel-bg-solid': '#FFFFFF',
       '--y2w-border-knock': '#E4E8ED', '--y2w-control-off': '#B4BCC6',
       '--y2w-autofill-bg': '#FFFFFF', '--y2w-autofill-text': '#3A4048',
       '--y2w-text': '#3A4048', '--y2w-text-h': '#14181D', '--y2w-text-muted': '#616A76',
@@ -180,9 +166,8 @@ const THEMES = [
       '--y2w-text-bright': '#242A31', '--y2w-text-bright-2': '#2C333B',
       '--y2w-text-inverse': '#FFFFFF',
       '--y2w-border': '#E3E6EA', '--y2w-border-light': '#D2D7DE',
-      '--y2w-btn-bg': '#FFFFFF', '--y2w-btn-bg-hover': '#EDF0F3',
       '--y2w-green': '#16803C', '--y2w-green-light': '#1C9346', '--y2w-green-deep': '#0F5A2A',
-      '--y2w-green-bright': '#0F5A2A', '--y2w-green-on': '#FFFFFF', '--y2w-green-hover-text': '#0A4522',
+      '--y2w-green-bright': '#0F5A2A', '--y2w-green-hover-text': '#0A4522',
       '--y2w-on-green': '#FFFFFF',
       '--y2w-green-text-1': '#0F5A2A', '--y2w-green-text-2': '#1C9346',
       '--y2w-green-text-3': '#3B8F5B', '--y2w-green-text-dim': '#569872',
@@ -198,9 +183,7 @@ const THEMES = [
       '--y2w-text-read-1': '#0F5A2A', '--y2w-text-read-2': 'rgba(58,64,72,0.60)',
       '--y2w-text-read-3': 'rgba(58,64,72,0.82)', '--y2w-text-read-4': '#4C545E',
       '--y2w-color-scheme': 'light',
-      '--y2w-font-size': '14px', '--y2w-line-height': '1.65', '--y2w-letter-spacing': '0.01em',
-    },
-  },
+      '--y2w-font-size': '14px', '--y2w-line-height': '1.65', '--y2w-letter-spacing': '0.01em' } },
 ];
 
 /* ============================ 颜色解析 / 输出 ============================ */
@@ -239,8 +222,7 @@ const OPAQUE = (T) => ({
   '#E99A9A': T.dangerMutedText,
   '#E6A23C': T.warning, '#F59E0B': T.warning2, '#F6C453': T.waiting,
   '#D5A84F': T.gold, '#F2D49A': T.goldLight, '#7DB7FF': T.blue, '#C9DCFF': T.blueLight,
-  '#BFC9C2': T.textRead4,
-});
+  '#BFC9C2': T.textRead4 });
 
 /* 半透明底色 → 基色。键是 r,g,b，值是"取哪个基色" */
 const rgbKey = (c) => `${c.r},${c.g},${c.b}`;
@@ -466,7 +448,7 @@ if (WRITE) {
      它写出来是 "[object Object]"，浏览器整条声明作废，而审计又解析不了它，
      会静默跳过，从外面看一切正常。 */
   const bogus = [...blocks.matchAll(/^\s*(--y2w-[a-z0-9-]+):\s*(.+);$/gm)]
-    .filter(([, , v]) => /\[object|undefined|NaN|^null$/.test(v));
+    .filter(([, v]) => /\[object|undefined|NaN|^null$/.test(v));
   if (bogus.length) {
     console.error(`!! ${bogus.length} 个值不是合法的 CSS 值，拒绝写入：`);
     for (const [, k, v] of bogus.slice(0, 10)) console.error(`     ${k}: ${v}`);

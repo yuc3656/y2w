@@ -11,12 +11,12 @@
                 <path id="petal" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" />
               </defs>
               <g transform="rotate(-20,16,16)">
-                <use href="#petal" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)" />
-                <use href="#petal" fill="#555555" opacity="0.55" transform="rotate(300,16,16)" />
-                <use href="#petal" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)" />
-                <use href="#petal" fill="#444444" opacity="0.35" transform="rotate(120,16,16)" />
+                <use href="#petal" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)" />
+                <use href="#petal" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)" />
+                <use href="#petal" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)" />
+                <use href="#petal" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)" />
               </g>
-              <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9" />
+              <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9" />
             </svg>
             <span class="title">
               <span class="title-char title-y" data-char="y">y</span>
@@ -593,7 +593,7 @@ watch(() => authState.user, (newUser) => {
     inset 0 2px 4px var(--y2w-shadow-strong),
     inset 0 -1px 0 var(--y2w-bg-6) !important;
 }
-.header-search .el-input__inner { color: var(--y2w-text-primary) !important; }
+.header-search .el-input__inner { color: var(--y2w-text) !important; }
 
 /* 导航菜单 */
 .header-nav {
@@ -1041,7 +1041,7 @@ watch(() => authState.user, (newUser) => {
   font-weight: 500;
 }
 .rules-table td {
-  color: var(--y2w-text-primary, var(--y2w-text));
+  color: var(--y2w-text);
 }
 .rules-table td:first-child {
   text-align: left; color: var(--y2w-text-muted, var(--y2w-text-muted));

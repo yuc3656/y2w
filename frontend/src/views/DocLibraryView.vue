@@ -112,12 +112,12 @@
           <svg class="review-vortex" viewBox="0 0 32 32" width="40" height="40">
             <defs><path id="rp" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
             <g transform="rotate(-20,16,16)">
-              <use href="#rp" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
-              <use href="#rp" fill="#555" opacity="0.55" transform="rotate(300,16,16)"/>
-              <use href="#rp" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
-              <use href="#rp" fill="#444" opacity="0.35" transform="rotate(120,16,16)"/>
+              <use href="#rp" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)"/>
+              <use href="#rp" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)"/>
+              <use href="#rp" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)"/>
+              <use href="#rp" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)"/>
             </g>
-            <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
+            <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9"/>
           </svg>
           <p class="review-overlay-text">AI审核中，请稍候...</p>
         </div>
@@ -519,7 +519,7 @@ watch(() => route.query.search, (val) => {
 }
 
 .card-body { padding: 8px 8px 8px; border-top: 1px solid var(--y2w-border-faint); }
-.card-title { font-size: 13px; font-weight: 600; color: var(--y2w-text-primary); font-family: var(--y2w-font); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-title { font-size: 13px; font-weight: 600; color: var(--y2w-text); font-family: var(--y2w-font); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-desc-row { display: flex; align-items: baseline; gap: 6px; margin-top: 1px; }
 .card-desc { font-size: 11px; color: var(--y2w-text-muted); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .card-owner { font-size: 10px; color: var(--y2w-text-w-30); white-space: nowrap; flex-shrink: 0; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
@@ -611,13 +611,13 @@ watch(() => route.query.search, (val) => {
   border-color: var(--y2w-green-border-strong) !important;
 }
 .doc-form-item :deep(.el-input__inner) {
-  color: var(--y2w-text-primary);
+  color: var(--y2w-text);
 }
 
 /* 描述 textarea 暗色 */
 .doc-textarea :deep(textarea) {
   background: var(--y2w-bg-5) !important;
-  color: var(--y2w-text-primary) !important;
+  color: var(--y2w-text) !important;
   border-color: var(--y2w-border-strong) !important;
   resize: none;
 }

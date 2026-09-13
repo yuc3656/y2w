@@ -203,7 +203,7 @@ onMounted(() => {
 .history-search { width: 280px; }
 .period-tabs { display: flex; align-items: center; padding: 3px; border: 1px solid var(--y2w-glass-border); border-radius: 9px; background: var(--y2w-overlay-2); }
 .period-tabs button { height: 30px; padding: 0 12px; border: 0; border-radius: 6px; color: var(--y2w-text-muted); background: transparent; cursor: pointer; font-size: 12px; }
-.period-tabs button:hover { color: var(--y2w-text-primary); }
+.period-tabs button:hover { color: var(--y2w-text); }
 .period-tabs button.active { color: var(--y2w-green-light); background: var(--y2w-green-surface-soft); }
 .history-date-picker { width: 250px !important; margin-left: auto; }
 .history-summary { margin: 18px 2px 10px; color: var(--y2w-text-muted); font-size: 11px; }
@@ -218,7 +218,7 @@ onMounted(() => {
 .history-item-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex: 0 0 44px; border-radius: 10px; color: var(--y2w-green-light); background: linear-gradient(145deg, var(--y2w-green-muted), var(--y2w-grad-hi-2)); font-size: 20px; }
 .history-item-main { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 6px; }
 .history-item-main strong, .history-item-description { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.history-item-main strong { color: var(--y2w-text-primary); font-size: 13px; font-weight: 600; }
+.history-item-main strong { color: var(--y2w-text); font-size: 13px; font-weight: 600; }
 .history-item-description { color: var(--y2w-text-muted); font-size: 11px; }
 .history-item-description.is-empty { opacity: .55; }
 .history-item-meta { display: flex; width: 160px; flex: 0 0 160px; flex-direction: column; align-items: flex-end; gap: 6px; color: var(--y2w-text-muted); font-size: 10px; }

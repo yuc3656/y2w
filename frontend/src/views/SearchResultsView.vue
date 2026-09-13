@@ -259,7 +259,7 @@ watch(
 
 .hero-kicker {
   margin: 0 0 8px;
-  color: var(--y2w-primary, var(--y2w-green));
+  color: var(--y2w-green);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -273,7 +273,7 @@ watch(
 
 .hero-copy > p:last-child {
   margin: 10px 0 0;
-  color: var(--y2w-text-secondary);
+  color: var(--y2w-text-dim);
   font-size: 14px;
 }
 
@@ -329,7 +329,7 @@ watch(
 }
 
 .results-label {
-  color: var(--y2w-text-secondary);
+  color: var(--y2w-text-dim);
   font-size: 12px;
 }
 
@@ -454,7 +454,7 @@ watch(
   display: -webkit-box;
   margin: 7px 0 0;
   overflow: hidden;
-  color: var(--y2w-text-secondary);
+  color: var(--y2w-text-dim);
   font-size: 13px;
   line-height: 1.65;
   -webkit-box-orient: vertical;
@@ -480,7 +480,7 @@ watch(
 }
 
 .matched-text {
-  color: var(--y2w-primary, var(--y2w-green));
+  color: var(--y2w-green);
   font-weight: 700;
 }
 
@@ -515,7 +515,7 @@ watch(
 
 .result-card:hover .result-arrow {
   transform: translateX(2px);
-  color: var(--y2w-primary, var(--y2w-green));
+  color: var(--y2w-green);
 }
 
 .search-pagination {

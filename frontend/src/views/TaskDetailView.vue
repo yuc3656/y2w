@@ -29,11 +29,11 @@
           <div class="card-header">
             <div class="card-header-icon">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-                <path d="M5 3 H15 L19 7 V20 C19 20.55 18.55 21 18 21 H6 C5.45 21 5 20.55 5 20 V4 C5 3.45 5.45 3 6 3Z" fill="#2ADB5C" opacity="0.15" stroke="#2ADB5C" stroke-width="1.8" stroke-linejoin="round" />
-                <path d="M15 3 V7 H19" fill="#555" opacity="0.1" stroke="#555" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-                <line x1="8" y1="10.5" x2="16" y2="10.5" stroke="#2ADB5C" stroke-width="2" stroke-linecap="round" opacity="0.6" />
-                <line x1="8" y1="14" x2="13" y2="14" stroke="#555" stroke-width="2" stroke-linecap="round" opacity="0.35" />
-                <line x1="8" y1="17.5" x2="15" y2="17.5" stroke="#2ADB5C" stroke-width="2" stroke-linecap="round" opacity="0.45" />
+                <path d="M5 3 H15 L19 7 V20 C19 20.55 18.55 21 18 21 H6 C5.45 21 5 20.55 5 20 V4 C5 3.45 5.45 3 6 3Z" style="fill: var(--y2w-green); stroke: var(--y2w-green)" opacity="0.15" stroke-width="1.8" stroke-linejoin="round" />
+                <path d="M15 3 V7 H19" style="fill: var(--y2w-control-off); stroke: var(--y2w-control-off)" opacity="0.1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                <line x1="8" y1="10.5" x2="16" y2="10.5" style="stroke: var(--y2w-green)" stroke-width="2" stroke-linecap="round" opacity="0.6" />
+                <line x1="8" y1="14" x2="13" y2="14" style="stroke: var(--y2w-control-off)" stroke-width="2" stroke-linecap="round" opacity="0.35" />
+                <line x1="8" y1="17.5" x2="15" y2="17.5" style="stroke: var(--y2w-green)" stroke-width="2" stroke-linecap="round" opacity="0.45" />
               </svg>
             </div>
             <span>基本信息</span>
@@ -117,12 +117,12 @@
             <svg class="processing-vortex" viewBox="0 0 32 32" width="32" height="32">
               <defs><path id="pp" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
               <g transform="rotate(-20,16,16)">
-                <use href="#pp" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
-                <use href="#pp" fill="#555555" opacity="0.55" transform="rotate(300,16,16)"/>
-                <use href="#pp" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
-                <use href="#pp" fill="#444444" opacity="0.35" transform="rotate(120,16,16)"/>
+                <use href="#pp" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)"/>
+                <use href="#pp" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)"/>
+                <use href="#pp" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)"/>
+                <use href="#pp" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)"/>
               </g>
-              <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
+              <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9"/>
             </svg>
           </div>
           <p class="processing-title">{{ task.status === 'pending' || task.status === 'queued' ? '任务排队中，请稍候...' : '正在处理中，请稍候...' }}</p>
@@ -137,12 +137,12 @@
             <div class="card-header-icon">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
                 <!-- 声波转文字：粗实心声波条+粗文字行 -->
-                <rect x="3" y="6" width="3.5" height="12" rx="1.75" fill="#2ADB5C" opacity="0.65" />
-                <rect x="7" y="4" width="3.5" height="16" rx="1.75" fill="#2ADB5C" opacity="0.8" />
-                <rect x="11" y="7" width="3.5" height="10" rx="1.75" fill="#2ADB5C" opacity="0.55" />
-                <line x1="16" y1="8" x2="21" y2="8" stroke="#2ADB5C" stroke-width="2" stroke-linecap="round" opacity="0.6" />
-                <line x1="16" y1="12" x2="20" y2="12" stroke="#555" stroke-width="2" stroke-linecap="round" opacity="0.35" />
-                <line x1="16" y1="16" x2="21" y2="16" stroke="#2ADB5C" stroke-width="2" stroke-linecap="round" opacity="0.5" />
+                <rect x="3" y="6" width="3.5" height="12" rx="1.75" style="fill: var(--y2w-green)" opacity="0.65" />
+                <rect x="7" y="4" width="3.5" height="16" rx="1.75" style="fill: var(--y2w-green)" opacity="0.8" />
+                <rect x="11" y="7" width="3.5" height="10" rx="1.75" style="fill: var(--y2w-green)" opacity="0.55" />
+                <line x1="16" y1="8" x2="21" y2="8" style="stroke: var(--y2w-green)" stroke-width="2" stroke-linecap="round" opacity="0.6" />
+                <line x1="16" y1="12" x2="20" y2="12" style="stroke: var(--y2w-control-off)" stroke-width="2" stroke-linecap="round" opacity="0.35" />
+                <line x1="16" y1="16" x2="21" y2="16" style="stroke: var(--y2w-green)" stroke-width="2" stroke-linecap="round" opacity="0.5" />
               </svg>
             </div>
             <span>转写结果</span>
@@ -220,11 +220,11 @@
             <div class="card-header-icon">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
                 <!-- 向外释放：粗弧形托盘+粗向上箭头 -->
-                <path d="M4 16 C4 16 8 19 12 19 C16 19 20 16 20 16" stroke="#555" stroke-width="2.2" stroke-linecap="round" opacity="0.35" />
-                <path d="M4 19.5 C4 19.5 8 22.5 12 22.5 C16 22.5 20 19.5 20 19.5" stroke="#2ADB5C" stroke-width="2.2" stroke-linecap="round" opacity="0.5" />
-                <path d="M12 14 L12 4" stroke="#2ADB5C" stroke-width="2.2" stroke-linecap="round" opacity="0.7" />
-                <path d="M12 4 L8.5 7.5" stroke="#2ADB5C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.55" />
-                <path d="M12 4 L15.5 7.5" stroke="#555" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.3" />
+                <path d="M4 16 C4 16 8 19 12 19 C16 19 20 16 20 16" style="stroke: var(--y2w-control-off)" stroke-width="2.2" stroke-linecap="round" opacity="0.35" />
+                <path d="M4 19.5 C4 19.5 8 22.5 12 22.5 C16 22.5 20 19.5 20 19.5" style="stroke: var(--y2w-green)" stroke-width="2.2" stroke-linecap="round" opacity="0.5" />
+                <path d="M12 14 L12 4" style="stroke: var(--y2w-green)" stroke-width="2.2" stroke-linecap="round" opacity="0.7" />
+                <path d="M12 4 L8.5 7.5" style="stroke: var(--y2w-green)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.55" />
+                <path d="M12 4 L15.5 7.5" style="stroke: var(--y2w-control-off)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.3" />
               </svg>
             </div>
             <span>导出下载</span>

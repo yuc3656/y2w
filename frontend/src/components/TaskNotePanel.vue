@@ -131,8 +131,8 @@
       <!-- 无笔记空状态 -->
       <div v-else class="note-empty-state">
         <svg viewBox="0 0 24 24" width="42" height="42" fill="none" aria-hidden="true">
-          <path d="M6 3h9l3 3v15H6z" fill="rgba(42,219,92,.08)" stroke="#2ADB5C" stroke-width="1.4"/>
-          <path d="M15 3v4h4M9 11h6M9 15h5" stroke="#2ADB5C" stroke-width="1.4" stroke-linecap="round" opacity=".65"/>
+          <path d="M6 3h9l3 3v15H6z" style="fill: var(--y2w-green-surface-soft); stroke: var(--y2w-green)" stroke-width="1.4" />
+          <path d="M15 3v4h4M9 11h6M9 15h5" style="stroke: var(--y2w-green)" stroke-width="1.4" stroke-linecap="round" opacity=".65"/>
         </svg>
         <h3>{{ canCreate ? '还没有笔记' : '该任务暂无笔记' }}</h3>
         <p v-if="canCreate">用 Markdown 整理这次转写的重点内容</p>

@@ -176,3 +176,41 @@ console.log(`C. 定义了但全项目无人引用的 token：${unused.length} �
 if (unused.length) console.log('   ' + unused.join('\n   '));
 console.log('\n说明：C 类不参与 B 的判断 —— 没人渲染的 token 谈不上"看不清"。');
 console.log('     它们是阶段四要处理的冗余；但先确认一下是不是漏了引用（那就成了缺样式）。');
+
+/* ---------- D. 绕过令牌体系的写死颜色 ----------
+   这一段的由来：前面 A/B/C 全部基于 `var(--y2w-*)` 引用做统计，所以有两类东西
+   它们**天生看不见**，曾经因此整类漏掉过：
+     1. SVG 的 fill=/stroke= **表现属性** —— 不是 CSS 声明，不经过 var()
+        而且表现属性还**不支持** var()，必须写成 style="fill: var(--y2w-x)"
+     2. JS 里 style.setProperty / cssText 设的运行时颜色 —— 不在样式表里
+   两类都会让元素在浅色主题下保持暗夜外观，且 A/B/C 一律报绿。 */
+console.log('\n' + '─'.repeat(74));
+const ALLOW = [
+  /styles[\\/]tokens\.css/,        // 令牌定义本身
+  /utils[\\/]theme\.js/,           // 主题预览色板，必须逐主题写死
+];
+const LITERAL = /#[0-9a-fA-F]{3,8}\b|rgba?\(\s*[0-9]|hsla?\(\s*[0-9]/;
+const DIM = /currentColor|transparent/i;
+let suspicious = 0;
+for (const f of (function walk2(d, out = []) {
+  for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    const p = d + '/' + e.name;
+    e.isDirectory() ? walk2(p, out) : /\.(vue|css|js)$/.test(e.name) && out.push(p);
+  }
+  return out;
+})(SRC_DIR)) {
+  if (ALLOW.some((re) => re.test(f))) continue;
+  fs.readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+    if (!LITERAL.test(line) || DIM.test(line)) return;
+    /* 只看真正会画出颜色的位置：CSS 声明、SVG 表现属性、JS 里给颜色属性赋值。
+       setProperty / cssText 必须单独列 —— 它们的写法是 setProperty('background', '…')，
+       属性名后面跟的是引号和逗号，`background\s*[:=]` 匹配不到。
+       反向测试时正是这里漏掉了一种，别删。 */
+    const STYLE_SITE = /(fill|stroke|color|background|border|shadow|outline|caret)\s*[:=]|setProperty\s*\(|cssText/;
+    if (!STYLE_SITE.test(line)) return;
+    console.log(`  !! ${f.replace(SRC_DIR, 'src').replace(/\\/g, '/')}:${i + 1}  ${line.trim().slice(0, 96)}`);
+    suspicious++;
+  });
+}
+console.log(`\nD. 绕过令牌体系的写死颜色：${suspicious} 处`);
+if (!suspicious) console.log('   无 ✓（所有颜色都经由 var(--y2w-*)）');
