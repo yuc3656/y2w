@@ -21,7 +21,11 @@
         <div class="nr-head">
           <span class="nr-badge">阅读模式</span>
           <strong class="nr-name" :title="title">{{ title }}</strong>
-          <span v-if="noteCount > 1" class="nr-count">{{ noteIndex }} / {{ noteCount }}</span>
+          <span
+            v-if="noteCount > 1"
+            class="nr-count"
+            title="本篇是第几篇笔记（← / → 切换）"
+          >{{ noteIndex }} / {{ noteCount }}</span>
         </div>
 
         <div v-show="!noteReadingState.toolbarCollapsed" class="nr-tools">
@@ -122,21 +126,9 @@
         </article>
       </div>
 
-      <footer v-if="noteCount > 1" class="nr-pager">
-        <button
-          class="nr-btn nr-btn-pager"
-          type="button"
-          :disabled="noteIndex <= 1"
-          @click="$emit('prev-note')"
-        >← 上一篇笔记</button>
-        <span class="nr-pager-pos">{{ noteIndex }} / {{ noteCount }}</span>
-        <button
-          class="nr-btn nr-btn-pager"
-          type="button"
-          :disabled="noteIndex >= noteCount"
-          @click="$emit('next-note')"
-        >下一篇笔记 →</button>
-      </footer>
+      <!-- 底部原来有一条"上一篇笔记 / 下一篇笔记"翻页栏，已移除：
+           它只占地方，而文档级的上一篇/下一篇本来就在左侧阅读快捷栏上；
+           笔记之间的切换保留 ← / → 快捷键（见标题栏计数上的提示）。 -->
 
       <button
         v-if="catalogOpen"
@@ -648,30 +640,7 @@ defineExpose({ openCatalog, toggleCatalog })
   text-align: right;
 }
 
-/* ===== 底部翻页 ===== */
-.nr-pager {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 7px 16px;
-  border-top: 1px solid var(--y2w-glass-border);
-  background: var(--y2w-surface-2);
-  backdrop-filter: blur(14px);
-}
-
-.nr-pager-pos {
-  min-width: 56px;
-  color: var(--y2w-text-muted);
-  font: 11px var(--y2w-font-mono);
-  text-align: center;
-}
-
-.nr-btn-pager {
-  border-color: var(--y2w-border-soft);
-  background: var(--y2w-bg-3);
-}
+/* 底部翻页栏的样式随它的移除一并删除（.nr-pager / .nr-pager-pos / .nr-btn-pager）*/
 
 /* ===== 目录抽屉 ===== */
 .nr-cat-backdrop {
