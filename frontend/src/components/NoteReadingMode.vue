@@ -21,11 +21,6 @@
         <div class="nr-head">
           <span class="nr-badge">阅读模式</span>
           <strong class="nr-name" :title="title">{{ title }}</strong>
-          <span
-            v-if="noteCount > 1"
-            class="nr-count"
-            title="本篇是第几篇笔记（← / → 切换）"
-          >{{ noteIndex }} / {{ noteCount }}</span>
         </div>
 
         <div v-show="!noteReadingState.toolbarCollapsed" class="nr-tools">
@@ -214,14 +209,16 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   title: { type: String, default: '' },
   content: { type: String, default: '' },
-  noteIndex: { type: Number, default: 1 },
-  noteCount: { type: Number, default: 1 },
   /* 任务是从文档集进来的，左侧本来就有阅读快捷栏（它带"笔记目录"入口）。
      这种时候工具栏不再重复放"目录"按钮，目录抽屉也要给那条栏让出宽度。 */
   railAvailable: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['update:open', 'prev-note', 'next-note'])
+/* 只留 update:open。笔记之间的翻页已在两轮反馈里被拿掉：先是底部那条
+   "上一篇笔记 / 下一篇笔记"，再是标题栏的"第几篇 / 共几篇"与 ← / → 快捷键 ——
+   文档级的上一篇/下一篇在左侧阅读快捷栏上，笔记切换退出浮层用 Tab 栏即可；
+   浮层里再留一套没有可见入口的快捷键，只会让人疑惑"按方向键正文怎么变了"。 */
+const emit = defineEmits(['update:open'])
 
 const mdTheme = computed(() => (isDarkTheme() ? 'dark' : 'light'))
 const previewBindings = computed(() => notePreviewBindings(mdTheme.value))
@@ -309,14 +306,7 @@ function onKeydown(event) {
     toggleNoteReadingToolbar()
     return
   }
-  if (event.key === 'ArrowLeft' && props.noteCount > 1) {
-    emit('prev-note')
-    return
-  }
-  if (event.key === 'ArrowRight' && props.noteCount > 1) {
-    emit('next-note')
-    return
-  }
+  /* 方向键不再绑定笔记翻页，交给浏览器的原生滚动（浮层里 ↑/↓ 滚正文）。 */
   if (event.key === '+' || event.key === '=') {
     event.preventDefault()
     changeFont(1)
@@ -452,11 +442,7 @@ defineExpose({ openCatalog, toggleCatalog })
   white-space: nowrap;
 }
 
-.nr-count {
-  flex: 0 0 auto;
-  color: var(--y2w-text-muted);
-  font: 10px var(--y2w-font-mono);
-}
+/* .nr-count 的样式随"第几篇 / 共几篇"标记一起删除 */
 
 /* ===== 工具条 =====
    一整块分段控件。**以前是三个各自带边框的小方框，每个还顶着一个 10px 的分组

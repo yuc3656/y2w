@@ -139,11 +139,7 @@
           v-model:open="readingOpen"
           :title="activeNote ? getNoteLabel(activeNote) : ''"
           :content="activeNote?.content || ''"
-          :note-index="readingNoteIndex"
-          :note-count="notes.length"
           :rail-available="railAvailable"
-          @prev-note="goAdjacentNote(-1)"
-          @next-note="goAdjacentNote(1)"
         />
       </template>
 
@@ -607,21 +603,12 @@ const readingOpen = computed({
   set: (value) => emit('update:readingOpen', value),
 })
 const readingOverlayRef = ref(null)
-const readingNoteIndex = computed(() => notes.value.findIndex(n => n.note_id === activeNoteId.value) + 1)
 
 /* 只在阅读态开放。编辑态不给入口：那边已经有 md-editor-v3 自己的全屏，
    两套全屏叠在一起既没有意义，也会让 z-index 和退出逻辑互相打架。 */
 function openReadingMode() {
   if (!activeNote.value || isEditing.value) return
   readingOpen.value = true
-}
-
-/* 浮层里的"上一篇/下一篇笔记"直接复用面板的 switchNote：
-   它是纯阅读态操作，没有草稿要保护，切换后浮层保持打开（内容随 props 更新）。 */
-function goAdjacentNote(delta) {
-  const target = notes.value[readingNoteIndex.value - 1 + delta]
-  if (!target) return
-  switchNote(target.note_id)
 }
 
 // --- 拖拽排序 ---
