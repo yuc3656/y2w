@@ -96,6 +96,46 @@ body.note-editor-is-fullscreen .result-card {
   overflow: visible !important;
 }
 
+/* 笔记阅读模式打开时锁住页面滚动（NoteReadingMode.vue 负责加这个类）。
+   只写 body 就够：视口的 used overflow 在 html 为 visible 时取自 body，
+   所以这里能让整页停滚，同时不丢当前滚动位置 —— 比给 html 加 overflow 干净，
+   也比 position:fixed 那套（会跳回顶部）稳。 */
+body.note-reading-open { overflow: hidden; }
+
+/* ==============================
+   阅读模式下的层级让位
+   ==============================
+   阅读浮层是 z-index: 1000，故意盖住页眉和一切应用内元素。但左侧那条阅读快捷栏
+   （文档目录 / 笔记目录 / 上一篇 / 下一篇）是从文档集进来时的主要导航方式，
+   阅读时不能把它一起盖掉，否则那四个按钮全变哑巴 —— 所以把它连同它拉出的面板
+   整体抬到浮层之上。数值只用 1001/1002：仍低于 Element Plus 弹层基线 2000。 */
+body.note-reading-open .reader-quick-rail { z-index: 1001; }
+
+/* 桌面端的"文档目录"是文档流里的侧栏（.reader-sidebar-host，292px），会被浮层
+   整个盖住。阅读模式下把它改成浮动的固定侧栏，顶到 62px 是为了避开浮层自己的
+   工具栏（约 48px 高）。
+   只在展开状态下生效：收起时这个 host 宽度为 0，界面上靠的是快捷栏本身，
+   不能被这条规则撑出 292px 的空档。 */
+@media (min-width: 901px) {
+  body.note-reading-open .reader-sidebar-host:not(.is-collapsed) {
+    position: fixed;
+    z-index: 1001;
+    top: 62px;
+    left: 16px;
+    width: 292px;
+    height: calc(100vh - 78px);
+    margin-right: 0;
+  }
+}
+
+/* 移动端的目录是左侧抽屉 + 遮罩，同样得抬上去，理由与桌面端一致。
+   抽屉这条为什么写这么长：移动端媒体查询里那条
+   `.reader-sidebar-host.is-collapsed .reader-sidebar` 带 scoped 属性后特异性是
+   (0,4,0)，而那条规则里的 z-index 是 80。选择器只要短一点点就压不过它 ——
+   实测症状是遮罩浮上来了、抽屉却仍藏在浮层后面。这里 (0,4,1) 刚好压过。 */
+body.note-reading-open .reader-mobile-backdrop { z-index: 1001; }
+body.note-reading-open .reader-sidebar-host.is-collapsed .reader-sidebar { z-index: 1002; }
+
 /* Vue Router 过渡 */
 .slide-fade-enter-active { transition: all 0.3s var(--y2w-ease-out); }
 .slide-fade-leave-active { transition: all 0.15s var(--y2w-ease); }

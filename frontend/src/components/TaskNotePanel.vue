@@ -92,6 +92,12 @@
           <div class="note-toolbar">
             <div class="note-status">最后更新：{{ formatTime(activeNote.updated_at) }}</div>
             <div class="note-actions">
+              <button class="note-btn note-btn-reading" @click="openReadingMode">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 5h7v14H4zM13 5h7v14h-7z"/>
+                </svg>
+                阅读模式
+              </button>
               <button class="note-btn" @click="downloadActiveNote">下载</button>
               <template v-if="activeNote.can_edit">
                 <button class="note-btn" @click="triggerImport">导入</button>
@@ -116,16 +122,29 @@
               class="note-md-preview"
               :editor-id="notePreviewId"
               :model-value="activeNote.content"
-              language="zh-CN"
-              :theme="mdTheme"
-              preview-theme="default"
-              code-theme="atom"
-              :sanitize="sanitizeMarkdownHtml"
-              :show-code-row-number="true"
-              :no-katex="true"
+              v-bind="previewBindings"
             />
           </div>
         </div>
+
+        <!-- 全屏阅读模式。自己 Teleport 到 body，所以放在这里对它的层级毫无影响 ——
+             放这一层只是为了随笔记一起挂载/卸载。
+
+             v-if 里的 `|| readingOpen` 是切文档时的关键：面板会被重建，新文档的笔记
+             要等接口回来，这期间 activeNote 仍是 null。只判断 activeNote 的话，浮层
+             会先卸载再重挂，用户会看到中间那一下页面闪现。 -->
+        <NoteReadingMode
+          ref="readingOverlayRef"
+          v-if="activeNote || readingOpen"
+          v-model:open="readingOpen"
+          :title="activeNote ? getNoteLabel(activeNote) : ''"
+          :content="activeNote?.content || ''"
+          :note-index="readingNoteIndex"
+          :note-count="notes.length"
+          :rail-available="railAvailable"
+          @prev-note="goAdjacentNote(-1)"
+          @next-note="goAdjacentNote(1)"
+        />
       </template>
 
       <!-- 无笔记空状态 -->
@@ -194,106 +213,41 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox, ElTooltip } from 'element-plus'
-import DOMPurify from 'dompurify'
-import { MdCatalog, MdEditor, MdPreview, config } from 'md-editor-v3'
+import { MdCatalog, MdEditor, MdPreview } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
-import mermaid from 'mermaid'
 import draggable from 'vuedraggable'
 import api from '../utils/api.js'
 import { isDarkTheme } from '../utils/theme.js'
+import { notePreviewBindings, sanitizeMarkdownHtml } from '../utils/markdown.js'
+import NoteReadingMode from './NoteReadingMode.vue'
 
-/* ---------------- Mermaid ----------------
-   取色一律从当前主题的令牌读，不用 mermaid 自带的 'default'/'dark' 调色板 ——
-   后者是它自己的配色，跟我们的五套主题都对不上。
-   只有 theme:'base' 会完整采纳下面这组 themeVariables。
-
-   为什么用 config({ mermaidConfig }) 而不是自己调 mermaid.initialize 了事：
-   md-editor-v3 在 theme prop 变化时会**用它自己写死的配置覆盖**我们的 ——
-   dark 分支只给 { theme:'dark' }（连 fontSize 都没有），light 分支给一套写死的
-   白灰变量。而 theme prop 翻转恰恰是唯一能让已渲染的图重画的途径（它内部会先清
-   mermaid 缓存再重新 initialize），所以那个覆盖点必须接管。mermaidConfig 就是
-   库为此留的钩子，默认是恒等函数。 */
-function mermaidVars() {
-  const cs = getComputedStyle(document.documentElement)
-  const v = (n) => cs.getPropertyValue(n).trim()
-  const text = v('--y2w-text')
-  return {
-    fontSize: '14px',
-    background: v('--y2w-bg-card'),
-    primaryColor: v('--y2w-bg-elevated'),
-    primaryTextColor: text,
-    primaryBorderColor: v('--y2w-border-light'),
-    secondaryColor: v('--y2w-bg-hover'),
-    secondaryTextColor: text,
-    secondaryBorderColor: v('--y2w-border'),
-    tertiaryColor: v('--y2w-bg-input'),
-    tertiaryTextColor: text,
-    tertiaryBorderColor: v('--y2w-border'),
-    lineColor: v('--y2w-border-light'),
-    textColor: text,
-    titleColor: v('--y2w-text-h'),
-    mainBkg: v('--y2w-bg-elevated'),
-    nodeBorder: v('--y2w-border-light'),
-    nodeTextColor: text,
-    clusterBkg: v('--y2w-bg-elevated'),
-    clusterBorder: v('--y2w-border'),
-    edgeLabelBackground: v('--y2w-bg-card'),
-    // 时序图
-    actorBkg: v('--y2w-bg-elevated'),
-    actorBorder: v('--y2w-border-light'),
-    actorTextColor: text,
-    actorLineColor: v('--y2w-border-light'),
-    signalColor: v('--y2w-border-light'),
-    signalTextColor: text,
-    labelBoxBkgColor: v('--y2w-bg-elevated'),
-    labelBoxBorderColor: v('--y2w-border-light'),
-    labelTextColor: text,
-    loopTextColor: text,
-    noteBkgColor: v('--y2w-bg-hover'),
-    noteBorderColor: v('--y2w-border-light'),
-    noteTextColor: text,
-    // 状态图 / 类图
-    altBackground: v('--y2w-bg-hover'),
-    // 饼图 / 象限图等，用品牌色打头
-    pie1: v('--y2w-green'),
-    pie2: v('--y2w-green-bright'),
-    pie3: v('--y2w-border-light'),
-    pie4: v('--y2w-warning'),
-    // 用对比色画"当前/激活"节点，比全部同色可读
-    activeTaskBkgColor: v('--y2w-bg-hover'),
-    activeTaskBorderColor: v('--y2w-green-border'),
-    doneTaskBkgColor: v('--y2w-bg-elevated'),
-    doneTaskBorderColor: v('--y2w-border'),
-  }
-}
-
-const MERMAID_MERGE = (cfg) => ({
-  ...cfg,                                    // 保留库给的 startOnLoad 等
-  theme: 'base',
-  themeVariables: { ...cfg.themeVariables, ...mermaidVars() },
-})
-
-mermaid.initialize(MERMAID_MERGE({ startOnLoad: false }))
-config({
-  editorExtensions: {
-    mermaid: { instance: mermaid },
-  },
-  mermaidConfig: MERMAID_MERGE,
-})
-
+/* mermaid 与 Markdown 清洗已抽到 utils/markdown.js —— 全屏阅读模式
+   （NoteReadingMode.vue）要渲染同一份内容，两边必须共用同一套规则。
+   那边保留着完整的来龙去脉注释（为什么用 config({ mermaidConfig }) 而不是
+   mermaid.initialize）。这里 import 时即完成 mermaid 初始化。 */
 const MAX_NOTE_BYTES = 1024 * 1024
 
 const props = defineProps({
   taskId: { type: String, required: true },
   libId: { type: [String, Number], default: null },
   active: { type: Boolean, default: false },
+  /* 阅读模式开关（v-model:reading-open），状态由 TaskDetailView 持有，见下方注释 */
+  readingOpen: { type: Boolean, default: false },
+  /* 从文档集进入时左侧有阅读快捷栏，它自己带"笔记目录"入口 */
+  railAvailable: { type: Boolean, default: false },
 })
+
+const emit = defineEmits(['update:readingOpen'])
 
 /* md-editor-v3 只认 'dark' | 'light' 两档。它决定的不只是编辑器自身的配色，
    还决定语法高亮加载哪一份样式表（atom-one-dark / atom-one-light）——
    那份 CSS 是从 CDN 运行时注入的，令牌覆盖不到，只能靠这个 prop 选对。
    注意：prop 翻转同时是库清空 mermaid 缓存、重画图的唯一触发点（见上方注释）。 */
 const mdTheme = computed(() => (isDarkTheme() ? 'dark' : 'light'))
+
+/* 两个 MdPreview（本面板阅读态 + 阅读模式浮层）共用的展示型 props，
+   见 utils/markdown.js。这里包一层 computed 是为了让 mdTheme 保持响应。 */
+const previewBindings = computed(() => notePreviewBindings(mdTheme.value))
 
 // --- 多笔记状态 ---
 const notes = ref([])
@@ -344,43 +298,6 @@ function getNoteFullLabel(note) {
 
 function noteParams() {
   return props.libId ? { lib_id: props.libId } : {}
-}
-
-function sanitizeMarkdownHtml(html) {
-  const mermaidSlots = []
-  const doc = new DOMParser().parseFromString(html, 'text/html')
-  doc.querySelectorAll('[class*="mermaid"]').forEach((el) => {
-    if (el.classList.contains('md-editor-mermaid') && el.getAttribute('data-closed') === 'false') {
-      el.removeAttribute('data-closed')
-    }
-    const idx = mermaidSlots.length
-    mermaidSlots.push(el.outerHTML)
-    el.replaceWith(`__MERMAID_SLOT_${idx}__`)
-  })
-
-  const clean = DOMPurify.sanitize(doc.body.innerHTML, {
-    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form'],
-    FORBID_ATTR: [/^on/i],
-    ADD_TAGS: ['foreignObject'],
-    ADD_ATTR: ['style', 'fill', 'stroke', 'transform', 'viewBox', 'xmlns'],
-  })
-
-  const withMermaid = clean.replace(
-    /__MERMAID_SLOT_(\d+)__/g,
-    (_match, idx) => mermaidSlots[Number(idx)] ?? '',
-  )
-
-  const template = document.createElement('template')
-  template.innerHTML = withMermaid
-  template.content.querySelectorAll('img').forEach((img) => {
-    if (!/^https?:\/\//i.test(img.getAttribute('src') || '')) img.removeAttribute('src')
-  })
-  template.content.querySelectorAll('a').forEach((link) => {
-    const href = link.getAttribute('href') || ''
-    if (href && !href.startsWith('#') && !/^https?:\/\//i.test(href)) link.removeAttribute('href')
-    link.setAttribute('rel', 'noopener noreferrer')
-  })
-  return template.innerHTML
 }
 
 // --- 加载笔记列表 ---
@@ -681,6 +598,32 @@ async function downloadActiveNote() {
   }
 }
 
+// --- 全屏阅读模式 ---
+/* 开关状态由 TaskDetailView 持有并双向绑定，不是本地 ref。原因：本组件带
+   `:key="taskId:libId"`，从左侧快捷栏切上一篇/下一篇文档时整个面板会被重建 ——
+   状态放本地的话，一翻页阅读模式就没了。放在父级则重建后能原样恢复。 */
+const readingOpen = computed({
+  get: () => props.readingOpen,
+  set: (value) => emit('update:readingOpen', value),
+})
+const readingOverlayRef = ref(null)
+const readingNoteIndex = computed(() => notes.value.findIndex(n => n.note_id === activeNoteId.value) + 1)
+
+/* 只在阅读态开放。编辑态不给入口：那边已经有 md-editor-v3 自己的全屏，
+   两套全屏叠在一起既没有意义，也会让 z-index 和退出逻辑互相打架。 */
+function openReadingMode() {
+  if (!activeNote.value || isEditing.value) return
+  readingOpen.value = true
+}
+
+/* 浮层里的"上一篇/下一篇笔记"直接复用面板的 switchNote：
+   它是纯阅读态操作，没有草稿要保护，切换后浮层保持打开（内容随 props 更新）。 */
+function goAdjacentNote(delta) {
+  const target = notes.value[readingNoteIndex.value - 1 + delta]
+  if (!target) return
+  switchNote(target.note_id)
+}
+
 // --- 拖拽排序 ---
 async function onDragEnd() {
   const noteIds = notes.value.map(n => n.note_id)
@@ -707,6 +650,13 @@ async function refreshCatalogHeadings() {
 }
 
 async function openCatalog() {
+  /* 阅读模式开着的时候，左侧快捷栏点"笔记目录"必须开浮层里那个目录：
+     浮层里的目录锚在 .nr-scroll 这个滚动容器上，而本组件这个目录锚在页面上，
+     此刻整页是锁滚的（body.note-reading-open），开了也跳不动。 */
+  if (readingOpen.value) {
+    await readingOverlayRef.value?.openCatalog()
+    return true
+  }
   if (!loaded.value) await loadNotes()
   if (!activeNote.value || isEditing.value) return false
   catalogOpen.value = true
@@ -1106,6 +1056,25 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   background: var(--y2w-bg-6);
   border-color: var(--y2w-border-strongest);
 }
+
+/* 阅读模式入口：阅读态工具栏里唯一的主操作，给一点品牌色权重。
+   其余按钮都是中性描边，这里用绿色软底把它推出来。 */
+.note-btn-reading {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--y2w-green);
+  background: var(--y2w-green-surface-soft);
+  border-color: var(--y2w-green-border-soft);
+}
+
+.note-btn-reading:hover:not(:disabled) {
+  color: var(--y2w-green-light);
+  background: var(--y2w-green-surface-hover);
+  border-color: var(--y2w-green-border);
+}
+
+.note-btn-reading svg { flex: 0 0 auto; }
 
 .note-btn-delete:hover:not(:disabled) {
   background: var(--y2w-danger-bg);

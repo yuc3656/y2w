@@ -170,6 +170,8 @@
             :task-id="taskId"
             :lib-id="libId"
             :active="viewMode === 'note'"
+            v-model:reading-open="noteReadingOpen"
+            :rail-available="readerActive"
           />
 
         <!-- 优化文本 -->
@@ -299,6 +301,10 @@ const viewPriority = viewTabs.map(tab => tab.value)
 const viewTabIndex = computed(() => viewTabs.findIndex(t => t.value === viewMode.value))
 const notePanelOpened = ref(false)
 const notePanelRef = ref(null)
+/* 阅读模式开关提到这里持有：面板会被 :key 重建，状态留在面板里一翻页就丢。
+   见 TaskNotePanel 与 NoteReadingMode 顶部关于这条的注释。 */
+const noteReadingOpen = ref(false)
+let keepReadingOnNextDocument = false
 const pendingNoteCatalogOpen = ref(false)
 let pollTimer = null
 let optimizationPollTimer = null
@@ -422,6 +428,10 @@ function initializeViewMode(taskData) {
     : viewPriority.find(mode => isViewAvailable(taskData, mode)) || 'raw'
   viewMode.value = selected
   notePanelOpened.value = selected === 'note'
+  /* 从快捷栏翻到一篇"没有笔记"的文档时，上面那条 preferred 会落到别的 Tab。
+     这种情况下要把阅读模式关掉，不能让开关一直挂着 —— 否则用户之后再点
+     "笔记" Tab，全屏阅读会莫名其妙自己弹出来。 */
+  if (selected !== 'note') noteReadingOpen.value = false
   initializedViewTaskId = taskData.task_id
   preferredViewForNextTask = null
 }
@@ -572,6 +582,11 @@ function statusLabel(status) {
 
 function navigateReaderItem(item) {
   if (!item) return
+  /* 从左侧快捷栏翻文档时，如果正开着阅读模式，翻过去要接着读 ——
+     面板带 :key 会被重建，所以这里打个标记，让 taskId 变化的 watcher
+     别把 noteReadingOpen 清掉（其他入口进新任务则必须清，否则会莫名其妙
+     自动弹出全屏阅读）。 */
+  keepReadingOnNextDocument = noteReadingOpen.value
   router.push(routeForItem(item))
 }
 
@@ -611,6 +626,8 @@ watch([taskId, libId], async ([newTaskId], oldValues = []) => {
   stopOptimizationPolling()
   task.value = null
   notePanelOpened.value = false
+  if (keepReadingOnNextDocument) keepReadingOnNextDocument = false
+  else noteReadingOpen.value = false
   pendingNoteCatalogOpen.value = false
   initializedViewTaskId = ''
   infoExpanded.value = false
