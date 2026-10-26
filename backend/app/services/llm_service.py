@@ -107,7 +107,7 @@ class LLMTextService:
             "temperature": settings.llm.temperature,
         }
 
-        # 文本校对、优化和标题生成是确定性的编辑任务，不需要深度思考。
+        # 文本优化和标题生成是确定性的编辑任务，不需要深度思考。
         # 不设置 max_tokens，让各 provider 按模型自身能力决定最大输出长度。
         if self.provider_key == "mimo":
             payload["thinking"] = {
@@ -264,7 +264,7 @@ class LLMTextService:
         kind: str,
         split_depth: int = 0,
     ) -> str:
-        """对一段原文做「输出长度需覆盖输入全文」的编辑（校对 / 优化）。
+        """对一段原文做「输出长度需覆盖输入全文」的编辑（优化）。
 
         这类任务的输出长度与输入正相关，单次请求容易撞上服务端 max_tokens
         上限（如 8192）而被静默截断。因此一旦 finish_reason 表示截断，
@@ -482,78 +482,3 @@ class LLMTextService:
             title = title[:50]
         logger.info(f"Smart title generated: '{title}', input_len={len(text)}")
         return title
-
-    async def proofread_text(self, raw_text: str) -> str:
-        """
-        对本地 ASR（SenseVoice）转写结果进行错字校正
-
-        仅修正可能的错别字，不改变原文意思，保持原文结构。
-
-        校对属于「等长抄回全文」任务，必须覆盖输入全部内容。单次请求在长文本下
-        会被服务端 max_tokens 上限截断（实测 8192 token ≈ 14000 字），故按语义边界
-        分段校对后拼接；任一分段仍被截断时抛错，由调用方回退到未经校对的原始文本，
-        避免把缺失尾部的结果当作成功结果继续下游。
-
-        Args:
-            raw_text: SenseVoice 原始转写文本
-
-        Returns:
-            校正后的文本
-        """
-        if not raw_text.strip():
-            return raw_text
-
-        system_prompt = (
-            "你是一个专业的中文校对助手。你的任务是对语音识别（ASR）转写后的文本进行错字校正。\n\n"
-            "严格要求：\n"
-            "1. 只修正明显的错别字（同音字、形近字等），不要改变任何正确的字词\n"
-            "2. 不要添加、删除或重组任何内容\n"
-            "3. 不要修改标点符号\n"
-            "4. 不要改变原文的语气、口语化表达或方言用词\n"
-            "5. 如果某个词可能是正确的（如专有名词、人名、地名），保持原样\n"
-            "6. 输出时保持原文的换行和分段格式完全一致\n"
-            "7. 直接输出校正后的文本，绝对不要加任何说明、解释或前缀"
-        )
-
-        source_segments = self._split_at_semantic_boundaries(
-            raw_text,
-            settings.llm.proofread_segment_target_chars,
-        )
-        logger.info(
-            "Text proofread planned, input_len=%s, semantic_segments=%s",
-            len(raw_text),
-            len(source_segments),
-        )
-
-        proofread_segments = []
-        for index, source_segment in enumerate(source_segments, start=1):
-            proofread_segments.append(
-                await self._edit_whole_text(
-                    system_prompt,
-                    source_segment,
-                    f"第 {index}/{len(source_segments)} 个语义段",
-                    instruction="只输出本段校正后的正文，",
-                    tag="待校对正文",
-                    kind="proofread",
-                )
-            )
-
-        proofread_text = "\n".join(proofread_segments)
-        coverage = len(proofread_text) / len(raw_text)
-        logger.info(
-            "Text proofread completed, input_len=%s, output_len=%s, coverage=%.2f, "
-            "semantic_segments=%s",
-            len(raw_text),
-            len(proofread_text),
-            coverage,
-            len(source_segments),
-        )
-        if coverage < 0.9:
-            logger.warning(
-                "Proofread output may have lost content: coverage=%.2f, "
-                "input_len=%s, output_len=%s",
-                coverage,
-                len(raw_text),
-                len(proofread_text),
-            )
-        return proofread_text

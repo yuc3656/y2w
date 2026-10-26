@@ -107,7 +107,6 @@ class LLMConfig(BaseModel):
     request_timeout_seconds: int = Field(default=300, ge=30, le=1800)
     type_detection_sample_chars: int = Field(default=6000, ge=1500, le=30000)
     optimization_segment_target_chars: int = Field(default=9000, ge=3000, le=20000)
-    proofread_segment_target_chars: int = Field(default=9000, ge=1500, le=20000)
     temperature: float = Field(default=0.3, ge=0.0, le=2.0)
     mimo_thinking_enabled: bool = False
 

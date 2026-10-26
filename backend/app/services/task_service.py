@@ -522,7 +522,6 @@ def save_result_files(
     text: str,
     utterances: list,
     optimized_text: str = None,
-    proofread_text: str = None,
 ) -> str:
     """
     保存转写结果文件
@@ -532,7 +531,6 @@ def save_result_files(
         text: 原始转写文本
         utterances: 带时间戳的逐句数据
         optimized_text: LLM 优化后的文本
-        proofread_text: 首次优化实际使用的校对文本（仅 SenseVoice）
 
     Returns:
         结果目录路径
@@ -548,11 +546,6 @@ def save_result_files(
     formatted_text = format_transcript(text, utterances)
     formatted_path = result_dir / "transcript_formatted.txt"
     formatted_path.write_text(formatted_text, encoding="utf-8")
-
-    # 固化首次优化使用的输入，确保后续“重新生成”走完全相同的正文链路。
-    if proofread_text is not None:
-        proofread_path = result_dir / "proofread.txt"
-        proofread_path.write_text(proofread_text, encoding="utf-8")
 
     # 保存带时间戳的 JSON
     json_path = result_dir / "utterances.json"
@@ -888,22 +881,11 @@ async def process_transcribe_task(task_id: str):
 
             logger.info(f"[{task_id}] ASR转写完成, text_len={len(asr_result.text)}, utterances={len(asr_result.utterances)}")
 
-            # Step 2.5: SenseVoice 错字校正（仅本地 ASR）
-            proofread_text = asr_result.text
-            if task.asr_model == "sensevoice":
-                try:
-                    logger.info(f"[{task_id}] Proofreading SenseVoice transcription...")
-                    llm_service = LLMTextService()
-                    proofread_text = await llm_service.proofread_text(asr_result.text)
-                except Exception as e:
-                    logger.warning(f"[{task_id}] Text proofread failed (non-critical), using original: {e}")
-                    proofread_text = asr_result.text
-
             # Step 3: 生成智能标题（非关键步骤）
             try:
                 logger.info(f"[{task_id}] Generating smart title...")
                 llm_service = LLMTextService()
-                smart_title = await llm_service.generate_title(proofread_text)
+                smart_title = await llm_service.generate_title(asr_result.text)
                 if smart_title:
                     task.smart_title = smart_title
                     db.commit()
@@ -915,7 +897,7 @@ async def process_transcribe_task(task_id: str):
             try:
                 logger.info(f"[{task_id}] Starting text optimization...")
                 llm_service = LLMTextService()
-                optimized_text = await llm_service.optimize_text(proofread_text)
+                optimized_text = await llm_service.optimize_text(asr_result.text)
             except Exception as e:
                 logger.warning(f"[{task_id}] Text optimization failed (non-critical): {e}")
 
@@ -931,7 +913,6 @@ async def process_transcribe_task(task_id: str):
                 text=asr_result.text,
                 utterances=asr_result.utterances,
                 optimized_text=optimized_text,
-                proofread_text=proofread_text if task.asr_model == "sensevoice" else None,
             )
             task.result_path = result_dir
             task.status = TaskStatus.COMPLETED
