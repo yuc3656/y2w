@@ -50,6 +50,18 @@
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14"/><circle cx="3" cy="5" r=".7" fill="currentColor" stroke="none"/><circle cx="3" cy="12" r=".7" fill="currentColor" stroke="none"/><circle cx="3" cy="19" r=".7" fill="currentColor" stroke="none"/></svg>
         </button>
+        <!-- 阅读模式开关：与笔记面板里那颗按钮等价，只是从这里更近。
+             没有笔记时置灰 —— 浮层没有正文可读。 -->
+        <button
+          type="button"
+          :title="readingOpen ? '退出阅读模式' : '进入阅读模式'"
+          :aria-label="readingOpen ? '退出阅读模式' : '进入阅读模式'"
+          :aria-pressed="readingOpen"
+          :disabled="!hasNote"
+          @click="emit('toggle-reading')"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7v14H4zM13 5h7v14h-7z"/></svg>
+        </button>
         <button type="button" title="上一篇" aria-label="上一篇" :disabled="!previousItem || loading" @click="selectItem(previousItem)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
         </button>
@@ -165,9 +177,11 @@ const props = defineProps({
   hasNote: { type: Boolean, default: false },
   /* 当前笔记标题，用作笔记目录面板头部的副标题 */
   noteTitle: { type: String, default: '' },
+  /* 全屏阅读模式是否开着：快捷栏那颗按钮据此切换"进入/退出"的语义 */
+  readingOpen: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['navigate', 'back', 'panel-change'])
+const emit = defineEmits(['navigate', 'back', 'panel-change', 'toggle-reading'])
 
 const keyword = ref('')
 const mobileOpen = ref(false)

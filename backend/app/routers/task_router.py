@@ -3,12 +3,14 @@
 import asyncio
 import json
 import logging
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
+from urllib.parse import quote
 from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func
@@ -737,6 +739,36 @@ async def get_task(
     return result
 
 
+def _build_note_download(task: TranscribeTask, db: Session) -> Response:
+    """把任务下的笔记拼成一份 Markdown 下载。
+
+    单篇时就是笔记原文（与笔记面板里那个「下载」完全一致）；多篇按笔记栏的顺序
+    用 `---` 分隔拼接，不额外插标题 —— 笔记自己通常已经带 Markdown 标题。
+    """
+    from app.models.note import TaskNote
+
+    notes = (
+        db.query(TaskNote)
+        .filter(TaskNote.task_id == task.task_id)
+        .order_by(TaskNote.sort_order.asc(), TaskNote.id.asc())
+        .all()
+    )
+    content = "\n\n---\n\n".join(
+        note.content.strip() for note in notes if note.content and note.content.strip()
+    )
+    if not content:
+        raise HTTPException(status_code=404, detail="该任务暂无笔记")
+
+    raw_title = task.smart_title or Path(task.original_filename).stem or "任务"
+    safe_title = re.sub(r'[<>:"/\\|?*\r\n]+', "_", raw_title).strip(" ._") or "任务"
+    filename = f"{safe_title}_笔记.md"
+    return Response(
+        content=content.encode("utf-8"),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
+    )
+
+
 @router.get("/{task_id}/download/{format}", summary="下载转写结果")
 async def download_result(
     task_id: str,
@@ -748,7 +780,7 @@ async def download_result(
     """
     下载转写结果文件
 
-    - format: txt (= docx) / optimized (= docx) / srt / md / json
+    - format: txt (= docx) / optimized (= docx) / srt / md / json / note (= md, 现读数据库)
     """
     logger.info(f"下载结果: task_id={task_id}, format={format}")
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
@@ -759,6 +791,10 @@ async def download_result(
 
     if task.status != TaskStatus.COMPLETED:
         raise HTTPException(status_code=400, detail="任务未完成，无法下载")
+
+    # 笔记存在库里而不是结果目录里，单独走一条分支，不参与下面的文件落盘逻辑。
+    if format == "note":
+        return _build_note_download(task, db)
 
     result_dir = Path(task.result_path)
 

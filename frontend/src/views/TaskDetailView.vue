@@ -19,9 +19,11 @@
         :next-item="readerNextItem"
         :loading="readerLoading"
         :has-note="Boolean(task?.content_availability?.note)"
+        :reading-open="noteReadingOpen"
         @navigate="navigateReaderItem"
         @back="handleBack"
         @panel-change="handleReaderPanelChange"
+        @toggle-reading="toggleNoteReadingFromRail"
       />
 
       <div v-if="task" ref="taskContentRef" class="task-content">
@@ -248,6 +250,15 @@
             <el-icon><Notebook /></el-icon>
             下载优化文本
           </el-button>
+          <el-button
+            class="export-btn export-btn-default"
+            :disabled="!task?.content_availability?.note"
+            :title="task?.content_availability?.note ? '下载笔记（Markdown）' : '该任务暂无笔记'"
+            @click="downloadResult('note')"
+          >
+            <el-icon><Memo /></el-icon>
+            下载笔记
+          </el-button>
           <el-button type="warning" @click="downloadResult('srt')" class="export-btn">
             <el-icon><Film /></el-icon>
             下载 SRT 字幕
@@ -340,6 +351,22 @@ const readerSidebarRef = ref(null)
 const readerPanel = ref('documents')
 /* 侧栏留给笔记目录的挂载点，交给 TaskNotePanel 把 MdCatalog Teleport 进去 */
 const catalogTarget = ref(null)
+
+/**
+ * 快捷栏上的阅读模式开关，和笔记面板里那个按钮走同一条路：
+ * 先切到笔记标签，让面板挂载并把正文上报（浮层要有 content 才会挂载），
+ * 再打开浮层。正文要等接口回来，所以这里不 await 内容，只把开关拨上去。
+ */
+async function toggleNoteReadingFromRail() {
+  if (noteReadingOpen.value) {
+    noteReadingOpen.value = false
+    return
+  }
+  if (!task.value?.content_availability?.note) return
+  if (viewMode.value !== 'note') await changeViewMode('note')
+  await nextTick()
+  noteReadingOpen.value = true
+}
 /* 侧栏切到哪个面板由它自己维护，这里只关心"是不是笔记目录"（决定标签页跟随） */
 /* 阅读模式开关提到这里持有：面板会被 :key 重建，状态留在面板里一翻页就丢。
    见 TaskNotePanel 与 NoteReadingMode 顶部关于这条的注释。 */
