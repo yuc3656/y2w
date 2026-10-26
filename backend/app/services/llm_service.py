@@ -254,23 +254,32 @@ class LLMTextService:
             )
         return reformatted
 
-    async def _optimize_segment(
+    async def _edit_whole_text(
         self,
         system_prompt: str,
         text: str,
         segment_label: str,
+        instruction: str,
+        tag: str,
+        kind: str,
         split_depth: int = 0,
     ) -> str:
-        """优化一个语义段；若服务端截断，则丢弃半截输出并缩小原文后重试。"""
+        """对一段原文做「输出长度需覆盖输入全文」的编辑（校对 / 优化）。
+
+        这类任务的输出长度与输入正相关，单次请求容易撞上服务端 max_tokens
+        上限（如 8192）而被静默截断。因此一旦 finish_reason 表示截断，
+        就丢弃这份半截结果、按语义边界缩小原文重试，
+        绝不把残缺文本当作成功结果返回给调用方。
+        """
         user_prompt = (
-            f"以下是完整转写中的{segment_label}。只整理并输出本段正文，"
+            f"以下是完整转写中的{segment_label}。{instruction}"
             "不要添加段号、说明、开场语或结尾语。\n\n"
-            f"<待优化正文>\n{text}\n</待优化正文>"
+            f"<{tag}>\n{text}\n</{tag}>"
         )
         result = await self._chat_completion(system_prompt, user_prompt)
         if result.finish_reason not in {"length", "max_tokens"}:
             if not result.content.strip():
-                raise RuntimeError(f"LLM returned empty optimization for {segment_label}")
+                raise RuntimeError(f"LLM returned empty {kind} for {segment_label}")
             return result.content.strip()
 
         if split_depth >= 6 or len(text) < 1200:
@@ -299,14 +308,35 @@ class LLMTextService:
         completed_segments = []
         for index, retry_text in enumerate(retry_segments, start=1):
             completed_segments.append(
-                await self._optimize_segment(
+                await self._edit_whole_text(
                     system_prompt,
                     retry_text,
                     f"{segment_label}的子段 {index}/{len(retry_segments)}",
+                    instruction,
+                    tag,
+                    kind,
                     split_depth + 1,
                 )
             )
         return "\n\n".join(completed_segments)
+
+    async def _optimize_segment(
+        self,
+        system_prompt: str,
+        text: str,
+        segment_label: str,
+        split_depth: int = 0,
+    ) -> str:
+        """优化一个语义段；若服务端截断，则丢弃半截输出并缩小原文后重试。"""
+        return await self._edit_whole_text(
+            system_prompt,
+            text,
+            segment_label,
+            instruction="只整理并输出本段正文，",
+            tag="待优化正文",
+            kind="optimization",
+            split_depth=split_depth,
+        )
 
     async def detect_transcript_type(self, raw_text: str) -> str:
         """识别转写的主要内容类型，失败时回退到混合类型。"""
@@ -459,6 +489,11 @@ class LLMTextService:
 
         仅修正可能的错别字，不改变原文意思，保持原文结构。
 
+        校对属于「等长抄回全文」任务，必须覆盖输入全部内容。单次请求在长文本下
+        会被服务端 max_tokens 上限截断（实测 8192 token ≈ 14000 字），故按语义边界
+        分段校对后拼接；任一分段仍被截断时抛错，由调用方回退到未经校对的原始文本，
+        避免把缺失尾部的结果当作成功结果继续下游。
+
         Args:
             raw_text: SenseVoice 原始转写文本
 
@@ -480,9 +515,45 @@ class LLMTextService:
             "7. 直接输出校正后的文本，绝对不要加任何说明、解释或前缀"
         )
 
-        result = await self._chat_completion(system_prompt, raw_text)
-        logger.info(
-            f"Text proofread completed, input_len={len(raw_text)}, "
-            f"output_len={len(result.content)}"
+        source_segments = self._split_at_semantic_boundaries(
+            raw_text,
+            settings.llm.proofread_segment_target_chars,
         )
-        return result.content
+        logger.info(
+            "Text proofread planned, input_len=%s, semantic_segments=%s",
+            len(raw_text),
+            len(source_segments),
+        )
+
+        proofread_segments = []
+        for index, source_segment in enumerate(source_segments, start=1):
+            proofread_segments.append(
+                await self._edit_whole_text(
+                    system_prompt,
+                    source_segment,
+                    f"第 {index}/{len(source_segments)} 个语义段",
+                    instruction="只输出本段校正后的正文，",
+                    tag="待校对正文",
+                    kind="proofread",
+                )
+            )
+
+        proofread_text = "\n".join(proofread_segments)
+        coverage = len(proofread_text) / len(raw_text)
+        logger.info(
+            "Text proofread completed, input_len=%s, output_len=%s, coverage=%.2f, "
+            "semantic_segments=%s",
+            len(raw_text),
+            len(proofread_text),
+            coverage,
+            len(source_segments),
+        )
+        if coverage < 0.9:
+            logger.warning(
+                "Proofread output may have lost content: coverage=%.2f, "
+                "input_len=%s, output_len=%s",
+                coverage,
+                len(raw_text),
+                len(proofread_text),
+            )
+        return proofread_text

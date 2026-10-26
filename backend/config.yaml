@@ -35,6 +35,9 @@ llm:
   request_timeout_seconds: "${Y2W_LLM_REQUEST_TIMEOUT_SECONDS:300}"
   type_detection_sample_chars: "${Y2W_LLM_TYPE_DETECTION_SAMPLE_CHARS:6000}"
   optimization_segment_target_chars: "${Y2W_LLM_OPTIMIZATION_SEGMENT_TARGET_CHARS:9000}"
+  # 校对是「等长抄回全文」任务，单次请求会撞服务端 8192 token 输出上限导致静默截断，
+  # 因此按语义边界分段校对；该值需远小于模型输出上限对应的字符数（约 14000 字）
+  proofread_segment_target_chars: "${Y2W_LLM_PROOFREAD_SEGMENT_TARGET_CHARS:9000}"
   temperature: "${Y2W_LLM_TEMPERATURE:0.3}"
   mimo_thinking_enabled: "${Y2W_LLM_MIMO_THINKING_ENABLED:false}"
   providers:
