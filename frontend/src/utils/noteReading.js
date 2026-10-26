@@ -58,6 +58,16 @@ export function normalizeCollapsed(value) {
   return value === true || value === 'true'
 }
 
+/* 阅读快捷栏停在哪一侧。只有两个合法值 —— 鼠标常年停在哪边就把栏放哪边，
+   不允许停在中间，避免出现"半吊子"的位置。默认右侧：多数人的鼠标在右边，
+   栏贴右缘时几乎不用横穿屏幕。 */
+export const RAIL_SIDES = ['left', 'right']
+export const DEFAULT_RAIL_SIDE = 'right'
+
+export function normalizeRailSide(value) {
+  return RAIL_SIDES.includes(value) ? value : DEFAULT_RAIL_SIDE
+}
+
 /* 偏好总表：stateKey → 账号配置键 + 归一化 + 远端值校验。
    写成一张表而不是几组平行映射，是因为下面 initNoteReading 要按同一套 key
    同时读写 state 与账号配置，拆成三份很容易漏掉某一项（加"工具栏收起"时就差点漏）。 */
@@ -85,6 +95,11 @@ const PREFS = {
     normalize: normalizeCollapsed,
     remoteValid: (v) => v === true || v === false || v === 'true' || v === 'false',
   },
+  railSide: {
+    remote: 'note_read_rail_side',
+    normalize: normalizeRailSide,
+    remoteValid: (v) => RAIL_SIDES.includes(v),
+  },
 }
 
 const PREF_KEYS = Object.keys(PREFS)
@@ -93,12 +108,15 @@ const PREF_KEYS = Object.keys(PREFS)
  * align 默认仍是 left：阅读模式只是换了个容器，默认观感不该跟笔记面板打架。
  * width 默认 medium —— 行宽才是"看久了不舒服"的主因，全屏下铺满整行明显更累。
  * toolbarCollapsed 默认 false（展开）：藏起来的入口等于不存在，得让用户先看见再自己收。
+ * railSide 默认右侧：惯用右手的人鼠标多数时间在右边，放右边少一半横穿屏幕的操作；
+ * 惯用左手或特殊场景可以一键换到左边（桌面和移动端都支持）。
  */
 export const noteReadingState = reactive({
   font: DEFAULT_FONT,
   align: 'left',
   width: 'medium',
   toolbarCollapsed: false,
+  railSide: DEFAULT_RAIL_SIDE,
   loaded: false,     // 是否已与账号配置对齐过
 })
 

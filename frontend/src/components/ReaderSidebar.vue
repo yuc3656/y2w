@@ -1,11 +1,20 @@
 <template>
-  <div class="reader-sidebar-host" :class="{ 'is-collapsed': collapsed, 'is-mobile-open': mobileOpen }">
+  <div
+    class="reader-sidebar-host"
+    :class="{
+      'is-collapsed': collapsed,
+      'is-mobile-open': mobileOpen,
+      'is-left': railSide === 'left',
+      'is-right': railSide === 'right',
+    }"
+  >
     <nav
       class="reader-quick-rail"
       :class="{
         'is-expanded': quickVisible,
         'is-pinned': quickExpanded,
         'is-preview': quickHoverPreview && !quickExpanded,
+        'is-right': railSide === 'right',
       }"
       aria-label="阅读快捷操作"
       @pointerenter="showQuickPreview"
@@ -46,6 +55,17 @@
         </button>
         <button type="button" title="下一篇" aria-label="下一篇" :disabled="!nextItem || loading" @click="selectItem(nextItem)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <!-- 把整条栏挪到另一侧。桌面端与移动端都支持：
+             桌面端还连带把展开的面板换列，移动端连带把抽屉的滑出方向翻转。 -->
+        <span class="reader-quick-divider"></span>
+        <button
+          type="button"
+          :title="railSide === 'right' ? '快捷栏移到左侧' : '快捷栏移到右侧'"
+          :aria-label="railSide === 'right' ? '快捷栏移到左侧' : '快捷栏移到右侧'"
+          @click="toggleRailSide"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 12l5 6"/><path d="m15 6 5 6-5 6"/></svg>
         </button>
       </template>
     </nav>
@@ -132,6 +152,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { applyNoteReading, noteReadingState, setNoteReading } from '../utils/noteReading.js'
 
 const props = defineProps({
   library: { type: Object, default: null },
@@ -177,6 +198,15 @@ const filteredItems = computed(() => {
   return props.items.filter(item => `${item.title || ''}\n${item.description || ''}`.toLocaleLowerCase().includes(query))
 })
 const quickVisible = computed(() => quickExpanded.value || quickHoverPreview.value)
+
+/* 快捷栏停在视图的哪一侧。只有 left / right 两档，桌面端才生效 ——
+   移动端的快捷栏是右下角那条横向药丸，位置写死在样式里（见媒体查询）。
+   鼠标常年停在右侧时，把栏挪过去能少一半横穿屏幕的操作。 */
+const railSide = computed(() => noteReadingState.railSide)
+
+function toggleRailSide() {
+  setNoteReading({ railSide: railSide.value === 'left' ? 'right' : 'left' })
+}
 
 function showQuickPreview(event) {
   if (
@@ -283,6 +313,11 @@ watch(() => props.hasNote, (value) => {
   }
 })
 
+/* 同步读一次缓存（localStorage，不发请求），让快捷栏的首帧就在上次那一侧 ——
+   放进 onMounted 会先按 default 渲染一帧再跳过去，肉眼可见地闪一下。
+   账号配置的权威值由 initNoteReading 在进阅读模式时再对齐。 */
+applyNoteReading()
+
 onMounted(revealCurrentItem)
 
 defineExpose({ noteSlotEl, openPanel, showPanel, panel })
@@ -348,6 +383,58 @@ defineExpose({ noteSlotEl, openPanel, showPanel, panel })
 .reader-navigation button:disabled { opacity: .35; cursor: not-allowed; }
 .reader-mobile-backdrop, .reader-mobile-only { display: none; }
 
+/* ===== 面板挪到右侧 =====
+   快捷栏在右边时，展开出来的目录也要在右边，否则点右侧的按钮、面板却从左边
+   长出来，视觉上是断的。用 order 换列而不是改 DOM 顺序 —— DOM 顺序要稳定
+   （笔记面板的 Teleport 目标、以及键盘 Tab 顺序都挂在它上面）。
+   间距跟着镜像：左边那套是 margin-right，右边这套换成 margin-left。 */
+@media (min-width: 901px) {
+  .reader-sidebar-host.is-right {
+    order: 2;
+  }
+  .reader-sidebar-host.is-right:not(.is-collapsed) {
+    margin-right: 0;
+    margin-left: 18px;
+  }
+  /* 头部"收起目录"的箭头跟着换向：面板在左边时指向左（朝左缘收起），
+     挪到右边后要指向右，否则看起来像是在说"收起会跑到左边去"。
+     只翻转桌面端那一颗；移动端那颗是 ×，镜像与否没差别，但不必动它。 */
+  .reader-sidebar-host.is-right .reader-collapse-btn.reader-desktop-only svg {
+    transform: scaleX(-1);
+  }
+}
+
+/* ===== 快捷栏挪到右侧 =====
+   镜像左边那一整套定位与圆角：贴着屏幕右缘时圆角在左、边框在左。
+   只在桌面端生效 —— 移动端的快捷栏是右下角的横向药丸，
+   位置由下面那条媒体查询写死，与左右档位无关。 */
+@media (min-width: 901px) {
+  .reader-quick-rail.is-right {
+    right: 0;
+    left: auto;
+    border-left: 1px solid var(--y2w-border-soft);
+    border-right: 0;
+    border-radius: 11px 0 0 11px;
+  }
+  .reader-quick-rail.is-right.is-expanded {
+    right: 8px;
+    left: auto;
+  }
+  .reader-quick-rail.is-right.is-expanded.is-preview {
+    right: 0;
+    border-right: 0;
+    border-left: 1px solid var(--y2w-border-soft);
+    border-radius: 11px 0 0 11px;
+  }
+  .reader-quick-rail.is-right:not(.is-expanded) button {
+    border-radius: 7px 0 0 7px;
+  }
+  /* 折叠箭头的方向跟着镜像：在右侧时"展开"要往左指 */
+  .reader-quick-rail.is-right .reader-quick-toggle svg {
+    transform: scaleX(-1);
+  }
+}
+
 @media (max-width: 900px) {
   .reader-sidebar-host, .reader-sidebar-host.is-collapsed { width: 0; flex-basis: 0; margin-right: 0; }
   .reader-quick-rail, .is-collapsed .reader-quick-rail { top: auto; right: 12px; bottom: 18px; left: auto; width: 38px; min-height: 38px; display: flex; flex-direction: row; justify-content: center; padding: 3px; border: 1px solid var(--y2w-border-soft); border-radius: 20px; background: var(--y2w-surface-3); opacity: .68; transform: none; transition: width .2s ease, opacity .2s ease, background .2s ease, box-shadow .2s ease; }
@@ -360,6 +447,34 @@ defineExpose({ noteSlotEl, openPanel, showPanel, panel })
   .reader-mobile-backdrop { position: fixed; inset: 0; z-index: 79; display: block; border: 0; background: var(--y2w-overlay-6); }
   .reader-sidebar, .reader-sidebar-host.is-collapsed .reader-sidebar { position: fixed; z-index: 80; top: 0; bottom: 0; left: 0; width: min(86vw, 340px); height: 100vh; min-height: 0; visibility: visible; pointer-events: auto; border-radius: 0 14px 14px 0; background: var(--y2w-surface-8); box-shadow: 12px 0 34px var(--y2w-shadow-strong); opacity: 1; transform: translateX(-105%); transition: transform .25s ease; }
   .is-mobile-open .reader-sidebar, .reader-sidebar-host.is-collapsed.is-mobile-open .reader-sidebar { transform: translateX(0); }
+
+  /* ===== 移动端的左右档位 =====
+     注意两个断点的**基线不同**：桌面端默认在左（贴左缘的竖条），移动端基线在右
+     （右下角的横向药丸，就是上面几条）。所以这里把"左"这一档显式补齐，
+     "右"这档补抽屉方向 —— 不依赖基线，左右互换才不会互相打脸。
+     移动端抽屉默认是从左侧滑出，因此只需要补 is-right 的镜像。 */
+  .reader-sidebar-host.is-left .reader-quick-rail,
+  .reader-sidebar-host.is-left .reader-quick-rail.is-expanded,
+  .reader-sidebar-host.is-left .reader-quick-rail:not(.is-expanded) {
+    left: 12px;
+    right: auto;
+  }
+  /* 移动端基线那条 rotate(180deg) 是按"栏在右侧"摆的，换到左边要还原 */
+  .reader-sidebar-host.is-left .reader-quick-toggle svg { transform: none; }
+
+  .reader-sidebar-host.is-right .reader-sidebar,
+  .reader-sidebar-host.is-collapsed.is-right .reader-sidebar {
+    right: 0;
+    left: auto;
+    border-radius: 14px 0 0 14px;
+    box-shadow: -12px 0 34px var(--y2w-shadow-strong);
+    transform: translateX(105%);
+  }
+  .reader-sidebar-host.is-right.is-mobile-open .reader-sidebar,
+  .reader-sidebar-host.is-collapsed.is-right.is-mobile-open .reader-sidebar {
+    transform: translateX(0);
+  }
+
   .reader-desktop-only { display: none; }
   .reader-mobile-only { display: inline-flex; }
 }

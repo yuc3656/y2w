@@ -126,6 +126,14 @@ body.note-reading-open .reader-quick-rail { z-index: 1001; }
     height: calc(100vh - 78px);
     margin-right: 0;
   }
+
+  /* 快捷栏被挪到右侧时，浮动侧栏也跟着贴右缘（.is-right 由 ReaderSidebar 打上）。
+     特异性 (0,3,0) 压过上面那条 (0,2,0)，且必须写在它后面。 */
+  body.note-reading-open .reader-sidebar-host.is-right:not(.is-collapsed) {
+    right: 16px;
+    left: auto;
+    margin-left: 0;
+  }
 }
 
 /* 移动端的目录是左侧抽屉 + 遮罩，同样得抬上去，理由与桌面端一致。
