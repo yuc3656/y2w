@@ -601,7 +601,22 @@ defineExpose({ getCatalogContext })
   overflow-x: hidden;
   outline: none;
   overscroll-behavior: contain;
+  /* 滚动条必须跟全站一致。踩过的坑：**只写 scrollbar-width 会让 Chromium 忽略
+     ::-webkit-scrollbar**，滚动条退回系统原生配色 —— 全屏阅读页右侧于是多出一条
+     灰白色的原生条，和这套 UI 完全不搭。所以这里补上 scrollbar-color（主题色），
+     把下面那几个伪元素留给不支持这两个属性的内核兜底。 */
   scrollbar-width: thin;
+  scrollbar-color: var(--y2w-scrollbar-thumb) transparent;
+}
+
+.nr-scroll::-webkit-scrollbar { width: 6px; }
+.nr-scroll::-webkit-scrollbar-track { background: transparent; }
+.nr-scroll::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--y2w-scrollbar-thumb);
+}
+.nr-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--y2w-scrollbar-thumb-hover);
 }
 
 .nr-doc {
