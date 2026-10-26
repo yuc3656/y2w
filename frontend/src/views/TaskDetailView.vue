@@ -187,6 +187,7 @@
               </button>
             </div>
             <pre>{{ task.optimized_text || '暂无优化文本' }}</pre>
+            <small v-if="optimizedCharCount" class="text-meta">{{ optimizedCharCount.toLocaleString() }} 字</small>
           </div>
           <!-- 原始转写 -->
           <div v-show="viewMode === 'raw'" class="text-content">
@@ -197,6 +198,7 @@
               </button>
             </div>
             <pre>{{ task.formatted_transcript || task.transcript || '暂无转写内容' }}</pre>
+            <small v-if="rawCharCount" class="text-meta">{{ rawCharCount.toLocaleString() }} 字</small>
           </div>
           <div v-show="viewMode === 'utterances'" class="utterances-content">
             <el-timeline v-if="task.utterances && task.utterances.length">
@@ -299,6 +301,10 @@ const viewTabs = [
 ]
 const viewPriority = viewTabs.map(tab => tab.value)
 const viewTabIndex = computed(() => viewTabs.findIndex(t => t.value === viewMode.value))
+/* 右下角字数徽标：只做展示，不计空白（空格/换行），与「字数」的直觉一致 */
+const countChars = (text) => String(text || '').replace(/\s+/g, '').length
+const optimizedCharCount = computed(() => countChars(task.value?.optimized_text))
+const rawCharCount = computed(() => countChars(task.value?.formatted_transcript || task.value?.transcript))
 const notePanelOpened = ref(false)
 const notePanelRef = ref(null)
 /* 阅读模式开关提到这里持有：面板会被 :key 重建，状态留在面板里一翻页就丢。
@@ -861,6 +867,36 @@ onUnmounted(() => {
 .text-content:hover .hover-actions {
   opacity: 1;
   pointer-events: auto;
+}
+/* 右下角字数：显隐逻辑与左上角复制按钮一致，只随面板 hover 出现；
+   半透明 + 不接收鼠标事件，避免遮挡文字、干扰滚动和选字。 */
+.text-meta {
+  position: absolute;
+  right: 18px;
+  bottom: 12px;
+  z-index: 2;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-family: var(--y2w-font);
+  line-height: 1.5;
+  color: var(--y2w-text-muted);
+  background: var(--y2w-surface-5);
+  border: 1px solid var(--y2w-glass-border);
+  border-radius: var(--y2w-r-sm);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity var(--y2w-duration) var(--y2w-ease);
+}
+.text-content:hover .text-meta {
+  opacity: 0.7;
+}
+/* 触屏没有 hover，否则永远看不到，给一个更淡的常显兜底 */
+@media (hover: none) {
+  .text-meta {
+    opacity: 0.55;
+  }
 }
 .text-act-btn {
   display: inline-flex;
