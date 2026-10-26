@@ -18,7 +18,7 @@ import api from './api'
 const STORAGE_KEY = 'y2w-theme'
 const CONFIG_KEY = 'theme'
 /** 全新访客（以及 account 里没存过主题的人）拿到的外观。改这里等于改产品的第一屏。 */
-export const DEFAULT_THEME = 'read'
+export const DEFAULT_THEME = 'graphite'
 
 /**
  * 五套主题。id 必须与 tokens.css 里 html[data-theme="..."] 的选择器一致；
