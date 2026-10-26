@@ -23,15 +23,21 @@
       </button>
       <template v-if="quickVisible">
         <span class="reader-quick-divider"></span>
-        <button type="button" title="文档目录" aria-label="文档目录" @click="openDocumentDirectory">
+        <button
+          type="button"
+          title="文档目录"
+          aria-label="文档目录"
+          :disabled="!hasLibrary"
+          @click="openPanel('documents')"
+        >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h16"/></svg>
         </button>
         <button
           type="button"
           :title="hasNote ? '笔记目录' : '本篇暂无笔记'"
           aria-label="笔记目录"
-          :disabled="!hasNote || loading"
-          @click="$emit('note-catalog')"
+          :disabled="!hasNote"
+          @click="openPanel('note')"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14"/><circle cx="3" cy="5" r=".7" fill="currentColor" stroke="none"/><circle cx="3" cy="12" r=".7" fill="currentColor" stroke="none"/><circle cx="3" cy="19" r=".7" fill="currentColor" stroke="none"/></svg>
         </button>
@@ -46,15 +52,21 @@
 
     <button v-if="mobileOpen" class="reader-mobile-backdrop" type="button" aria-label="关闭目录" @click="mobileOpen = false"></button>
 
-    <aside class="reader-sidebar" aria-label="文档集目录">
+    <aside class="reader-sidebar" :aria-label="panel === 'note' ? '笔记目录' : '文档集目录'">
         <header class="reader-sidebar-header">
           <div class="reader-library-heading">
-            <button type="button" class="reader-back-btn" title="返回文档集" @click="$emit('back')">
+            <button
+              v-if="panel === 'documents' && hasLibrary"
+              type="button"
+              class="reader-back-btn"
+              title="返回文档集"
+              @click="$emit('back')"
+            >
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
             </button>
             <div>
-              <strong>{{ library?.title || '文档目录' }}</strong>
-              <span>{{ currentNumber }} / {{ items.length }}</span>
+              <strong>{{ headingTitle }}</strong>
+              <span :title="headingMeta">{{ headingMeta }}</span>
             </div>
           </div>
           <button class="reader-collapse-btn reader-desktop-only" type="button" title="收起目录" @click="setCollapsed(true)">
@@ -65,43 +77,55 @@
           </button>
         </header>
 
-        <label class="reader-search">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-          <input v-model="keyword" type="search" placeholder="搜索标题或简介" autocomplete="off" />
-          <button v-if="keyword" type="button" aria-label="清空搜索" @click="keyword = ''">×</button>
-        </label>
+        <!-- 两个面板都常驻 DOM（v-show 而非 v-if）：
+             笔记目录的内容由 TaskNotePanel 通过 Teleport 注入下面那个空节点，
+             容器一旦被移除，Teleport 的目标就变成游离节点，目录会丢。 -->
+        <div v-show="panel === 'documents'" class="reader-panel">
+          <label class="reader-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            <input v-model="keyword" type="search" placeholder="搜索标题或简介" autocomplete="off" />
+            <button v-if="keyword" type="button" aria-label="清空搜索" @click="keyword = ''">×</button>
+          </label>
 
-        <div ref="listRef" class="reader-item-list">
-          <button
-            v-for="entry in filteredItems"
-            :key="entry.item_id"
-            :ref="element => setItemRef(element, entry.item_id)"
-            type="button"
-            class="reader-item"
-            :class="{ active: entry.item_id === currentItemId }"
-            :disabled="loading"
-            @click="selectItem(entry)"
-          >
-            <span class="reader-item-number">{{ sequenceById.get(entry.item_id) }}</span>
-            <span class="reader-item-copy">
-              <strong :title="entry.title">{{ entry.title }}</strong>
-              <small v-if="entry.description" :title="entry.description">{{ entry.description }}</small>
-            </span>
-            <span v-if="entry.item_id === currentItemId" class="reader-current-dot" aria-label="当前文档"></span>
-          </button>
-          <div v-if="!filteredItems.length" class="reader-empty">未找到匹配文档</div>
+          <div ref="listRef" class="reader-item-list">
+            <button
+              v-for="entry in filteredItems"
+              :key="entry.item_id"
+              :ref="element => setItemRef(element, entry.item_id)"
+              type="button"
+              class="reader-item"
+              :class="{ active: entry.item_id === currentItemId }"
+              :disabled="loading"
+              @click="selectItem(entry)"
+            >
+              <span class="reader-item-number">{{ sequenceById.get(entry.item_id) }}</span>
+              <span class="reader-item-copy">
+                <strong :title="entry.title">{{ entry.title }}</strong>
+                <small v-if="entry.description" :title="entry.description">{{ entry.description }}</small>
+              </span>
+              <span v-if="entry.item_id === currentItemId" class="reader-current-dot" aria-label="当前文档"></span>
+            </button>
+            <div v-if="!filteredItems.length" class="reader-empty">
+              {{ hasLibrary ? '未找到匹配文档' : '当前任务不在文档集中' }}
+            </div>
+          </div>
+
+          <footer class="reader-navigation">
+            <button type="button" :disabled="!previousItem || loading" @click="selectItem(previousItem)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+              上一篇
+            </button>
+            <button type="button" :disabled="!nextItem || loading" @click="selectItem(nextItem)">
+              下一篇
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+          </footer>
         </div>
 
-        <footer class="reader-navigation">
-          <button type="button" :disabled="!previousItem || loading" @click="selectItem(previousItem)">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-            上一篇
-          </button>
-          <button type="button" :disabled="!nextItem || loading" @click="selectItem(nextItem)">
-            下一篇
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-          </button>
-        </footer>
+        <div v-show="panel === 'note'" class="reader-panel">
+          <!-- TaskNotePanel 的 MdCatalog 通过 Teleport 落在这里，外观与文档目录完全一致 -->
+          <div ref="noteSlotEl" class="reader-note-slot"></div>
+        </div>
     </aside>
   </div>
 </template>
@@ -116,20 +140,37 @@ const props = defineProps({
   previousItem: { type: Object, default: null },
   nextItem: { type: Object, default: null },
   loading: { type: Boolean, default: false },
+  /* 是否已有笔记：决定"笔记目录"入口能不能点 */
   hasNote: { type: Boolean, default: false },
+  /* 当前笔记标题，用作笔记目录面板头部的副标题 */
+  noteTitle: { type: String, default: '' },
 })
 
-const emit = defineEmits(['navigate', 'back', 'note-catalog'])
+const emit = defineEmits(['navigate', 'back', 'panel-change'])
+
 const keyword = ref('')
 const mobileOpen = ref(false)
 const collapsed = ref(true)
 const quickExpanded = ref(true)
 const quickHoverPreview = ref(false)
 const listRef = ref(null)
+const noteSlotEl = ref(null)
 const itemRefs = new Map()
 
+/* 侧栏同一时刻只展示一个面板：文档目录 / 笔记目录互斥。
+   之前笔记目录是独立的浮动面板，两边各开各的，才会出现"同时打开、互相打架"。 */
+const panel = ref('documents')
+
+const hasLibrary = computed(() => Boolean(props.library))
 const sequenceById = computed(() => new Map(props.items.map((item, index) => [item.item_id, index + 1])))
 const currentNumber = computed(() => sequenceById.value.get(props.currentItemId) || 0)
+
+const headingTitle = computed(() => (panel.value === 'note' ? '笔记目录' : (props.library?.title || '文档目录')))
+const headingMeta = computed(() => {
+  if (panel.value === 'note') return props.noteTitle || '点击标题快速定位'
+  return `${currentNumber.value} / ${props.items.length}`
+})
+
 const filteredItems = computed(() => {
   const query = keyword.value.trim().toLocaleLowerCase()
   if (!query) return props.items
@@ -164,9 +205,44 @@ function setCollapsed(value) {
   }
 }
 
-function openDocumentDirectory() {
-  if (window.matchMedia('(max-width: 900px)').matches) mobileOpen.value = true
-  else setCollapsed(false)
+/**
+ * 打开指定面板。再次点击同一个面板 = 收起（与"文档目录"原来的行为一致）。
+ * 移动端没有常驻侧栏，点任何入口都只负责把抽屉拉开。
+ */
+function openPanel(next) {
+  if (next === 'documents' && !hasLibrary.value) return
+  if (next === 'note' && !props.hasNote) return
+
+  if (next !== panel.value) {
+    panel.value = next
+    collapseDocSearch()
+  }
+
+  if (window.matchMedia('(max-width: 900px)').matches) {
+    mobileOpen.value = true
+  } else if (!collapsed.value && panel.value === next) {
+    setCollapsed(true)
+    return
+  } else {
+    setCollapsed(false)
+  }
+  emit('panel-change', next)
+}
+
+/* 供父级外部驱动（例如切走笔记页时把侧栏切回文档目录） */
+function showPanel(next) {
+  if (next === 'documents' && !hasLibrary.value) {
+    setCollapsed(true)
+    return
+  }
+  if (next === panel.value) return
+  panel.value = next
+  collapseDocSearch()
+  emit('panel-change', next)
+}
+
+function collapseDocSearch() {
+  keyword.value = ''
 }
 
 function setItemRef(element, itemId) {
@@ -188,7 +264,28 @@ async function revealCurrentItem() {
 
 watch(() => props.currentItemId, revealCurrentItem)
 watch(filteredItems, revealCurrentItem)
+
+/* 没有文档集（直接打开任务详情）时，文档目录没有内容可列，
+   默认停在笔记目录；有文档集时回到文档目录。 */
+watch(hasLibrary, (value) => {
+  if (!value && panel.value === 'documents') {
+    panel.value = 'note'
+    emit('panel-change', panel.value)
+  }
+}, { immediate: true })
+
+/* 笔记被删光时不能把面板停在一个空目录上 */
+watch(() => props.hasNote, (value) => {
+  if (!value && panel.value === 'note') {
+    if (hasLibrary.value) panel.value = 'documents'
+    else setCollapsed(true)
+    emit('panel-change', panel.value)
+  }
+})
+
 onMounted(revealCurrentItem)
+
+defineExpose({ noteSlotEl, openPanel, showPanel, panel })
 </script>
 
 <style scoped>
@@ -215,9 +312,15 @@ onMounted(revealCurrentItem)
 .reader-library-heading { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
 .reader-library-heading > div { display: flex; flex-direction: column; min-width: 0; }
 .reader-library-heading strong { overflow: hidden; color: var(--y2w-text-h); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.reader-library-heading span { margin-top: 2px; color: var(--y2w-text-muted); font-size: 11px; }
+.reader-library-heading span { margin-top: 2px; overflow: hidden; color: var(--y2w-text-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .reader-back-btn, .reader-collapse-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: 0 0 auto; border: 1px solid var(--y2w-border-soft); border-radius: 7px; color: var(--y2w-text-muted); background: var(--y2w-bg-2); cursor: pointer; }
 .reader-back-btn:hover, .reader-collapse-btn:hover { color: var(--y2w-green); border-color: var(--y2w-green-border); }
+.reader-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.reader-note-slot { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 8px 12px; scrollbar-width: thin; scrollbar-color: var(--y2w-bg-9) transparent; }
+.reader-note-slot::-webkit-scrollbar { width: 6px; }
+.reader-note-slot::-webkit-scrollbar-track { background: transparent; }
+.reader-note-slot::-webkit-scrollbar-thumb { border: 1px solid transparent; border-radius: 6px; background: var(--y2w-bg-9); background-clip: padding-box; }
+.reader-note-slot::-webkit-scrollbar-thumb:hover { background: var(--y2w-green-surface-active); background-clip: padding-box; }
 .reader-search { display: flex; align-items: center; gap: 7px; margin: 10px; padding: 0 10px; height: 34px; border: 1px solid var(--y2w-border-soft); border-radius: 8px; color: var(--y2w-text-muted); background: var(--y2w-overlay-1); }
 .reader-search input { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--y2w-text); background: transparent; font-size: 12px; }
 .reader-search input::placeholder { color: var(--y2w-text-muted-2); }

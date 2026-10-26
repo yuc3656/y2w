@@ -139,7 +139,6 @@
           v-model:open="readingOpen"
           :title="activeNote ? getNoteLabel(activeNote) : ''"
           :content="activeNote?.content || ''"
-          :rail-available="railAvailable"
         />
       </template>
 
@@ -166,41 +165,25 @@
       @change="handleImport"
     />
 
-    <Teleport to="body">
-      <button
-        v-if="catalogOpen"
-        class="note-catalog-backdrop"
-        type="button"
-        aria-label="关闭笔记目录"
-        @click="closeCatalog"
-      ></button>
-      <aside v-if="catalogOpen" class="note-catalog-panel" aria-label="笔记目录">
-        <header class="note-catalog-header">
-          <div>
-            <strong>笔记目录</strong>
-            <span>点击标题快速定位</span>
-          </div>
-          <button type="button" title="关闭笔记目录" aria-label="关闭笔记目录" @click="closeCatalog">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-          </button>
-        </header>
-        <div class="note-catalog-content">
-          <MdCatalog
-            v-if="catalogHasHeadings"
-            :editor-id="notePreviewId"
-            :scroll-element="catalogScrollElement"
-            :theme="mdTheme"
-            :offset-top="84"
-            :scroll-element-offset-top="76"
-            :catalog-max-depth="4"
-          />
-          <div v-else class="note-catalog-empty">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14"/></svg>
-            <span>本篇笔记暂无目录</span>
-            <small>添加 Markdown 标题后会自动生成</small>
-          </div>
+    <!-- 笔记目录的内容本体。外观（侧栏、头部、收起、移动端抽屉）全部由
+         ReaderSidebar 提供，与"文档目录"共用同一套壳 —— 之前这里是 Teleport 到
+         body 的独立浮动面板，定位体系与文档目录完全不同，所以两者能同时打开、
+         看起来也很割裂。现在只把 MdCatalog 注入侧栏预留的节点。 -->
+    <Teleport v-if="catalogTarget" :to="catalogTarget">
+      <div class="note-catalog-content">
+        <MdCatalog
+          v-if="catalogHasHeadingsEffective"
+          :key="catalogMountKey"
+          v-bind="catalogBindings"
+          :theme="mdTheme"
+          :catalog-max-depth="4"
+        />
+        <div v-else class="note-catalog-empty">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14"/></svg>
+          <span>本篇笔记暂无目录</span>
+          <small>添加 Markdown 标题后会自动生成</small>
         </div>
-      </aside>
+      </div>
     </Teleport>
   </section>
 </template>
@@ -229,8 +212,11 @@ const props = defineProps({
   active: { type: Boolean, default: false },
   /* 阅读模式开关（v-model:reading-open），状态由 TaskDetailView 持有，见下方注释 */
   readingOpen: { type: Boolean, default: false },
-  /* 从文档集进入时左侧有阅读快捷栏，它自己带"笔记目录"入口 */
-  railAvailable: { type: Boolean, default: false },
+  /* 左侧侧栏给笔记目录预留的 DOM 节点。目录内容 Teleport 进去，
+     侧栏外观（头部 / 收起 / 移动端抽屉）由 ReaderSidebar 统一提供。 */
+  catalogTarget: { type: Object, default: null },
+  /* 侧栏当前是否停在笔记目录面板：变化时重挂 MdCatalog，让它重新量一次位置 */
+  catalogVisible: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['update:readingOpen'])
@@ -264,8 +250,6 @@ const deleting = ref(false)
 const fileInput = ref(null)
 const mdEditorRef = ref(null)
 const mdPreviewRef = ref(null)
-const catalogOpen = ref(false)
-const catalogHasHeadings = ref(false)
 const catalogScrollElement = ref(null)
 let fullscreenObserver = null
 
@@ -623,33 +607,63 @@ async function onDragEnd() {
 }
 
 // --- 目录 ---
-function closeCatalog() {
-  catalogOpen.value = false
-}
+/* 目录内容挂在侧栏里（见 ReaderSidebar），但"锚哪个滚动容器、用哪个预览实例"
+   随上下文变：普通阅读态锚页面（documentElement）；全屏阅读模式下整页是锁滚的
+   （body.note-reading-open），必须锚浮层自己的 .nr-scroll，否则点了跳不动。
+   上下文由 NoteReadingMode 提供。 */
+const overlayCatalog = ref(null)
 
-async function refreshCatalogHeadings() {
-  await nextTick()
-  await new Promise(resolve => requestAnimationFrame(resolve))
-  const previewElement = mdPreviewRef.value?.$el
-  catalogHasHeadings.value = Boolean(
-    previewElement?.querySelector?.('.md-editor-preview h1, .md-editor-preview h2, .md-editor-preview h3, .md-editor-preview h4'),
-  )
-}
+/* 有没有标题直接看 Markdown 源码，不去 DOM 里数 —— 浮层是刚挂载的，
+   那一刻 MdPreview 的 markdown 还没渲染出 h1~h4，靠 DOM 查会稳定地查到"空"，
+   表现就是阅读模式下目录永远提示"暂无目录"。源码判断是同步的，也顺带让
+   两个上下文用同一套判据。 */
+const noteHasHeadings = computed(() => /^[ \t]{0,3}#{1,6}[ \t]+\S/m.test(activeNote.value?.content || ''))
 
-async function openCatalog() {
-  /* 阅读模式开着的时候，左侧快捷栏点"笔记目录"必须开浮层里那个目录：
-     浮层里的目录锚在 .nr-scroll 这个滚动容器上，而本组件这个目录锚在页面上，
-     此刻整页是锁滚的（body.note-reading-open），开了也跳不动。 */
-  if (readingOpen.value) {
-    await readingOverlayRef.value?.openCatalog()
-    return true
+/**
+ * 捕获浮层上下文。浮层是 v-if 挂上来的，挂载完成前 scrollRef 还是 null，
+ * 所以这里带重试；拿到滚动容器才算拿到上下文。
+ */
+async function syncOverlayCatalog() {
+  if (!readingOpen.value) {
+    overlayCatalog.value = null
+    return
   }
-  if (!loaded.value) await loadNotes()
-  if (!activeNote.value || isEditing.value) return false
-  catalogOpen.value = true
-  await refreshCatalogHeadings()
-  return true
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    await nextTick()
+    const context = readingOverlayRef.value?.getCatalogContext?.()
+    if (context?.scrollEl) {
+      overlayCatalog.value = context
+      return
+    }
+    await new Promise(resolve => requestAnimationFrame(resolve))
+  }
+  overlayCatalog.value = null
 }
+
+const catalogHasHeadingsEffective = computed(() => noteHasHeadings.value)
+
+const catalogBindings = computed(() => (
+  overlayCatalog.value
+    ? {
+        editorId: overlayCatalog.value.editorId,
+        mdHeadingId: overlayCatalog.value.headingId,
+        scrollElement: overlayCatalog.value.scrollEl,
+        offsetTop: 16,
+        scrollElementOffsetTop: 0,
+      }
+    : {
+        editorId: notePreviewId.value,
+        scrollElement: catalogScrollElement.value,
+        offsetTop: 84,
+        scrollElementOffsetTop: 76,
+      }
+))
+
+/* 上下文或可见性一变就重挂 MdCatalog：它只在挂载时量一次位置，
+   在 display:none 的容器里量出来的偏移是错的。 */
+const catalogMountKey = computed(() => (
+  `${overlayCatalog.value ? 'overlay' : 'panel'}-${props.catalogVisible ? 'on' : 'off'}`
+))
 
 function formatTime(value) {
   return value ? new Date(value).toLocaleString('zh-CN') : '-'
@@ -692,7 +706,6 @@ async function observeEditorFullscreen() {
 // --- 生命周期 ---
 watch(() => props.active, (active) => {
   if (active && !loaded.value && !loading.value) loadNotes()
-  if (!active) closeCatalog()
 }, { immediate: true })
 
 watch(isEditing, (editing) => {
@@ -700,23 +713,20 @@ watch(isEditing, (editing) => {
   else clearFullscreenObserver()
 })
 
-watch(() => activeNote.value?.content, refreshCatalogHeadings, { flush: 'post' })
+watch(() => activeNote.value?.content, syncOverlayCatalog, { flush: 'post' })
 
-function handleCatalogKeydown(event) {
-  if (event.key === 'Escape') closeCatalog()
-}
+/* 阅读模式开/关会换掉目录锚定的预览实例与滚动容器 */
+watch(readingOpen, syncOverlayCatalog, { flush: 'post', immediate: true })
 
 onBeforeRouteLeave(async () => await confirmDiscard())
 window.addEventListener('beforeunload', handleBeforeUnload)
-window.addEventListener('keydown', handleCatalogKeydown)
 catalogScrollElement.value = document.documentElement
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', handleBeforeUnload)
-  window.removeEventListener('keydown', handleCatalogKeydown)
   clearFullscreenObserver()
 })
 
-defineExpose({ confirmDiscard, openCatalog, closeCatalog })
+defineExpose({ confirmDiscard })
 </script>
 
 <style scoped>
@@ -840,83 +850,12 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   background: transparent;
 }
 
-/* ===== 目录浮层 ===== */
-.note-catalog-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 69;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: default;
+/* ===== 笔记目录内容 =====
+   只画内容本身：侧栏壳、头部和滚动条都属于 ReaderSidebar（与文档目录共用）。 */
+.note-catalog-content {
+  min-height: 120px;
 }
 
-.note-catalog-panel {
-  position: fixed;
-  z-index: 70;
-  top: 50%;
-  left: 54px;
-  width: min(270px, calc(100vw - 72px));
-  max-height: min(72vh, 640px);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--y2w-green-border-soft);
-  border-radius: 13px;
-  color: var(--y2w-text);
-  background: var(--y2w-surface-7);
-  box-shadow: 0 16px 42px var(--y2w-shadow-heavy), inset 0 1px 0 var(--y2w-bg-4);
-  backdrop-filter: blur(20px);
-  transform: translateY(-50%);
-}
-
-.note-catalog-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 13px;
-  border-bottom: 1px solid var(--y2w-border-soft);
-}
-
-.note-catalog-header > div {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.note-catalog-header strong {
-  color: var(--y2w-text-h);
-  font-size: 13px;
-}
-
-.note-catalog-header span {
-  margin-top: 2px;
-  color: var(--y2w-text-muted);
-  font-size: 10px;
-}
-
-.note-catalog-header button {
-  width: 27px;
-  height: 27px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  padding: 0;
-  border: 1px solid var(--y2w-border-soft);
-  border-radius: 7px;
-  color: var(--y2w-text-muted);
-  background: var(--y2w-bg-2);
-  cursor: pointer;
-}
-
-.note-catalog-header button:hover {
-  color: var(--y2w-green);
-  border-color: var(--y2w-green-border);
-}
-
-.note-catalog-header svg,
 .note-catalog-empty svg {
   width: 15px;
   height: 15px;
@@ -926,24 +865,15 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
   stroke-linecap: round;
 }
 
-.note-catalog-content {
-  min-height: 140px;
-  overflow-y: auto;
-  padding: 9px 8px 12px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--y2w-bg-9) transparent;
-}
-
-.note-catalog-content::-webkit-scrollbar { width: 6px; }
-.note-catalog-content::-webkit-scrollbar-track { background: transparent; }
-.note-catalog-content::-webkit-scrollbar-thumb {
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: var(--y2w-bg-9);
-  background-clip: padding-box;
-}
-
 .note-catalog-content :deep(.md-editor-catalog) {
+  /* 必须给 .md-editor-catalog 补一个定位上下文。
+     库里这个类没有 position，而绿条 .md-editor-catalog-indicator 是 position:absolute，
+     链接的 offsetTop 也是相对"最近定位祖先"算的 —— 两者必须落在同一个包含块里。
+     编辑器内嵌目录靠 .md-editor-catalog-editor{position:relative} 兜住了这一层，
+     独立使用 MdCatalog 时没人兜：绿条的包含块会一路跳到 .reader-sidebar（sticky），
+     而列表实际是在 .reader-note-slot 里滚的。于是长目录下 offsetTop 累加到几千像素，
+     绿条直接飘出可视区；列表滚动时链接动了、绿条却不动。 */
+  position: relative;
   --md-color: var(--y2w-text-soft);
   --md-bk-color: transparent;
   font: 400 12px var(--y2w-font);
@@ -973,20 +903,6 @@ defineExpose({ confirmDiscard, openCatalog, closeCatalog })
 .note-catalog-empty svg { width: 22px; height: 22px; opacity: .65; }
 .note-catalog-empty span { color: var(--y2w-text); font-size: 12px; }
 .note-catalog-empty small { color: var(--y2w-text-muted-2); font-size: 10px; }
-
-@media (max-width: 900px) {
-  .note-catalog-backdrop { background: var(--y2w-overlay-4); }
-  .note-catalog-panel {
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: min(86vw, 340px);
-    max-height: none;
-    border-radius: 0 14px 14px 0;
-    background: var(--y2w-surface-9);
-    transform: none;
-  }
-}
 
 /* ===== 工具栏 ===== */
 .note-toolbar {

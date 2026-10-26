@@ -6,7 +6,6 @@
       :class="[
         `is-align-${noteReadingState.align}`,
         `is-width-${noteReadingState.width}`,
-        { 'has-rail': railAvailable },
       ]"
       :style="{ '--nr-fs': `${noteReadingState.font}px` }"
       role="dialog"
@@ -72,14 +71,6 @@
           </div>
 
           <button
-            v-if="!railAvailable"
-            class="nr-btn nr-btn-catalog"
-            type="button"
-            title="笔记目录"
-            :aria-expanded="catalogOpen"
-            @click="toggleCatalog"
-          >目录</button>
-          <button
             class="nr-btn nr-btn-exit"
             type="button"
             title="退出阅读模式（Esc）"
@@ -125,47 +116,16 @@
            它只占地方，而文档级的上一篇/下一篇本来就在左侧阅读快捷栏上；
            笔记之间的切换保留 ← / → 快捷键（见标题栏计数上的提示）。 -->
 
-      <button
-        v-if="catalogOpen"
-        class="nr-cat-backdrop"
-        type="button"
-        aria-label="关闭笔记目录"
-        @click="catalogOpen = false"
-      ></button>
-      <aside v-if="catalogOpen" class="nr-cat" aria-label="笔记目录">
-        <header class="nr-cat-head">
-          <div>
-            <strong>笔记目录</strong>
-            <span>点击标题快速定位</span>
-          </div>
-          <button type="button" title="关闭笔记目录" aria-label="关闭笔记目录" @click="catalogOpen = false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-          </button>
-        </header>
-        <div class="nr-cat-body">
-          <MdCatalog
-            v-if="catalogHasHeadings"
-            :editor-id="previewId"
-            :md-heading-id="headingId"
-            :scroll-element="scrollRef"
-            :theme="mdTheme"
-            :offset-top="16"
-            :scroll-element-offset-top="0"
-            :catalog-max-depth="4"
-          />
-          <div v-else class="nr-cat-empty">
-            <span>本篇笔记暂无目录</span>
-            <small>添加 Markdown 标题后会自动生成</small>
-          </div>
-        </div>
-      </aside>
+      <!-- 这里原来有一个"笔记目录"抽屉（.nr-cat + 遮罩）。它已经被并进左侧侧栏：
+           阅读模式下 style.css 会把 .reader-sidebar-host 抬到浮层之上，
+           所以文档目录和笔记目录现在共用同一个壳、天然互斥。 -->
     </div>
   </Teleport>
 </template>
 
 <script setup>
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { MdCatalog, MdPreview } from 'md-editor-v3'
+import { MdPreview } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 import { isDarkTheme } from '../utils/theme.js'
 import { makeHeadingId, notePreviewBindings } from '../utils/markdown.js'
@@ -209,9 +169,6 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   title: { type: String, default: '' },
   content: { type: String, default: '' },
-  /* 任务是从文档集进来的，左侧本来就有阅读快捷栏（它带"笔记目录"入口）。
-     这种时候工具栏不再重复放"目录"按钮，目录抽屉也要给那条栏让出宽度。 */
-  railAvailable: { type: Boolean, default: false },
 })
 
 /* 只留 update:open。笔记之间的翻页已在两轮反馈里被拿掉：先是底部那条
@@ -232,8 +189,6 @@ const headingId = makeHeadingId(`${previewId}-`)
 
 const scrollRef = ref(null)
 const progress = ref(0)
-const catalogOpen = ref(false)
-const catalogHasHeadings = ref(false)
 let lastActiveElement = null
 
 function close() {
@@ -262,26 +217,17 @@ function onScroll() {
   updateProgress()
 }
 
-async function toggleCatalog() {
-  if (catalogOpen.value) {
-    catalogOpen.value = false
-    return
+/* 笔记目录不再由浮层自己渲染：它和"文档目录"共用左侧那一个侧栏
+   （见 ReaderSidebar / TaskNotePanel）。浮层这里只负责交出目录需要的上下文 ——
+   哪个预览实例、标题 id 前缀、以及必须以 .nr-scroll 作为滚动容器
+   （阅读模式下整页锁滚，锚 documentElement 的目录点了跳不动）。
+   同步返回：调用方会重试到 scrollEl 就绪为止。 */
+function getCatalogContext() {
+  return {
+    editorId: previewId,
+    headingId,
+    scrollEl: scrollRef.value,
   }
-  await openCatalog()
-}
-
-/* 供父级（笔记面板 → 左侧快捷栏的"笔记目录"按钮）打开目录。
-   阅读模式有自己的目录实例：它绑的是浮层内部的滚动容器，标题 id 也带前缀，
-   和笔记面板那个"锚在页面上、滚动容器是 documentElement"的目录不是一套东西。 */
-async function openCatalog() {
-  catalogOpen.value = true
-  await nextTick()
-  // MdCatalog 自己通过事件总线向预览实例要标题列表，这里只判断有没有标题，
-  // 用于决定"空状态"还是目录树（与笔记面板同一套做法）。
-  const previewElement = scrollRef.value?.querySelector?.('.md-editor-preview')
-  catalogHasHeadings.value = Boolean(
-    previewElement?.querySelector('h1, h2, h3, h4'),
-  )
 }
 
 function isTypingTarget(target) {
@@ -291,15 +237,10 @@ function isTypingTarget(target) {
 
 function onKeydown(event) {
   if (event.key === 'Escape') {
-    if (catalogOpen.value) {
-      catalogOpen.value = false
-      return
-    }
     close()
     return
   }
   if (isTypingTarget(event.target)) return
-  if (catalogOpen.value) return
   /* 带修饰键的组合一律放过：Ctrl/⌘ + 加号、Ctrl+T 这些是浏览器自己的快捷键。 */
   if (event.ctrlKey || event.metaKey || event.altKey) return
   if (event.key === 't' || event.key === 'T') {
@@ -343,17 +284,15 @@ watch(() => props.open, async (open) => {
     updateProgress()
   } else {
     unbindWindow()
-    catalogOpen.value = false
     progress.value = 0
     if (lastActiveElement instanceof HTMLElement) lastActiveElement.focus?.({ preventScroll: true })
     lastActiveElement = null
   }
 }, { immediate: true })
 
-/* 切换笔记时浮层保持打开，但滚动位置和目录必须回到新笔记的开头。 */
+/* 切换笔记时浮层保持打开，但滚动位置必须回到新笔记的开头。 */
 watch(() => props.content, async () => {
   if (!props.open) return
-  catalogOpen.value = false
   await nextTick()
   scrollRef.value?.scrollTo?.({ top: 0 })
   updateProgress()
@@ -364,8 +303,8 @@ onBeforeUnmount(() => {
   if (props.open) unbindWindow()
 })
 
-/* 暴露给笔记面板：左侧快捷栏的"笔记目录"按钮最终要打开这里这个目录。 */
-defineExpose({ openCatalog, toggleCatalog })
+/* 暴露给笔记面板：它把 MdCatalog 挂进左侧侧栏，但锚点要用浮层这一份。 */
+defineExpose({ getCatalogContext })
 </script>
 
 <style scoped>
@@ -542,10 +481,8 @@ defineExpose({ openCatalog, toggleCatalog })
 }
 
 /* 目录 / 退出现在都待在工具条这块分段控件里面，不再各自画边框 ——
-   外面已经有一圈了，里面再套方框是之前"太笨重"的主要来源。 */
-.nr-btn-catalog {
-  color: var(--y2w-text-muted);
-}
+   外面已经有一圈了，里面再套方框是之前"太笨重"的主要来源。
+   "目录"按钮已移除：笔记目录并进左侧侧栏后，入口只有快捷栏那一个。 */
 
 .nr-btn-exit {
   color: var(--y2w-text);
@@ -627,135 +564,8 @@ defineExpose({ openCatalog, toggleCatalog })
 }
 
 /* 底部翻页栏的样式随它的移除一并删除（.nr-pager / .nr-pager-pos / .nr-btn-pager）*/
-
-/* ===== 目录抽屉 ===== */
-.nr-cat-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  padding: 0;
-  border: 0;
-  background: var(--y2w-overlay-4);
-  cursor: default;
-}
-
-.nr-cat {
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: min(300px, 86vw);
-  display: flex;
-  flex-direction: column;
-  border-right: 1px solid var(--y2w-green-border-soft);
-  background: var(--y2w-surface-9);
-  box-shadow: 12px 0 34px var(--y2w-shadow-heavy);
-}
-
-/* 有左侧快捷栏时把抽屉右移，别被那条栏压住左边缘。
-   56px = 栏展开时的 left 8px + 宽 38px + 10px 间距，和笔记面板目录面板
-   用 left: 54px 避开同一条栏是同一个意思。只在桌面端做 —— 移动端的快捷栏
-   在右下角，抽屉贴左边反而更好用。 */
-@media (min-width: 901px) {
-  .note-reading.has-rail .nr-cat {
-    left: 56px;
-  }
-}
-
-.nr-cat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 13px;
-  border-bottom: 1px solid var(--y2w-border-soft);
-}
-
-.nr-cat-head > div {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.nr-cat-head strong {
-  color: var(--y2w-text-h);
-  font-size: 13px;
-}
-
-.nr-cat-head span {
-  margin-top: 2px;
-  color: var(--y2w-text-muted);
-  font-size: 10px;
-}
-
-.nr-cat-head button {
-  width: 27px;
-  height: 27px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  padding: 0;
-  border: 1px solid var(--y2w-border-soft);
-  border-radius: 7px;
-  color: var(--y2w-text-muted);
-  background: var(--y2w-bg-2);
-  cursor: pointer;
-}
-
-.nr-cat-head button:hover {
-  color: var(--y2w-green);
-  border-color: var(--y2w-green-border);
-}
-
-.nr-cat-head svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-
-.nr-cat-body {
-  flex: 1 1 auto;
-  overflow-y: auto;
-  padding: 9px 8px 12px;
-  scrollbar-width: thin;
-}
-
-.nr-cat-body :deep(.md-editor-catalog) {
-  --md-color: var(--y2w-text-soft);
-  --md-bk-color: transparent;
-  font: 400 12px var(--y2w-font);
-}
-
-.nr-cat-body :deep(.md-editor-catalog-indicator) {
-  width: 3px;
-  background: var(--y2w-green);
-}
-
-.nr-cat-body :deep(.md-editor-catalog-active > span),
-.nr-cat-body :deep(.md-editor-catalog-link span:hover) {
-  color: var(--y2w-green-light);
-}
-
-.nr-cat-empty {
-  min-height: 140px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  color: var(--y2w-text-muted);
-  font-size: 12px;
-}
-
-.nr-cat-empty small {
-  color: var(--y2w-text-muted-2);
-  font-size: 10px;
-}
+/* 目录抽屉（.nr-cat / .nr-cat-*）的样式随抽屉一起删除了：
+   阅读模式的笔记目录现在渲染在左侧侧栏里，样式由 ReaderSidebar 统一提供。 */
 
 /* ===== 接管 md-editor-v3 的预览排版层 =====
    与 TaskNotePanel.vue 里同名的那一块**必须保持一致**：md-editor-v3 通过

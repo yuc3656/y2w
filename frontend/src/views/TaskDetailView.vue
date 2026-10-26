@@ -8,8 +8,10 @@
     </el-page-header>
 
     <div v-if="task || readerActive" class="reader-layout">
-      <LibraryReaderSidebar
-        v-if="readerActive"
+      <!-- 一个侧栏承载两个目录：文档目录 / 笔记目录（互斥，见 ReaderSidebar）。
+           不再按 readerActive 才渲染 —— 直接打开任务详情时也要能看笔记目录。 -->
+      <ReaderSidebar
+        ref="readerSidebarRef"
         :library="readerLibrary"
         :items="readerItems"
         :current-item-id="readerCurrentItem?.item_id"
@@ -19,7 +21,7 @@
         :has-note="Boolean(task?.content_availability?.note)"
         @navigate="navigateReaderItem"
         @back="handleBack"
-        @note-catalog="openNoteCatalog"
+        @panel-change="handleReaderPanelChange"
       />
 
       <div v-if="task" ref="taskContentRef" class="task-content">
@@ -171,7 +173,8 @@
             :lib-id="libId"
             :active="viewMode === 'note'"
             v-model:reading-open="noteReadingOpen"
-            :rail-available="readerActive"
+            :catalog-target="catalogTarget"
+            :catalog-visible="readerPanel === 'note'"
           />
 
         <!-- 优化文本 -->
@@ -265,7 +268,7 @@ import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../utils/api.js'
 import { authState, isAdmin } from '../utils/auth'
-import LibraryReaderSidebar from '../components/LibraryReaderSidebar.vue'
+import ReaderSidebar from '../components/ReaderSidebar.vue'
 import { useLibraryReaderContext } from '../composables/useLibraryReaderContext.js'
 
 const route = useRoute()
@@ -307,11 +310,17 @@ const optimizedCharCount = computed(() => countChars(task.value?.optimized_text)
 const rawCharCount = computed(() => countChars(task.value?.formatted_transcript || task.value?.transcript))
 const notePanelOpened = ref(false)
 const notePanelRef = ref(null)
+/* 左侧侧栏：文档目录与笔记目录共用同一个壳（ReaderSidebar），
+   所以两个目录天然互斥 —— 之前笔记目录是独立浮层，两边能同时打开。 */
+const readerSidebarRef = ref(null)
+const readerPanel = ref('documents')
+/* 侧栏留给笔记目录的挂载点，交给 TaskNotePanel 把 MdCatalog Teleport 进去 */
+const catalogTarget = ref(null)
+/* 侧栏切到哪个面板由它自己维护，这里只关心"是不是笔记目录"（决定标签页跟随） */
 /* 阅读模式开关提到这里持有：面板会被 :key 重建，状态留在面板里一翻页就丢。
    见 TaskNotePanel 与 NoteReadingMode 顶部关于这条的注释。 */
 const noteReadingOpen = ref(false)
 let keepReadingOnNextDocument = false
-const pendingNoteCatalogOpen = ref(false)
 let pollTimer = null
 let optimizationPollTimer = null
 let optimizationTimeoutTimer = null
@@ -332,18 +341,19 @@ async function changeViewMode(nextMode) {
   viewMode.value = nextMode
 }
 
-async function flushPendingNoteCatalog() {
-  if (!pendingNoteCatalogOpen.value || viewMode.value !== 'note' || !notePanelRef.value) return
-  pendingNoteCatalogOpen.value = false
-  await notePanelRef.value.openCatalog()
+/**
+ * 侧栏面板切换：用户点快捷栏的"笔记目录"时，标签页要跟着切到笔记，
+ * 否则目录会指着一份看不见的正文。
+ */
+function handleReaderPanelChange(panel) {
+  readerPanel.value = panel
+  if (panel === 'note' && viewMode.value !== 'note') changeViewMode('note')
 }
 
-async function openNoteCatalog() {
-  pendingNoteCatalogOpen.value = true
-  if (viewMode.value !== 'note') await changeViewMode('note')
-  else notePanelOpened.value = true
+/* 侧栏节点挂上之后把它的笔记目录挂载点交给 TaskNotePanel */
+async function syncCatalogTarget() {
   await nextTick()
-  await flushPendingNoteCatalog()
+  catalogTarget.value = readerSidebarRef.value?.noteSlotEl ?? null
 }
 
 async function handleRetry() {
@@ -634,7 +644,7 @@ watch([taskId, libId], async ([newTaskId], oldValues = []) => {
   notePanelOpened.value = false
   if (keepReadingOnNextDocument) keepReadingOnNextDocument = false
   else noteReadingOpen.value = false
-  pendingNoteCatalogOpen.value = false
+  readerPanel.value = 'documents'
   initializedViewTaskId = ''
   infoExpanded.value = false
   retrying.value = false
@@ -656,9 +666,22 @@ watch(
   { flush: 'post' },
 )
 
-watch([notePanelRef, viewMode], flushPendingNoteCatalog, { flush: 'post' })
+/* 侧栏是 v-if="task || readerActive" 的，首屏可能还没挂上；
+   它一挂上就把笔记目录的挂载点取过来。 */
+watch(readerSidebarRef, syncCatalogTarget, { flush: 'post' })
 
-onMounted(() => { nextTick(() => { document.querySelectorAll('.clean-back .el-page-header__back').forEach(el => { el.removeAttribute('role'); el.removeAttribute('tabindex'); }) }) })
+/* 切走笔记标签时侧栏不该继续停在笔记目录上（目录会指着一份看不见的正文） */
+watch(viewMode, (mode) => {
+  if (mode !== 'note' && readerPanel.value === 'note') {
+    readerSidebarRef.value?.showPanel('documents')
+    readerPanel.value = 'documents'
+  }
+}, { flush: 'post' })
+
+onMounted(async () => {
+  nextTick(() => { document.querySelectorAll('.clean-back .el-page-header__back').forEach(el => { el.removeAttribute('role'); el.removeAttribute('tabindex'); }) })
+  await syncCatalogTarget()
+})
 onUnmounted(() => {
   stopPolling()
   stopOptimizationPolling()
