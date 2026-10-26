@@ -181,7 +181,7 @@ const props = defineProps({
   readingOpen: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['navigate', 'back', 'panel-change', 'toggle-reading'])
+const emit = defineEmits(['navigate', 'back', 'panel-change', 'panel-sync', 'toggle-reading'])
 
 const keyword = ref('')
 const mobileOpen = ref(false)
@@ -310,20 +310,25 @@ watch(() => props.currentItemId, revealCurrentItem)
 watch(filteredItems, revealCurrentItem)
 
 /* 没有文档集（直接打开任务详情）时，文档目录没有内容可列，
-   默认停在笔记目录；有文档集时回到文档目录。 */
+   默认停在笔记目录；有文档集时回到文档目录。
+
+   **这里只能发 panel-sync，不能发 panel-change**：panel-change 是"用户点了目录入口"，
+   父级收到 'note' 会把当前标签切到笔记。这两个 watcher 是组件自己决定的默认值／兜底，
+   在直接打开任务详情（没有文档集）时会立即触发 —— 用 panel-change 就会把"笔记"标签
+   强行选中，哪怕这篇任务根本没有笔记。 */
 watch(hasLibrary, (value) => {
   if (!value && panel.value === 'documents') {
     panel.value = 'note'
-    emit('panel-change', panel.value)
+    emit('panel-sync', panel.value)
   }
 }, { immediate: true })
 
-/* 笔记被删光时不能把面板停在一个空目录上 */
+/* 笔记被删光时不能把面板停在一个空目录上（同样只是兜底，用 panel-sync） */
 watch(() => props.hasNote, (value) => {
   if (!value && panel.value === 'note') {
     if (hasLibrary.value) panel.value = 'documents'
     else setCollapsed(true)
-    emit('panel-change', panel.value)
+    emit('panel-sync', panel.value)
   }
 })
 

@@ -23,6 +23,7 @@
         @navigate="navigateReaderItem"
         @back="handleBack"
         @panel-change="handleReaderPanelChange"
+        @panel-sync="syncReaderPanel"
         @toggle-reading="toggleNoteReadingFromRail"
       />
 
@@ -411,9 +412,25 @@ async function changeViewMode(nextMode) {
  * 侧栏面板切换：用户点快捷栏的"笔记目录"时，标签页要跟着切到笔记，
  * 否则目录会指着一份看不见的正文。
  */
+/**
+ * 侧栏面板切换：用户点快捷栏的「笔记目录」时，标签页要跟着切到笔记，
+ * 否则目录会指着一份看不见的正文。
+ *
+ * 但必须带 hasNote 这个前提：面板存在不等于有正文可看。没有笔记时硬切过去，
+ * 用户会看到一屏"该任务暂无笔记"，而且是在大家期望"笔记→优化文本→原始转写
+ * 依次向下自动选第一个有内容的"这条规则下最不该出现的结果。
+ */
 function handleReaderPanelChange(panel) {
   readerPanel.value = panel
-  if (panel === 'note' && viewMode.value !== 'note') changeViewMode('note')
+  if (panel === 'note' && viewMode.value !== 'note' && task.value?.content_availability?.note) {
+    changeViewMode('note')
+  }
+}
+
+/* 侧栏自己决定的默认面板（例如没有文档集时默认停在笔记目录）：
+   只同步状态，绝不动当前标签 —— 那不是用户的操作。 */
+function syncReaderPanel(panel) {
+  readerPanel.value = panel
 }
 
 /* 侧栏节点挂上之后把它的笔记目录挂载点交给 TaskNotePanel */
@@ -736,9 +753,12 @@ watch(
    它一挂上就把笔记目录的挂载点取过来。 */
 watch(readerSidebarRef, syncCatalogTarget, { flush: 'post' })
 
-/* 切走笔记标签时侧栏不该继续停在笔记目录上（目录会指着一份看不见的正文） */
+/* 切走笔记标签时侧栏不该继续停在笔记目录上（目录会指着一份看不见的正文）。
+   只在"有文档集"时切回文档目录 —— 没有文档集时侧栏的默认面板本来就是笔记目录
+   （见 ReaderSidebar 的 hasLibrary watcher），这里强行改成 documents 只会让
+   父级记录的面板和侧栏实际的面板对不上。 */
 watch(viewMode, (mode) => {
-  if (mode !== 'note' && readerPanel.value === 'note') {
+  if (mode !== 'note' && readerPanel.value === 'note' && readerLibrary.value) {
     readerSidebarRef.value?.showPanel('documents')
     readerPanel.value = 'documents'
   }
