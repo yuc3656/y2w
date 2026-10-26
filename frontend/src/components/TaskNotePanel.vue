@@ -127,19 +127,10 @@
           </div>
         </div>
 
-        <!-- 全屏阅读模式。自己 Teleport 到 body，所以放在这里对它的层级毫无影响 ——
-             放这一层只是为了随笔记一起挂载/卸载。
-
-             v-if 里的 `|| readingOpen` 是切文档时的关键：面板会被重建，新文档的笔记
-             要等接口回来，这期间 activeNote 仍是 null。只判断 activeNote 的话，浮层
-             会先卸载再重挂，用户会看到中间那一下页面闪现。 -->
-        <NoteReadingMode
-          ref="readingOverlayRef"
-          v-if="activeNote || readingOpen"
-          v-model:open="readingOpen"
-          :title="activeNote ? getNoteLabel(activeNote) : ''"
-          :content="activeNote?.content || ''"
-        />
+        <!-- 全屏阅读浮层已经上移到 TaskDetailView：本面板带 `:key="taskId:libId"`，
+             从快捷栏翻上一篇/下一篇时会被整体重建；浮层挂在里面就会跟着卸载，
+             这就是"换篇时页面闪一下、短暂跳出阅读模式"的根因。挪到视图层之后
+             它不随面板重建，换篇只换 content，由浮层自己做淡出淡入。 -->
       </template>
 
       <!-- 无笔记空状态 -->
@@ -198,7 +189,6 @@ import draggable from 'vuedraggable'
 import api from '../utils/api.js'
 import { isDarkTheme } from '../utils/theme.js'
 import { notePreviewBindings, sanitizeMarkdownHtml } from '../utils/markdown.js'
-import NoteReadingMode from './NoteReadingMode.vue'
 
 /* mermaid 与 Markdown 清洗已抽到 utils/markdown.js —— 全屏阅读模式
    （NoteReadingMode.vue）要渲染同一份内容，两边必须共用同一套规则。
@@ -217,9 +207,12 @@ const props = defineProps({
   catalogTarget: { type: Object, default: null },
   /* 侧栏当前是否停在笔记目录面板：变化时重挂 MdCatalog，让它重新量一次位置 */
   catalogVisible: { type: Boolean, default: false },
+  /* 全屏阅读浮层交出的目录上下文（浮层现在挂在 TaskDetailView 上，
+     本组件通过这个函数向它要 editorId / headingId / scrollEl）。 */
+  getCatalogContext: { type: Function, default: null },
 })
 
-const emit = defineEmits(['update:readingOpen'])
+const emit = defineEmits(['update:readingOpen', 'reading-note'])
 
 /* md-editor-v3 只认 'dark' | 'light' 两档。它决定的不只是编辑器自身的配色，
    还决定语法高亮加载哪一份样式表（atom-one-dark / atom-one-light）——
@@ -586,7 +579,6 @@ const readingOpen = computed({
   get: () => props.readingOpen,
   set: (value) => emit('update:readingOpen', value),
 })
-const readingOverlayRef = ref(null)
 
 /* 只在阅读态开放。编辑态不给入口：那边已经有 md-editor-v3 自己的全屏，
    两套全屏叠在一起既没有意义，也会让 z-index 和退出逻辑互相打架。 */
@@ -594,6 +586,14 @@ function openReadingMode() {
   if (!activeNote.value || isEditing.value) return
   readingOpen.value = true
 }
+
+/* 把当前笔记正文推给视图层的阅读浮层。浮层不在本组件里了（见模板注释），
+   所以正文要显式上报；没有 activeNote 时不上报，让浮层保留上一篇的内容 ——
+   换篇期间面板会先被重建、接口还没回来，这时不能把正文清空，否则就是白屏。 */
+watch(activeNote, (note) => {
+  if (!note) return
+  emit('reading-note', { title: getNoteLabel(note), content: note.content || '' })
+}, { immediate: true })
 
 // --- 拖拽排序 ---
 async function onDragEnd() {
@@ -630,7 +630,7 @@ async function syncOverlayCatalog() {
   }
   for (let attempt = 0; attempt < 10; attempt += 1) {
     await nextTick()
-    const context = readingOverlayRef.value?.getCatalogContext?.()
+    const context = props.getCatalogContext?.()
     if (context?.scrollEl) {
       overlayCatalog.value = context
       return

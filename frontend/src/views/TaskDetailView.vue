@@ -175,6 +175,8 @@
             v-model:reading-open="noteReadingOpen"
             :catalog-target="catalogTarget"
             :catalog-visible="readerPanel === 'note'"
+            :get-catalog-context="getReadingCatalogContext"
+            @reading-note="handleReadingNote"
           />
 
         <!-- 优化文本 -->
@@ -259,6 +261,25 @@
 
       </div>
     </div>
+
+    <!-- 全屏阅读浮层。挂在视图层而不是笔记面板里：面板带 :key="taskId:libId"，
+         从快捷栏翻上一篇/下一篇时会被整体重建，浮层跟着卸载就会出现
+         "换篇时短暂跳出阅读模式、页面闪一下"。放这里它跨文档存活，
+         换篇只更新 content，浮层自己走淡出淡入（见 NoteReadingMode 的 nr-swap）。
+
+         为什么要 v-if="readingNote.content" 而不是 v-if="noteReadingOpen"：
+         前者只在"确实有笔记正文"时挂载，等于跟随笔记面板的加载时机（那边已经在
+         加载 md-editor），不会让没看笔记的人多下一份；后者在关闭的瞬间卸载组件，
+         而它的 onBeforeUnmount 判断的是 `if (props.open)` —— 那一刻 prop 已是 false，
+         body.note-reading-open 就没人摘掉，整页会卡死滚动。
+         换篇时正文不会被清空（见 handleReadingNote），所以这个条件不会在换篇中途翻假。 -->
+    <NoteReadingMode
+      v-if="readingNote.content"
+      ref="readingOverlayRef"
+      v-model:open="noteReadingOpen"
+      :title="readingNote.title"
+      :content="readingNote.content"
+    />
   </div>
 </template>
 
@@ -276,6 +297,9 @@ const router = useRouter()
 const taskId = computed(() => String(route.params.taskId || ''))
 const libId = computed(() => route.query.lib_id || null)
 const TaskNotePanel = defineAsyncComponent(() => import('../components/TaskNotePanel.vue'))
+/* 阅读浮层也走异步：它带着 md-editor-v3（约 850KB），静态 import 会把这份体积
+   塞进任务详情页的主 chunk，连不看笔记的人也要下载。 */
+const NoteReadingMode = defineAsyncComponent(() => import('../components/NoteReadingMode.vue'))
 const {
   active: readerActive,
   loading: readerLoading,
@@ -320,6 +344,21 @@ const catalogTarget = ref(null)
 /* 阅读模式开关提到这里持有：面板会被 :key 重建，状态留在面板里一翻页就丢。
    见 TaskNotePanel 与 NoteReadingMode 顶部关于这条的注释。 */
 const noteReadingOpen = ref(false)
+/* 全屏阅读浮层挂在视图层（见模板），正文由笔记面板上报。
+   换篇期间面板会先重建、接口还没回来，此时不上报 → 这里保留上一篇的正文，
+   等新笔记到了再淡出淡入地换掉，避免中间出现白屏。 */
+const readingOverlayRef = ref(null)
+const readingNote = ref({ title: '', content: '' })
+
+function handleReadingNote(payload) {
+  if (!payload) return
+  readingNote.value = payload
+}
+
+/* 笔记目录在阅读模式下要锚到浮层自己的滚动容器，向浮层要上下文 */
+function getReadingCatalogContext() {
+  return readingOverlayRef.value?.getCatalogContext?.() ?? null
+}
 let keepReadingOnNextDocument = false
 let pollTimer = null
 let optimizationPollTimer = null

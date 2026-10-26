@@ -70,6 +70,46 @@
             >{{ opt.label }}</button>
           </div>
 
+          <!-- 主题切换：与页眉那个入口同一套交互和同一个 popover 面板，
+               面板里的 .theme-panel / .theme-option 等类定义在 App 的全局样式里
+               （不是 scoped），这里直接复用，外观完全一致。 -->
+          <el-popover
+            v-model:visible="themePopover"
+            placement="bottom-end"
+            :width="240"
+            trigger="click"
+            popper-class="theme-popover"
+          >
+            <div class="theme-panel">
+              <div class="theme-panel-title">外观</div>
+              <button
+                v-for="t in THEMES"
+                :key="t.id"
+                type="button"
+                class="theme-option"
+                :class="{ 'is-active': themeState.current === t.id }"
+                @click="chooseTheme(t.id)"
+              >
+                <span class="theme-swatch" aria-hidden="true">
+                  <i :style="{ background: t.swatch[0] }"></i>
+                  <i :style="{ background: t.swatch[1] }"></i>
+                  <i :style="{ background: t.swatch[2] }"></i>
+                </span>
+                <span class="theme-meta">
+                  <span class="theme-name">{{ t.label }}</span>
+                  <span class="theme-desc">{{ t.desc }}</span>
+                </span>
+                <el-icon v-if="themeState.current === t.id" class="theme-check"><Select /></el-icon>
+              </button>
+            </div>
+            <template #reference>
+              <button class="nr-btn nr-btn-theme" type="button" title="切换外观主题" aria-label="切换外观主题">
+                <el-icon :size="12"><Brush /></el-icon>
+                主题
+              </button>
+            </template>
+          </el-popover>
+
           <button
             class="nr-btn nr-btn-exit"
             type="button"
@@ -102,14 +142,18 @@
         tabindex="-1"
         @scroll.passive="onScroll"
       >
-        <article class="nr-doc">
-          <MdPreview
-            :editor-id="previewId"
-            v-bind="previewBindings"
-            :model-value="content"
-            :md-heading-id="headingId"
-          />
-        </article>
+        <!-- 换篇时的过渡：切文档不再整层重挂，只让正文淡出淡入。
+             :key 绑在换篇计数上，内容一变就换一个新节点。 -->
+        <transition name="nr-swap" mode="out-in">
+          <article :key="swapKey" class="nr-doc">
+            <MdPreview
+              :editor-id="previewId"
+              v-bind="previewBindings"
+              :model-value="content"
+              :md-heading-id="headingId"
+            />
+          </article>
+        </transition>
       </div>
 
       <!-- 底部原来有一条"上一篇笔记 / 下一篇笔记"翻页栏，已移除：
@@ -127,7 +171,7 @@
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { MdPreview } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
-import { isDarkTheme } from '../utils/theme.js'
+import { THEMES, isDarkTheme, setTheme, themeState } from '../utils/theme.js'
 import { makeHeadingId, notePreviewBindings } from '../utils/markdown.js'
 import {
   ALIGN_OPTIONS,
@@ -189,7 +233,16 @@ const headingId = makeHeadingId(`${previewId}-`)
 
 const scrollRef = ref(null)
 const progress = ref(0)
+/* 换篇时给 <article> 换一个新 key，触发淡出淡入（见模板里的 transition） */
+const swapKey = ref(0)
+/* 主题选择的 popover 开关，与页眉共用同一个面板样式 */
+const themePopover = ref(false)
 let lastActiveElement = null
+
+function chooseTheme(id) {
+  setTheme(id)          // 立即生效，写账号配置在后台进行
+  themePopover.value = false
+}
 
 function close() {
   emit('update:open', false)
@@ -290,9 +343,12 @@ watch(() => props.open, async (open) => {
   }
 }, { immediate: true })
 
-/* 切换笔记时浮层保持打开，但滚动位置必须回到新笔记的开头。 */
+/* 切换笔记时浮层保持打开，但滚动位置必须回到新笔记的开头。
+   同时换一个 swapKey，让正文走一次淡出淡入 —— 换篇是"同一处继续读"，
+   不该出现整层重新挂载那种硬跳。 */
 watch(() => props.content, async () => {
   if (!props.open) return
+  swapKey.value += 1
   await nextTick()
   scrollRef.value?.scrollTo?.({ top: 0 })
   updateProgress()
@@ -441,6 +497,15 @@ defineExpose({ getCatalogContext })
   white-space: nowrap;
 }
 
+/* ===== 主题按钮 =====
+   与"退出"同一排、同样 20px 高。点开的是与页眉完全一致的主题面板
+   （.theme-panel 那套类定义在 App 的全局样式里，不是 scoped）。 */
+.nr-btn-theme {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
 .nr-btn {
   position: relative;
   /* 不缩不折行：窄屏下工具条靠横向滚动消化，按钮绝不能被压扁
@@ -551,6 +616,23 @@ defineExpose({ getCatalogContext })
 .note-reading.is-width-wide .nr-doc { max-width: none; }
 .note-reading.is-width-medium .nr-doc { max-width: 46em; }
 .note-reading.is-width-narrow .nr-doc { max-width: 32em; }
+
+/* 换篇过渡：out-in 保证旧正文先淡出再淡入新的，避免两篇文字叠在一起。
+   位移只有 6px —— 阅读模式下大幅位移会让人觉得页面在跳。 */
+.nr-swap-enter-active,
+.nr-swap-leave-active {
+  transition: opacity .2s var(--y2w-ease), transform .2s var(--y2w-ease);
+}
+
+.nr-swap-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.nr-swap-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
 
 /* 段落级对齐。**不能**写成 `.md-editor-preview { text-align: … }` ——
    text-align 会继承，代码块、表格单元格、mermaid 里的文本都会跟着变，
