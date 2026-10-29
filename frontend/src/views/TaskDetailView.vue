@@ -8,9 +8,12 @@
     </el-page-header>
 
     <div v-if="task || readerActive" class="reader-layout">
-      <!-- 一个侧栏承载两个目录：文档目录 / 笔记目录（互斥，见 ReaderSidebar）。
-           不再按 readerActive 才渲染 —— 直接打开任务详情时也要能看笔记目录。 -->
+      <!-- 阅读侧栏只在"从文档集进来"时出现：它存在的理由是文档集里的
+           文档目录 / 上一篇 / 下一篇，没有文档集时这几个入口全是置灰的，
+           留一条半空的栏反而干扰。直接打开任务详情的页面不需要它 ——
+           阅读模式的入口在笔记面板自己的工具条上（那里有"阅读模式"按钮）。 -->
       <ReaderSidebar
+        v-if="readerActive"
         ref="readerSidebarRef"
         :library="readerLibrary"
         :items="readerItems"
