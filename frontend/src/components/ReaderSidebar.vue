@@ -6,6 +6,7 @@
       'is-mobile-open': mobileOpen,
       'is-left': railSide === 'left',
       'is-right': railSide === 'right',
+      'is-side-switching': sideSwitching,
     }"
   >
     <nav
@@ -213,13 +214,24 @@ const filteredItems = computed(() => {
 })
 const quickVisible = computed(() => quickExpanded.value || quickHoverPreview.value)
 
-/* 快捷栏停在视图的哪一侧。只有 left / right 两档，桌面端才生效 ——
-   移动端的快捷栏是右下角那条横向药丸，位置写死在样式里（见媒体查询）。
+/* 快捷栏停在视图的哪一侧。只有 left / right 两档，桌面端与移动端都生效。
    鼠标常年停在右侧时，把栏挪过去能少一半横穿屏幕的操作。 */
 const railSide = computed(() => noteReadingState.railSide)
 
+/* 换边的那一两帧要关掉过渡。
+   原因：移动端抽屉靠 transform 停在屏外（左侧 translateX(-105%)、右侧 +105%），
+   而这个属性带 .25s 过渡。切边时符号翻转，那个 86vw 宽的抽屉会**横穿整个屏幕**
+   滑到另一侧 —— 看起来像"整页都在挪"。关掉过渡后它直接出现在目标侧的屏外位置，
+   真正的滑入/滑出动画（is-mobile-open 触发的）不受影响。 */
+const sideSwitching = ref(false)
+
 function toggleRailSide() {
+  sideSwitching.value = true
   setNoteReading({ railSide: railSide.value === 'left' ? 'right' : 'left' })
+  /* 等这一帧把新位置画上去，再恢复过渡 */
+  nextTick(() => {
+    requestAnimationFrame(() => { sideSwitching.value = false })
+  })
 }
 
 function showQuickPreview(event) {
@@ -496,5 +508,16 @@ defineExpose({ noteSlotEl, openPanel, showPanel, panel })
 
   .reader-desktop-only { display: none; }
   .reader-mobile-only { display: inline-flex; }
+}
+
+/* 换边的那一帧：抽屉和快捷栏都不做过渡，直接落到目标侧的屏外位置。
+   不加这段的话，移动端那个 86vw 宽的抽屉会因为 transform 符号翻转
+   （-105% → +105%）而横穿整个屏幕，看着像"整页在挪" —— 见 toggleRailSide。
+
+   必须放在文件末尾：移动端媒体查询里 `.reader-sidebar-host.is-collapsed .reader-sidebar`
+   的特异性与这里相同（都是 3 个类），靠源码顺序决胜。 */
+.reader-sidebar-host.is-side-switching .reader-sidebar,
+.reader-sidebar-host.is-side-switching .reader-quick-rail {
+  transition: none;
 }
 </style>
