@@ -54,7 +54,9 @@ Write-Host "========================================" -ForegroundColor Cyan
 # --- 1. Build frontend ---
 Write-Host "[1/5] Building frontend..." -ForegroundColor Yellow
 Push-Location $FrontendDir
-npm run build
+# 通过 cmd 运行：npm/vite 的 stderr 警告会被 cmd 合并进输出，
+# 避免 PowerShell 7 把原生 stderr 警告当成 NativeCommandError 中断脚本
+cmd /c "npm run build 2>&1"
 if ($LASTEXITCODE -ne 0) {
     Write-Host "  Frontend build failed!" -ForegroundColor Red
     Pop-Location

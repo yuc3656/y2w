@@ -516,7 +516,10 @@ async function handleUpload() {
       if (initData.oss_upload_url) {
         uploadToOSS(file, taskId, initData.oss_upload_url, initData.oss_key)
       } else {
-        uploadToServer(file, taskId, initData.chunk_size, initData.chunk_max_retries)
+        uploadToServer(
+          file, taskId, initData.chunk_size, initData.chunk_max_retries,
+          initData.direct_upload_base, initData.direct_upload_token,
+        )
       }
     }
 
@@ -656,7 +659,7 @@ function waitBeforeRetry(attempt) {
   return new Promise(resolve => setTimeout(resolve, Math.min(3000, 500 * (2 ** attempt))))
 }
 
-function uploadChunkOnce(file, taskId, chunkIndex, chunkSize) {
+function uploadChunkOnce(file, taskId, chunkIndex, chunkSize, direct = null) {
   const state = uploadingTasks[taskId]
   const chunkOffset = chunkIndex * chunkSize
   const chunk = file.slice(chunkOffset, Math.min(file.size, chunkOffset + chunkSize))
@@ -669,6 +672,9 @@ function uploadChunkOnce(file, taskId, chunkIndex, chunkSize) {
 
     const xhr = new XMLHttpRequest()
     state.xhr = xhr
+    // 直连模式首片带超时探活：地址黑hole/家宽离线时尽快回退云服务器
+    // 15s 容忍 5MB 分片在 ~350KB/s 的慢速 IPv6 上仍能完成，避免误判
+    if (direct && chunkIndex === 0) xhr.timeout = 15000
 
     xhr.upload.onprogress = (e) => {
       if (!uploadingTasks[taskId]) return
@@ -701,24 +707,32 @@ function uploadChunkOnce(file, taskId, chunkIndex, chunkSize) {
       state.xhr = null
       reject({ aborted: true })
     }
+    xhr.ontimeout = () => {
+      state.xhr = null
+      reject(new Error('直连上传超时'))
+    }
 
     const params = new URLSearchParams({
       chunk_index: String(chunkIndex),
       chunk_offset: String(chunkOffset),
       chunk_size: String(chunk.size),
     })
-    xhr.open('POST', `/api/tasks/upload/${taskId}/chunk?${params}`)
-    xhr.withCredentials = true
+    const url = direct
+      ? `${direct.base}/chunk?token=${encodeURIComponent(direct.token)}&${params}`
+      : `/api/tasks/upload/${taskId}/chunk?${params}`
+    xhr.open('POST', url)
+    // 直连走 token 鉴权，不依赖跨端口 Cookie
+    xhr.withCredentials = !direct
     xhr.setRequestHeader('Content-Type', 'application/octet-stream')
     xhr.send(chunk)
   })
 }
 
-async function uploadChunkWithRetry(file, taskId, chunkIndex, chunkSize, maxRetries) {
+async function uploadChunkWithRetry(file, taskId, chunkIndex, chunkSize, maxRetries, direct = null) {
   let lastError = null
   for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
     try {
-      return await uploadChunkOnce(file, taskId, chunkIndex, chunkSize)
+      return await uploadChunkOnce(file, taskId, chunkIndex, chunkSize, direct)
     } catch (e) {
       if (e?.aborted || uploadingTasks[taskId]?.cancelled) throw e
       lastError = e
@@ -728,11 +742,13 @@ async function uploadChunkWithRetry(file, taskId, chunkIndex, chunkSize, maxRetr
   throw lastError || new Error('分片上传失败')
 }
 
-// 直连上传：顺序分片，按服务端已确认落盘的字节数推进
-async function uploadToServer(file, taskId, configuredChunkSize, configuredMaxRetries) {
+// 顺序分片上传：优先走家宽 IPv6 直连（direct），探测失败自动回退云服务器
+async function uploadToServer(file, taskId, configuredChunkSize, configuredMaxRetries, directBase = '', directToken = '') {
   const chunkSize = Math.max(1, Number(configuredChunkSize) || file.size)
   const maxRetries = Math.max(0, Number(configuredMaxRetries) || 0)
   const totalChunks = Math.ceil(file.size / chunkSize)
+  const direct = directBase && directToken ? { base: directBase, token: directToken } : null
+  let mode = direct ? 'direct' : 'cloud'
   uploadingTasks[taskId] = {
     progress: 0,
     uploadedBytes: 0,
@@ -744,7 +760,23 @@ async function uploadToServer(file, taskId, configuredChunkSize, configuredMaxRe
 
   try {
     for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex += 1) {
-      const result = await uploadChunkWithRetry(file, taskId, chunkIndex, chunkSize, maxRetries)
+      let result
+      if (mode === 'direct') {
+        // 首片只尝试一次（8 秒超时），失败立即回退，避免在不可达地址上长时间等待
+        try {
+          result = await uploadChunkWithRetry(
+            file, taskId, chunkIndex, chunkSize,
+            chunkIndex === 0 ? 0 : maxRetries, direct,
+          )
+        } catch (e) {
+          if (e?.aborted || uploadingTasks[taskId]?.cancelled) throw e
+          console.warn('[直连上传] 失败，回退云服务器:', e?.message)
+          mode = 'cloud'
+          result = await uploadChunkWithRetry(file, taskId, chunkIndex, chunkSize, maxRetries, null)
+        }
+      } else {
+        result = await uploadChunkWithRetry(file, taskId, chunkIndex, chunkSize, maxRetries, null)
+      }
       const state = uploadingTasks[taskId]
       if (!state || state.cancelled) return
       state.uploadedBytes = result.received_size
@@ -756,7 +788,18 @@ async function uploadToServer(file, taskId, configuredChunkSize, configuredMaxRe
     state.phase = 'confirming'
     state.progress = 100
 
-    await api.post(`/tasks/upload/${taskId}/complete`, null, { timeout: 30000 })
+    if (mode === 'direct') {
+      try {
+        const res = await fetch(`${direct.base}/complete?token=${encodeURIComponent(direct.token)}`, { method: 'POST' })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      } catch (e) {
+        if (uploadingTasks[taskId]?.cancelled) return
+        console.warn('[直连上传] complete 回退云服务器:', e?.message)
+        await api.post(`/tasks/upload/${taskId}/complete`, null, { timeout: 30000 })
+      }
+    } else {
+      await api.post(`/tasks/upload/${taskId}/complete`, null, { timeout: 30000 })
+    }
     stopHeartbeat(taskId)
     delete uploadingTasks[taskId]
     ElMessage.success('文件上传完成，开始转写')

@@ -17,6 +17,9 @@ storage:
   upload_chunk_size_mb: "${Y2W_UPLOAD_CHUNK_SIZE_MB}"
   upload_chunk_max_retries: "${Y2W_UPLOAD_CHUNK_MAX_RETRIES}"
   upload_stale_timeout_seconds: "${Y2W_UPLOAD_STALE_TIMEOUT_SECONDS}"
+  # 直连上传加速（经家庭宽带 IPv6 直连），留空即关闭
+  upload_direct_base: "${Y2W_UPLOAD_DIRECT_BASE:}"
+  upload_direct_signing_secret: "${Y2W_UPLOAD_DIRECT_SIGNING_SECRET:}"
 
 asr:
   # 豆包录音文件识别模型2.0（0.8元/小时）

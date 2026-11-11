@@ -1,9 +1,12 @@
 """转写任务 API 路由"""
 
 import asyncio
+import hashlib
+import hmac
 import json
 import logging
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -20,7 +23,8 @@ from app.config import settings
 from app.database import get_db
 from app.models.task import TranscribeTask, TaskStatus, TaskType
 from app.models.user import SysUser, UserType
-from app.routers.auth_router import get_current_user_dep, get_optional_user_dep
+from app.routers.auth_router import get_current_user_dep, get_optional_user_dep, TOKEN_COOKIE
+from app.services.auth_service import get_current_user
 from app.services.task_service import (
     create_task, run_transcribe_task, init_upload_task,
     finalize_upload, finalize_oss_upload, fail_upload_task,
@@ -52,6 +56,69 @@ def _check_task_ownership(task: TranscribeTask, user: SysUser) -> None:
     """检查任务归属权限，非所有者且非管理员则拒绝"""
     if task.user_no != user.user_no and user.user_type not in (UserType.ADMIN, UserType.TOP):
         raise HTTPException(status_code=403, detail="无权访问该任务")
+
+
+# —— 直连上传鉴权 ——
+# 浏览器经家宽 IPv6（不同端口=跨源）直连时拿不到 HttpOnly Cookie，
+# 改用 init 时下发的短时签名 token，作用域绑定单一 task_id。
+UPLOAD_TOKEN_TTL_SECONDS = 3 * 3600
+
+
+def _make_upload_token(task_id: str) -> str:
+    """生成直连上传的一次性签名 token。"""
+    secret = settings.storage.upload_direct_signing_secret
+    expires_at = int(time.time()) + UPLOAD_TOKEN_TTL_SECONDS
+    signature = hmac.new(
+        secret.encode("utf-8"),
+        f"{task_id}.{expires_at}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{expires_at}.{signature}"
+
+
+def _verify_upload_token(task_id: str, token: str) -> bool:
+    """校验直连上传 token（任务绑定 + 过期时间）。"""
+    secret = settings.storage.upload_direct_signing_secret
+    if not token or not secret:
+        return False
+    expires_str, _, signature = token.partition(".")
+    try:
+        expires_at = int(expires_str)
+    except ValueError:
+        return False
+    if int(time.time()) > expires_at:
+        return False
+    expected = hmac.new(
+        secret.encode("utf-8"),
+        f"{task_id}.{expires_at}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return hmac.compare_digest(expected, signature)
+
+
+async def _get_upload_user_optional(
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Optional[SysUser]:
+    """上传端点专用：有 Cookie 就取用户，没有则返回 None（直连 token 模式）。"""
+    token = request.cookies.get(TOKEN_COOKIE)
+    if not token:
+        return None
+    return get_current_user(db, token)
+
+
+def _authorize_upload(
+    task: TranscribeTask,
+    user: Optional[SysUser],
+    token: Optional[str],
+    task_id: str,
+) -> None:
+    """分片/完成端点鉴权：直连 token 或 Cookie 用户二选一。"""
+    if token and _verify_upload_token(task_id, token):
+        return
+    if not user:
+        raise HTTPException(status_code=401, detail="未登录")
+    _check_task_ownership(task, user)
 
 
 def _task_upload_paths(task: TranscribeTask) -> tuple[Path, Path, Path]:
@@ -167,13 +234,19 @@ async def upload_init(
     )
 
     logger.info(f"上传任务创建完成: task_id={task.task_id}")
-    return {
+    response = {
         "task_id": task.task_id,
         "status": task.status.value,
         "message": "上传任务已初始化，请开始上传文件",
         "chunk_size": settings.storage.upload_chunk_size_mb * 1024 * 1024,
         "chunk_max_retries": settings.storage.upload_chunk_max_retries,
     }
+    # 直连上传加速：把带 token 的家宽直连基地址交给前端，前端优先走它
+    if settings.storage.direct_upload_enabled:
+        direct_base = settings.storage.upload_direct_base.strip().rstrip("/")
+        response["direct_upload_base"] = f"{direct_base}/api/tasks/upload/{task.task_id}"
+        response["direct_upload_token"] = _make_upload_token(task.task_id)
+    return response
 
 
 @router.post("/upload/{task_id}/chunk", summary="上传文件分片")
@@ -183,7 +256,8 @@ async def upload_file_chunk(
     chunk_index: int = Query(..., ge=0, description="从 0 开始的分片序号"),
     chunk_offset: int = Query(..., ge=0, description="分片在文件中的起始字节"),
     chunk_size: int = Query(..., gt=0, description="当前分片字节数"),
-    user: SysUser = Depends(get_current_user_dep),
+    token: Optional[str] = Query(None, description="直连上传 token（跨端口直连时使用）"),
+    user: Optional[SysUser] = Depends(_get_upload_user_optional),
     db: Session = Depends(get_db),
 ):
     """顺序接收文件分片；只有服务端完整落盘后才确认该分片。"""
@@ -192,7 +266,7 @@ async def upload_file_chunk(
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
     if task.status != TaskStatus.UPLOADING:
         raise HTTPException(status_code=400, detail=f"任务状态不正确，当前状态: {task.status.value}")
-    _check_task_ownership(task, user)
+    _authorize_upload(task, user, token, task_id)
 
     configured_chunk_size = settings.storage.upload_chunk_size_mb * 1024 * 1024
     total_size = int(task.file_size or 0)
@@ -273,14 +347,15 @@ async def upload_file_chunk(
 async def complete_chunked_upload(
     background_tasks: BackgroundTasks,
     task_id: str,
-    user: SysUser = Depends(get_current_user_dep),
+    token: Optional[str] = Query(None, description="直连上传 token（跨端口直连时使用）"),
+    user: Optional[SysUser] = Depends(_get_upload_user_optional),
     db: Session = Depends(get_db),
 ):
     """校验已落盘文件大小，原子完成上传并启动转写。"""
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
-    _check_task_ownership(task, user)
+    _authorize_upload(task, user, token, task_id)
 
     _, partial_path, final_path = _task_upload_paths(task)
     if task.status != TaskStatus.UPLOADING:
