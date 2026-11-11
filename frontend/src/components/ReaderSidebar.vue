@@ -32,43 +32,52 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="quickExpanded ? 'm15 18-6-6 6-6' : 'm9 18 6-6-6-6'"/></svg>
       </button>
       <template v-if="quickVisible">
-        <span class="reader-quick-divider"></span>
+        <span v-if="hasLibrary || catalogEntryVisible" class="reader-quick-divider"></span>
+        <!-- 文档集专属：没有文档集时这两个入口没有内容可指，直接不渲染，
+             而不是留一颗点了弹空的按钮。"非文档集进来时缩减"就是靠这一条
+             加上下面那条目录条件自然实现的。 -->
         <button
+          v-if="hasLibrary"
           type="button"
           title="文档目录"
           aria-label="文档目录"
-          :disabled="!hasLibrary"
           @click="openPanel('documents')"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h16"/></svg>
         </button>
+        <!-- 笔记目录：只有"有笔记"且当前不是在读纯文本时才成立。
+             优化文本和原始转写没有标题可锚（目录靠 Markdown 的 # 抽取），
+             对它们留一颗目录按钮只会点出一个空面板。 -->
         <button
+          v-if="catalogEntryVisible"
           type="button"
-          :title="hasNote ? '笔记目录' : '本篇暂无笔记'"
+          title="笔记目录"
           aria-label="笔记目录"
-          :disabled="!hasNote"
           @click="openPanel('note')"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14"/><circle cx="3" cy="5" r=".7" fill="currentColor" stroke="none"/><circle cx="3" cy="12" r=".7" fill="currentColor" stroke="none"/><circle cx="3" cy="19" r=".7" fill="currentColor" stroke="none"/></svg>
         </button>
-        <!-- 阅读模式开关：与笔记面板里那颗按钮等价，只是从这里更近。
-             没有笔记时置灰 —— 浮层没有正文可读。 -->
+        <!-- 阅读模式开关：笔记 / 优化文本 / 原始转写都能进，所以按"三种里
+             至少有一种可读"来判断，而不是只看笔记。 -->
         <button
           type="button"
           :title="readingOpen ? '退出阅读模式' : '进入阅读模式'"
           :aria-label="readingOpen ? '退出阅读模式' : '进入阅读模式'"
           :aria-pressed="readingOpen"
-          :disabled="!hasNote"
+          :disabled="!readable"
           @click="emit('toggle-reading')"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7v14H4zM13 5h7v14h-7z"/></svg>
         </button>
-        <button type="button" title="上一篇" aria-label="上一篇" :disabled="!previousItem || loading" @click="selectItem(previousItem)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
-        </button>
-        <button type="button" title="下一篇" aria-label="下一篇" :disabled="!nextItem || loading" @click="selectItem(nextItem)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
+        <template v-if="hasLibrary">
+          <span class="reader-quick-divider"></span>
+          <button type="button" title="上一篇" aria-label="上一篇" :disabled="!previousItem || loading" @click="selectItem(previousItem)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+          </button>
+          <button type="button" title="下一篇" aria-label="下一篇" :disabled="!nextItem || loading" @click="selectItem(nextItem)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </template>
         <!-- 把整条栏挪到另一侧。桌面端与移动端都支持：
              桌面端还连带把展开的面板换列，移动端连带把抽屉的滑出方向翻转。 -->
         <span class="reader-quick-divider"></span>
@@ -174,8 +183,15 @@ const props = defineProps({
   previousItem: { type: Object, default: null },
   nextItem: { type: Object, default: null },
   loading: { type: Boolean, default: false },
-  /* 是否已有笔记：决定"笔记目录"入口能不能点 */
+  /* 是否已有笔记：决定"笔记目录"入口能不能出现 */
   hasNote: { type: Boolean, default: false },
+  /* 三种内容（笔记 / 优化文本 / 原始转写）里至少有一种可读：
+     快捷栏那颗"阅读模式"按钮据此决定是否置灰 */
+  readable: { type: Boolean, default: false },
+  /* 当前是否正在阅读浮层里读纯文本（优化文本 / 原始转写）。
+     这两种内容没有标题可锚，目录入口要整块消失 —— 不是置灰，
+     置灰等于留一颗必然点空的按钮。 */
+  textReading: { type: Boolean, default: false },
   /* 当前笔记标题，用作笔记目录面板头部的副标题 */
   noteTitle: { type: String, default: '' },
   /* 全屏阅读模式是否开着：快捷栏那颗按钮据此切换"进入/退出"的语义 */
@@ -198,6 +214,8 @@ const itemRefs = new Map()
 const panel = ref('documents')
 
 const hasLibrary = computed(() => Boolean(props.library))
+/* 目录入口是否存在：读纯文本时整块不渲染（见 textReading 的 props 注释） */
+const catalogEntryVisible = computed(() => props.hasNote && !props.textReading)
 const sequenceById = computed(() => new Map(props.items.map((item, index) => [item.item_id, index + 1])))
 const currentNumber = computed(() => sequenceById.value.get(props.currentItemId) || 0)
 
@@ -341,6 +359,19 @@ watch(() => props.hasNote, (value) => {
     if (hasLibrary.value) panel.value = 'documents'
     else setCollapsed(true)
     emit('panel-sync', panel.value)
+  }
+})
+
+/* 开始在阅读浮层里读纯文本时，目录入口整块消失；面板要是还停在笔记目录上，
+   就成了一块没有入口的孤儿面板（只能靠浮层盖住），所以顺手收掉：
+   有文档集时退回文档目录（阅读模式下它会浮到浮层之上），没有就收起。 */
+watch(() => props.textReading, (value) => {
+  if (!value || panel.value !== 'note') return
+  if (hasLibrary.value) {
+    panel.value = 'documents'
+    emit('panel-sync', panel.value)
+  } else {
+    setCollapsed(true)
   }
 })
 

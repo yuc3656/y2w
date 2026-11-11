@@ -10,7 +10,7 @@
       :style="{ '--nr-fs': `${noteReadingState.font}px` }"
       role="dialog"
       aria-modal="true"
-      aria-label="笔记阅读模式"
+      aria-label="阅读模式"
     >
       <div class="nr-progress" aria-hidden="true">
         <span :style="{ transform: `scaleX(${progress})` }"></span>
@@ -186,7 +186,14 @@ import {
 } from '../utils/noteReading.js'
 
 /**
- * 全屏阅读模式（只针对笔记）。
+ * 全屏阅读模式。
+ *
+ * **三种内容共用这一个浮层**：笔记、优化文本、原始转写。组件本身对"内容是什么"
+ * 一无所知 —— 它只渲染一份 Markdown 字符串。纯文本那两种由调用方先过
+ * utils/plainText.js 的 plainTextToMarkdown（把行首块级标记转义、软换行交给
+ * Markdown 折叠成段落），于是字号 / 对齐 / 行宽 / 主题 / 进度条 / 快捷键
+ * 这一整套对三种内容天然一致，不用为纯文本再写一个渲染器。
+ * 唯一的差别在调用方侧：只有笔记有标题，因此也只有笔记会在侧栏出现"笔记目录"。
  *
  * 三条设计决定，都是踩过的坑倒推出来的：
  *

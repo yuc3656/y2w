@@ -8,12 +8,12 @@
     </el-page-header>
 
     <div v-if="task || readerActive" class="reader-layout">
-      <!-- 阅读侧栏只在"从文档集进来"时出现：它存在的理由是文档集里的
-           文档目录 / 上一篇 / 下一篇，没有文档集时这几个入口全是置灰的，
-           留一条半空的栏反而干扰。直接打开任务详情的页面不需要它 ——
-           阅读模式的入口在笔记面板自己的工具条上（那里有"阅读模式"按钮）。 -->
+      <!-- 阅读快捷栏现在常驻：文档集里那套（文档目录 / 笔记目录 / 上一篇 /
+           下一篇）保持原设计，而它的每个入口都按"当前真的有没有内容"来决定
+           渲不渲染 —— 没有文档集就没有文档目录和上下篇，读优化文本 / 原始转写
+           时也没有目录（这两种内容没有标题可锚）。所以"非文档集进来时功能缩减"
+           不需要第二套组件，条件渲染天然就是缩减版。 -->
       <ReaderSidebar
-        v-if="readerActive"
         ref="readerSidebarRef"
         :library="readerLibrary"
         :items="readerItems"
@@ -22,6 +22,8 @@
         :next-item="readerNextItem"
         :loading="readerLoading"
         :has-note="Boolean(task?.content_availability?.note)"
+        :readable="canEnterReading"
+        :text-reading="readingPureText"
         :reading-open="noteReadingOpen"
         @navigate="navigateReaderItem"
         @back="handleBack"
@@ -178,7 +180,8 @@
             :task-id="taskId"
             :lib-id="libId"
             :active="viewMode === 'note'"
-            v-model:reading-open="noteReadingOpen"
+            :reading-open="noteReadingOpen"
+            @update:readingOpen="handleNoteReadingOpenChange"
             :catalog-target="catalogTarget"
             :catalog-visible="readerPanel === 'note'"
             :get-catalog-context="getReadingCatalogContext"
@@ -196,6 +199,10 @@
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 复制
               </button>
+              <button v-if="optimizedCharCount" class="text-act-btn" @click="startReadingKind('optimized')" title="用阅读模式看这份优化文本">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h7v14H4zM13 5h7v14h-7z"/></svg>
+                阅读模式
+              </button>
             </div>
             <pre>{{ task.optimized_text || '暂无优化文本' }}</pre>
             <small v-if="optimizedCharCount" class="text-meta">{{ optimizedCharCount.toLocaleString() }} 字</small>
@@ -206,6 +213,10 @@
               <button class="text-act-btn" @click="copyText(task.formatted_transcript || task.transcript, '转写内容')" title="复制">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 复制
+              </button>
+              <button v-if="rawCharCount" class="text-act-btn" @click="startReadingKind('raw')" title="用阅读模式看原始转写">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h7v14H4zM13 5h7v14h-7z"/></svg>
+                阅读模式
               </button>
             </div>
             <pre>{{ task.formatted_transcript || task.transcript || '暂无转写内容' }}</pre>
@@ -282,18 +293,19 @@
          "换篇时短暂跳出阅读模式、页面闪一下"。放这里它跨文档存活，
          换篇只更新 content，浮层自己走淡出淡入（见 NoteReadingMode 的 nr-swap）。
 
-         为什么要 v-if="readingNote.content" 而不是 v-if="noteReadingOpen"：
-         前者只在"确实有笔记正文"时挂载，等于跟随笔记面板的加载时机（那边已经在
-         加载 md-editor），不会让没看笔记的人多下一份；后者在关闭的瞬间卸载组件，
+         为什么要 v-if="readingDoc.content" 而不是 v-if="noteReadingOpen"：
+         前者只在"确实有正文"时挂载，等于跟随正文的加载时机（笔记那边已经在
+         加载 md-editor），不会让没读的人多下一份；后者在关闭的瞬间卸载组件，
          而它的 onBeforeUnmount 判断的是 `if (props.open)` —— 那一刻 prop 已是 false，
          body.note-reading-open 就没人摘掉，整页会卡死滚动。
-         换篇时正文不会被清空（见 handleReadingNote），所以这个条件不会在换篇中途翻假。 -->
+         换篇时正文不会被清空（见 handleReadingNote / syncTextReadingDoc），
+         所以这个条件不会在换篇中途翻假。 -->
     <NoteReadingMode
-      v-if="readingNote.content"
+      v-if="readingDoc.content"
       ref="readingOverlayRef"
       v-model:open="noteReadingOpen"
-      :title="readingNote.title"
-      :content="readingNote.content"
+      :title="readingDoc.title"
+      :content="readingDoc.content"
     />
   </div>
 </template>
@@ -306,6 +318,9 @@ import api from '../utils/api.js'
 import { authState, isAdmin } from '../utils/auth'
 import ReaderSidebar from '../components/ReaderSidebar.vue'
 import { useLibraryReaderContext } from '../composables/useLibraryReaderContext.js'
+/* 纯文本 → Markdown 的转换刻意不放在 utils/markdown.js：那边顶层就 import 了
+   md-editor-v3 + mermaid，从这个视图静态引进来会把整块体积压进主 chunk。 */
+import { plainTextToMarkdown } from '../utils/plainText.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -343,6 +358,8 @@ const viewTabs = [
 ]
 const viewPriority = viewTabs.map(tab => tab.value)
 const viewTabIndex = computed(() => viewTabs.findIndex(t => t.value === viewMode.value))
+/* 标签页 → 阅读内容类型。逐句时间轴暂时不进阅读模式，所以没有映射（空串）。 */
+const TAB_TO_READING_KIND = { note: 'note', optimized: 'optimized', raw: 'raw', utterances: '' }
 /* 右下角字数徽标：只做展示，不计空白（空格/换行），与「字数」的直觉一致 */
 const countChars = (text) => String(text || '').replace(/\s+/g, '').length
 const optimizedCharCount = computed(() => countChars(task.value?.optimized_text))
@@ -356,34 +373,136 @@ const readerPanel = ref('documents')
 /* 侧栏留给笔记目录的挂载点，交给 TaskNotePanel 把 MdCatalog Teleport 进去 */
 const catalogTarget = ref(null)
 
+/* 侧栏切到哪个面板由它自己维护，这里只关心"是不是笔记目录"（决定标签页跟随） */
+/* 阅读模式开关提到这里持有：面板会被 :key 重建，状态留在面板里一翻页就丢。
+   见 TaskNotePanel 与 NoteReadingMode 顶部关于这条的注释。
+   入口有三个：笔记面板里那颗按钮、两个纯文本标签页的悬浮操作条、
+   以及阅读快捷栏上的开关（见 toggleNoteReadingFromRail）。 */
+const noteReadingOpen = ref(false)
+/* 全屏阅读浮层挂在视图层（见模板）。换篇期间正文来源会先断一下、接口还没回来：
+   这时保留上一篇的正文，等新内容到了再淡出淡入地换掉，避免中间出现白屏。 */
+const readingOverlayRef = ref(null)
+
+/* ===== 阅读模式的内容模型 =====
+   以前浮层只服务笔记，现在笔记 / 优化文本 / 原始转写都能进。两种正文的差别只
+   在"喂进去的字符串"：笔记本来就是 Markdown；优化文本和原始转写是纯文本，
+   先过 utils/plainText.js 的 plainTextToMarkdown 再交给同一个 MdPreview ——
+   字号 / 对齐 / 行宽 / 主题 / 进度条 / 快捷键于是全部天然共用，不用为纯文本
+   再写一套渲染器。 */
+/* 当前在读哪种内容。关闭后**不清空**：所有判断都带上 noteReadingOpen 这个前提，
+   这样"退出 → 再点同一颗按钮"能立刻拿回同一份正文。 */
+const readingKind = ref('')
+const readingDoc = ref({ kind: '', title: '', content: '' })
+
+/* 正文来源。原始转写优先用后端排版好的 formatted_transcript（一句一行 + 段落空行），
+   它比 transcript 更适合阅读；没有时才退回原始转写。 */
+const optimizedSource = computed(() => String(task.value?.optimized_text || ''))
+const rawSource = computed(() => String(task.value?.formatted_transcript || task.value?.transcript || ''))
+/* 正在读纯文本：侧栏据此整块隐藏目录入口（这两种内容没有标题可锚） */
+const readingPureText = computed(() => noteReadingOpen.value
+  && (readingKind.value === 'optimized' || readingKind.value === 'raw'))
+/* 三种内容里至少有一种可读：快捷栏那颗"阅读模式"按钮据此决定是否置灰 */
+const canEnterReading = computed(() => ['note', 'optimized', 'raw']
+  .some(kind => isViewAvailable(task.value, kind)))
+
+function readingTitleFor(kind) {
+  const heading = task.value?.smart_title || task.value?.original_filename || '任务'
+  if (kind === 'optimized') return `${heading} · 优化文本`
+  if (kind === 'raw') return `${heading} · 原始转写`
+  return readingDoc.value.title
+}
+
+/* 把纯文本正文同步进浮层。换篇时有一小段 task 为空的窗口 —— 那时**保留**上一篇的
+   正文，等新任务回来再换（浮层自己走 nr-swap 淡入淡出）；否则 v-if 会先翻假，
+   整层卸载再挂回来，阅读状态就断了（body 的滚动锁也跟着抖一下）。 */
+function syncTextReadingDoc() {
+  const kind = readingKind.value
+  if (kind !== 'optimized' && kind !== 'raw') return
+  if (!task.value) return
+  const source = kind === 'optimized' ? optimizedSource.value : rawSource.value
+  if (!source.trim()) {
+    /* 这篇没有该内容（或优化文本正在重新生成）：先关浮层，再清正文 */
+    noteReadingOpen.value = false
+    readingDoc.value = { kind: '', title: '', content: '' }
+    return
+  }
+  readingDoc.value = { kind, title: readingTitleFor(kind), content: plainTextToMarkdown(source) }
+}
+
+/* 面板常驻（v-show）且只在 activeNote 变化时上报，所以"取一份最新的笔记正文"
+   得主动问它要 —— 否则先读原始转写、再回头读笔记时，浮层里还留着上一种内容。 */
+function currentNoteDoc() {
+  const payload = notePanelRef.value?.getReadingNote?.()
+  if (!payload) return null
+  return { kind: 'note', title: payload.title, content: payload.content || '' }
+}
+
 /**
- * 快捷栏上的阅读模式开关，和笔记面板里那个按钮走同一条路：
- * 先切到笔记标签，让面板挂载并把正文上报（浮层要有 content 才会挂载），
- * 再打开浮层。正文要等接口回来，所以这里不 await 内容，只把开关拨上去。
+ * 打开指定内容类型的阅读模式。标签页会先切到对应那一页 ——
+ * 退出浮层时落在同一份正文上，不会"读着优化文本、回去却看到笔记"。
+ */
+async function startReadingKind(kind) {
+  if (!isViewAvailable(task.value, kind)) return
+  /* 同一份内容再点一次 = 退出（与快捷栏那颗按钮的语义一致） */
+  if (noteReadingOpen.value && readingKind.value === kind) {
+    noteReadingOpen.value = false
+    return
+  }
+  if (viewMode.value !== kind) {
+    await changeViewMode(kind)
+    /* changeViewMode 可能被"放弃编辑"的确认框拦下，此时不能继续开浮层 */
+    if (viewMode.value !== kind) return
+  }
+  readingKind.value = kind
+  if (kind === 'note') {
+    /* 面板可能还没挂载（从别的标签点进来），正文要等它加载完上报；
+       浮层本身以"有正文"为挂载条件，所以先拨开关是安全的。 */
+    const noteDoc = currentNoteDoc()
+    if (noteDoc) readingDoc.value = noteDoc
+    noteReadingOpen.value = true
+    return
+  }
+  syncTextReadingDoc()
+  noteReadingOpen.value = Boolean(readingDoc.value.content)
+}
+
+/**
+ * 快捷栏上的阅读模式开关：退出直接关；进入则按**当前标签**对应的内容，
+ * 标签是逐句时间轴（不支持阅读模式）时按 笔记 → 优化文本 → 原始转写 的
+ * 可用性回退 —— 与 initializeViewMode 的首选顺序一致，结果可预期。
  */
 async function toggleNoteReadingFromRail() {
   if (noteReadingOpen.value) {
     noteReadingOpen.value = false
     return
   }
-  if (!task.value?.content_availability?.note) return
-  if (viewMode.value !== 'note') await changeViewMode('note')
-  await nextTick()
+  const preferred = TAB_TO_READING_KIND[viewMode.value] || ''
+  const target = preferred && isViewAvailable(task.value, preferred)
+    ? preferred
+    : ['note', 'optimized', 'raw'].find(kind => isViewAvailable(task.value, kind)) || ''
+  if (target) await startReadingKind(target)
+}
+
+/* 笔记面板自己那颗"阅读模式"按钮走的是 update:reading-open —— 它只可能请求
+   "读笔记"，所以这里顺手把内容类型归位，避免沿用上一次纯文本的 kind。 */
+function handleNoteReadingOpenChange(value) {
+  if (!value) {
+    noteReadingOpen.value = false
+    return
+  }
+  const noteDoc = currentNoteDoc()
+  if (noteDoc) readingDoc.value = noteDoc
+  readingKind.value = 'note'
   noteReadingOpen.value = true
 }
-/* 侧栏切到哪个面板由它自己维护，这里只关心"是不是笔记目录"（决定标签页跟随） */
-/* 阅读模式开关提到这里持有：面板会被 :key 重建，状态留在面板里一翻页就丢。
-   见 TaskNotePanel 与 NoteReadingMode 顶部关于这条的注释。 */
-const noteReadingOpen = ref(false)
-/* 全屏阅读浮层挂在视图层（见模板），正文由笔记面板上报。
-   换篇期间面板会先重建、接口还没回来，此时不上报 → 这里保留上一篇的正文，
-   等新笔记到了再淡出淡入地换掉，避免中间出现白屏。 */
-const readingOverlayRef = ref(null)
-const readingNote = ref({ title: '', content: '' })
 
 function handleReadingNote(payload) {
   if (!payload) return
-  readingNote.value = payload
+  /* 面板常驻（v-show），它随时可能因为笔记内容变化而上报正文。
+     正开着纯文本的阅读浮层时这条上报必须让路 —— 否则读原始转写的中途
+     正文会被换成笔记。 */
+  if (noteReadingOpen.value && readingKind.value !== 'note') return
+  readingDoc.value = { kind: 'note', title: payload.title, content: payload.content }
 }
 
 /* 笔记目录在阅读模式下要锚到浮层自己的滚动容器，向浮层要上下文 */
@@ -530,10 +649,14 @@ function initializeViewMode(taskData) {
     : viewPriority.find(mode => isViewAvailable(taskData, mode)) || 'raw'
   viewMode.value = selected
   notePanelOpened.value = selected === 'note'
-  /* 从快捷栏翻到一篇"没有笔记"的文档时，上面那条 preferred 会落到别的 Tab。
+  /* 从快捷栏翻到一篇"该内容不可用"的文档时，上面那条 preferred 会落到别的 Tab。
      这种情况下要把阅读模式关掉，不能让开关一直挂着 —— 否则用户之后再点
      "笔记" Tab，全屏阅读会莫名其妙自己弹出来。 */
-  if (selected !== 'note') noteReadingOpen.value = false
+  /* 两侧都要管：开关不能一直挂着，浮层也不能停在一份空文档上。
+     （上一段注释说的是"挂着的开关"，这条说的是"正在读的那一篇"。） */
+  if (noteReadingOpen.value && TAB_TO_READING_KIND[selected] !== readingKind.value) {
+    noteReadingOpen.value = false
+  }
   initializedViewTaskId = taskData.task_id
   preferredViewForNextTask = null
 }
@@ -746,13 +869,19 @@ watch(readerError, value => {
   if (value) ElMessage.warning(value)
 })
 
+/* 纯文本正文的两条变化来源：换篇（task 换掉）和"优化文本重新生成"（同一篇里
+   正文变了）。都走同一条同步路径 —— 浮层开着才跟，关着就不做无用功。 */
+watch([optimizedSource, rawSource], () => {
+  if (noteReadingOpen.value) syncTextReadingDoc()
+})
+
 watch(
   [() => task.value?.task_id, () => task.value?.status, readerCurrentItem, libId],
   recordCurrentReading,
   { flush: 'post' },
 )
 
-/* 侧栏是 v-if="task || readerActive" 的，首屏可能还没挂上；
+/* 侧栏挂在 `v-if="task || readerActive"` 的布局里，首屏可能还没挂上；
    它一挂上就把笔记目录的挂载点取过来。 */
 watch(readerSidebarRef, syncCatalogTarget, { flush: 'post' })
 

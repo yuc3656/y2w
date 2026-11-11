@@ -590,9 +590,15 @@ function openReadingMode() {
 /* 把当前笔记正文推给视图层的阅读浮层。浮层不在本组件里了（见模板注释），
    所以正文要显式上报；没有 activeNote 时不上报，让浮层保留上一篇的内容 ——
    换篇期间面板会先被重建、接口还没回来，这时不能把正文清空，否则就是白屏。 */
+function getReadingNote() {
+  const note = activeNote.value
+  if (!note) return null
+  return { title: getNoteLabel(note), content: note.content || '' }
+}
+
 watch(activeNote, (note) => {
   if (!note) return
-  emit('reading-note', { title: getNoteLabel(note), content: note.content || '' })
+  emit('reading-note', getReadingNote())
 }, { immediate: true })
 
 // --- 拖拽排序 ---
@@ -726,7 +732,10 @@ onBeforeUnmount(() => {
   clearFullscreenObserver()
 })
 
-defineExpose({ confirmDiscard })
+/* getReadingNote 是给视图层"主动取一份"用的：面板常驻（v-show）且只在 activeNote
+   变化时上报，而用户可能先读原始转写、再回头读笔记 —— 那时浮层里还留着上一种
+   内容的正文，得由视图层来要。 */
+defineExpose({ confirmDiscard, getReadingNote })
 </script>
 
 <style scoped>
