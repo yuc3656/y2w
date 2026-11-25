@@ -39,13 +39,6 @@ class StorageConfig(BaseModel):
     upload_chunk_size_mb: int = Field(default=5, gt=0, le=64)
     upload_chunk_max_retries: int = Field(default=3, ge=0, le=10)
     upload_stale_timeout_seconds: int = Field(default=300, ge=60, le=3600)
-    # 直连上传加速：浏览器经家庭宽带 IPv6 直连上传，绕过云服务器带宽
-    upload_direct_base: str = ""
-    upload_direct_signing_secret: str = ""
-
-    @property
-    def direct_upload_enabled(self) -> bool:
-        return bool(self.upload_direct_base.strip() and self.upload_direct_signing_secret.strip())
 
     @property
     def upload_dir(self) -> Path:

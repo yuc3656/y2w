@@ -10,7 +10,7 @@ Y2W 是一套基于 FastAPI 与 Vue 3 的音视频转写平台。它支持上传
 - 链接转写：使用 yt-dlp 提取 Bilibili 音频，并采用配置文件、Chrome、无 Cookie 的三级降级策略。
 - 双 ASR 引擎：可选火山引擎豆包录音文件识别或本地 SenseVoice（界面名称为 y2w ASR）；Faster-Whisper 已预留实现，但默认不开放。
 - 文本后处理：通过可配置的 OpenAI 兼容 LLM 接口进行标点修复、段落整理和智能标题生成。当前默认提供商为 DeepSeek。
-- 大文件上传：支持服务端顺序分片上传、失败重试、落盘进度确认、上传取消、浏览器直传阿里云 OSS，以及经家庭宽带 IPv6 直连上传（绕过云服务器带宽，IPv4 用户自动回退）。
+- 大文件上传：支持服务端顺序分片上传、失败重试、落盘进度确认、上传取消；也支持浏览器直传阿里云 OSS。
 - 结果管理：提供原始转写、优化文本、时间轴视图以及 DOCX、SRT、Markdown、JSON 导出。
 - 内容沉淀：支持任务 Markdown 笔记、个人/共享文档库、收藏、排序和审核；公共文档库、公开转写正文与笔记允许无账号浏览。
 - 连续阅读：从文档集进入任务后保留当前排序和文档位置，可通过悬浮快捷栏打开文档目录或切换上一篇/下一篇；文档目录支持按标题和简介搜索。
@@ -20,16 +20,6 @@ Y2W 是一套基于 FastAPI 与 Vue 3 的音视频转写平台。它支持上传
 - 外观主题：内置暗夜、石墨、阅读、护眼、亮白五套主题，默认「阅读」；选择写入账号配置、跨设备跟随，页眉与个人主页两处入口实时同步，首屏由内联脚本在样式表之前贴主题，不会闪白。
 - 账号与运营：支持匿名访客以及游客、正式用户、管理员、TOP 四级账号角色；需要个人数据或写操作时才提示登录，并提供配额、速率限制、短信/验证码认证、反馈中心和失败告警。
 - 并发队列：转写任务超过并发上限后进入“排队中”，默认同时执行 10 个任务，其余任务按信号量放行。
-
-### 直连上传加速
-
-大文件上传的分片数据可以经家庭宽带的公网 IPv6 直连上传，绕过云服务器 3M 出口带宽；页面、接口与结果下载仍走原有链路，用户看到的域名和操作方式不变。
-
-- 上传初始化时后端下发带签名 token 的直连基地址（`direct_upload_base`，形如 `https://www.ai-y2w.com:8443/api/tasks/upload/{id}`），token 绑定单个任务、3 小时有效。
-- 前端先用直连地址上传第 0 片（15 秒探活）：成功则所有分片走直连；失败（无 IPv6、家宽离线、地址失效）立即回退 `/api/tasks/upload/{id}/chunk` 原链路。
-- 直连端点仅接受 token 鉴权（跨端口请求不带 Cookie），原有 Cookie 上传路径保持兼容。
-- 家庭 IPv6 为动态地址，由云解析 AAAA 记录（TTL 600）+ DDNS 脚本维护；地址变更后最长 10 分钟旧记录失效，期间自动回退云服务器，不影响可用性。
-- 相关环境变量：`Y2W_UPLOAD_DIRECT_BASE`（直连基地址，留空即关闭）、`Y2W_UPLOAD_DIRECT_SIGNING_SECRET`（token 签名密钥）。
 
 ### 文档集连续阅读
 
@@ -276,11 +266,9 @@ YAML 支持两种占位符：
 | `Y2W_SEARCH_CHUNK_SIZE_CHARS` | `3000` | 单个正文索引块最大字符数 |
 | `Y2W_SEARCH_CHUNK_OVERLAP_CHARS` | `200` | 相邻正文块重叠字符数 |
 | `Y2W_TASK_MAX_CONCURRENT` | `10` | 单进程转写并发上限，范围 1～100 |
-| `Y2W_UPLOAD_CHUNK_SIZE_MB` | `5` | 直连分片大小（MiB） |
+| `Y2W_UPLOAD_CHUNK_SIZE_MB` | `5` | 分片大小（MiB） |
 | `Y2W_UPLOAD_CHUNK_MAX_RETRIES` | `3` | 单分片自动重试次数 |
 | `Y2W_UPLOAD_STALE_TIMEOUT_SECONDS` | `300` | 上传无进展后的清理阈值（秒） |
-| `Y2W_UPLOAD_DIRECT_BASE` | 空（关闭） | 直连上传基地址，如 `https://www.ai-y2w.com:8443`；留空即关闭直连加速 |
-| `Y2W_UPLOAD_DIRECT_SIGNING_SECRET` | 空（关闭） | 直连上传 token 的 HMAC 签名密钥 |
 | `Y2W_RATE_PER_MINUTE` | `3` | 单用户每分钟提交上限 |
 | `Y2W_RATE_PER_HOUR` | `30` | 单用户每小时提交上限 |
 | `Y2W_RATE_PER_DAY` | `60` | 单用户每日提交上限 |
@@ -370,16 +358,6 @@ TXT 结果在下载接口中会转换为 DOCX；SRT、Markdown 和 JSON 保留�
 - 过期任务清理：处理长时间无心跳的上传、待处理、排队和处理中任务。
 - 启动恢复：清理服务重启后无法继续的排队/处理中任务。
 - 失败告警：扫描需要通知的系统异常任务并发送邮件；用户主动取消、配额或速率限制等业务失败不告警。
-
-### 家庭宽带 IPv6 直连
-
-开启直连上传加速（`Y2W_UPLOAD_DIRECT_BASE` 非空）后，需要维护三件事。运维脚本位于仓库根目录 `scripts/`（本地运维脚本，默认未纳入版本库）：
-
-- `scripts/alidns_ddns.py`：检测本机稳定 IPv6 并更新阿里云 AAAA 记录；`ip` 子命令打印当前地址，`update` 幂等更新（地址一致时不写 DNS），AK 读取 `backend/.env` 的 `Y2W_DNS_ACCESS_KEY_ID` / `Y2W_DNS_ACCESS_KEY_SECRET`。
-- `scripts/ddns-update.ps1`：定时任务包装器，输出写入 `D:\d-work\data\logs\y2w\ddns.log`，建议每 5 分钟执行一次。
-- `scripts/sync-cert.ps1`：从云服务器 certbot 目录同步 TLS 证书到本地 nginx，仅在证书变化时 reload；建议每 12 小时执行一次。
-- 云解析需配置 `www` 的 AAAA 记录（TTL 600，免费版最低值）指向家庭 IPv6，A 记录保留给 IPv4 回退。
-- 直连 HTTPS 入口由本机 nginx 在 `8443` 端口提供（云服务器 80/443 端口被运营商封禁，无法直接给家宽使用）。
 
 ### API
 
