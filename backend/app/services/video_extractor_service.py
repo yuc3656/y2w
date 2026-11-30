@@ -21,8 +21,10 @@ import sqlite3
 import tempfile
 from pathlib import Path
 from typing import Optional, Tuple
-
+from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
+from urllib.request import Request, urlopen
 from app.config import settings
+from app.exceptions import BusinessException
 
 logger = logging.getLogger(__name__)
 
@@ -31,14 +33,36 @@ SUPPORTED_DOMAINS = [
     r"bilibili\.com",
     r"b23\.tv",
     r"bilibili\.cn",
+    r"bili2233\.cn",
 ]
 
-# Bilibili URL 匹配模式
-BILIBILI_PATTERNS = [
-    re.compile(r"https?://(www\.)?bilibili\.com/video/(BV[\w]+)"),
-    re.compile(r"https?://(www\.)?bilibili\.com/video/(av\d+)"),
-    re.compile(r"https?://b23\.tv/([\w]+)"),
+# 短视频分享域名：路径里只有短码，必须先跟随重定向才能拿到真实播放页
+SHORT_LINK_DOMAINS = [
+    r"b23\.tv",
+    r"bili2233\.cn",
+    r"bilibili\.cn",
 ]
+
+# 短链域名别名：bilibili.cn 的证书只签给 bili2233.cn（实测
+# "SSL: CERTIFICATE_VERIFY_FAILED Hostname mismatch"），同名短链改走别名解析
+_SHORT_LINK_ALIASES = {
+    "bilibili.cn": "bili2233.cn",
+    "www.bilibili.cn": "bili2233.cn",
+}
+
+# 视频标识：BV 号（BV + 10 位）或 av 号。B 站播放页经常带语言/场景前缀
+# （/pt/video/BVxxx、/zh-Hans/video/BVxxx），也可能直接是 /BVxxx 或 player.html?bvid=BVxxx，
+# 所以不在 URL 里按固定位置匹配，而是"在整个路径/参数里找标识"。
+_VIDEO_ID_RE = re.compile(r"[Bb][Vv][0-9A-Za-z]{10}|[Aa][Vv]\d+")
+
+_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"
+)
+
+# yt-dlp 的报错里带终端着色转义（日志里出现过 "\x1b[0;31mERROR:\x1b[0m"），
+# 落库被前端展示前必须清掉，否则用户看到的是一堆乱码标记。
+_ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 # Chrome cookie 缓存
 _cookie_cache_path: Optional[str] = None
@@ -54,14 +78,98 @@ def is_supported_url(url: str) -> bool:
     return False
 
 
+def _find_video_id(text: Optional[str]) -> Optional[str]:
+    """在任意字符串（URL 路径、bvid 查询参数）中找出 BV 号 / av 号"""
+    match = _VIDEO_ID_RE.search(text or "")
+    if not match:
+        return None
+    vid = match.group(0)
+    # BV 前缀固定大写；后半段大小写敏感，必须原样保留，否则会取到不存在的视频
+    return "BV" + vid[2:] if vid[:2].lower() == "bv" else "av" + vid[2:]
+
+
 def extract_video_id(url: str) -> Optional[str]:
-    """从 URL 中提取视频标识（用于文件命名）"""
-    for pattern in BILIBILI_PATTERNS:
-        match = pattern.search(url)
-        if match:
-            return match.group(2) if match.lastindex >= 2 else match.group(1)
-    parts = url.rstrip("/").split("/")
-    return parts[-1] if parts else "video"
+    """从 URL 中提取视频标识（用于文件命名）
+
+    直接取路径最后一段会抓到 ?vd_source=... 这类查询串（历史 bug：
+    输出文件被命名成 "?vd_source=41de6edc..."），所以先找 BV/av 号。
+    """
+    try:
+        parsed = urlsplit(url or "")
+        path = parsed.path or ""
+    except ValueError:
+        path, parsed = (url or ""), None
+
+    vid = _find_video_id(path)
+    if not vid and parsed is not None:
+        vid = _find_video_id((parse_qs(parsed.query).get("bvid") or [""])[0])
+    if vid:
+        return vid
+
+    # 短链（b23.tv/LaF7eja）：路径本身就是标识
+    segments = [p for p in path.split("/") if p]
+    return segments[-1] if segments else "video"
+
+def _resolve_short_link(url: str, timeout: float = 10.0) -> Optional[str]:
+    """跟随短链重定向，返回最终地址；失败返回 None（调用方回退到原 URL）"""
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return None
+
+    candidates = [url]
+    alias = _SHORT_LINK_ALIASES.get((parsed.netloc or "").lower())
+    if alias:
+        candidates.append(urlunsplit((parsed.scheme, alias, parsed.path, parsed.query, "")))
+
+    for candidate in candidates:
+        try:
+            request = Request(candidate, headers={"User-Agent": _USER_AGENT})
+            with urlopen(request, timeout=timeout) as response:
+                final = response.geturl()
+            if final:
+                return final
+        except Exception as e:
+            logger.warning(f"Failed to resolve short link {candidate}: {e}")
+    return None
+
+
+def normalize_bilibili_url(url: str, _depth: int = 0) -> str:
+    """把 B 站的非规范播放页链接归一化成 https://www.bilibili.com/video/{id}/
+
+    这些写法在浏览器里都能正常播放，但 yt-dlp 的 BiliBili 提取器只认
+    /video/{id} 路径，认不出就退化成 generic 提取器：它只能读到页面里的
+    og:video（player.bilibili.com/player.html，og:video:type=text/html），
+    yt-dlp 出于安全考虑拒绝 html 扩展名，任务直接失败：
+        The extracted extension ('html') is unusual and will be skipped
+    出问题的真实形态：/pt/video/BVxxx、/zh-Hans/video/BVxxx、/BVxxx、
+    b23.tv 短链（重定向后同样落在 /zh-Hans/video/BVxxx）等。
+
+    查询串（?p=2 分 P、?t=时间点、分享追踪参数）原样保留。
+    """
+    if not url or not is_supported_url(url):
+        return url
+
+    try:
+        parsed = urlsplit(url.strip())
+    except ValueError:
+        return url
+
+    vid = _find_video_id(parsed.path)
+    if not vid:
+        # 播放器页把标识放在查询参数里：player.html?bvid=BVxxx
+        vid = _find_video_id((parse_qs(parsed.query).get("bvid") or [""])[0])
+    if not vid and _depth < 2 and any(re.search(p, parsed.netloc or "") for p in SHORT_LINK_DOMAINS):
+        # 短链路径里只有短码：先跟随重定向拿到真实播放页再归一化
+        resolved = _resolve_short_link(url)
+        if resolved and resolved != url:
+            return normalize_bilibili_url(resolved, _depth + 1)
+    if not vid:
+        return url
+
+    return urlunsplit(
+        ("https", "www.bilibili.com", f"/video/{vid}/", parsed.query, "")
+    )
 
 
 # ==================== Chrome Cookie 提取 ====================
@@ -319,6 +427,10 @@ def _build_ydl_opts(output_path: str, prefer_audio: bool) -> dict:
         "no_warnings": True,
         "overwrites": True,
         "clean_infojson": True,
+        # 只看一条视频：B 站合集/多P（如 80P 的系列课）在链接不带 ?p= 时会被
+        # 当成播放列表，默认会把每个分P 都下下来（几百 MB 且毫无意义，后续
+        # ASR 也只用一条音轨）
+        "noplaylist": True,
         # 告知 yt-dlp ffmpeg 所在目录（用于合并音视频流和音频提取后处理）
         "ffmpeg_location": str(Path(settings.ffmpeg.path).parent),
         # 网络稳定性：socket 超时和重试
@@ -326,7 +438,7 @@ def _build_ydl_opts(output_path: str, prefer_audio: bool) -> dict:
         "retries": 10,
         "fragment_retries": 10,
         "http_headers": {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36",
+            "User-Agent": _USER_AGENT,
             "Referer": "https://www.bilibili.com",
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
@@ -380,6 +492,46 @@ def _find_downloaded_file(output_path: str, prefer_audio: bool = False) -> str:
     raise RuntimeError(f"yt-dlp completed but output file not found near: {output_path}")
 
 
+def _clean_ytdlp_error(error: Exception) -> str:
+    """去掉终端着色转义和多余空白，得到可落库的报错文本"""
+    raw = _ANSI_ESCAPE_RE.sub("", str(error))
+    return re.sub(r"\s+", " ", raw).strip()
+
+
+def _friendly_extract_error(raw: str) -> str:
+    """把 yt-dlp 的英文报错翻译成用户能据此行动的提示
+
+    这些消息会通过 BusinessException 写进 task.error_message 直接展示给用户，
+    过去所有提取失败都只落"处理异常，请稍后重试"，用户无从判断原因。
+    """
+    lowered = raw.lower()
+
+    if "412" in raw:
+        return (
+            "视频提取失败：Bilibili 反爬拦截（HTTP 412）。"
+            "请关闭 Chrome 浏览器后重试，或配置有效的 cookies.txt（config.yaml 的 cookie_file）"
+        )
+    if "unsafe file extension" in lowered or "unusual" in lowered:
+        return (
+            "视频提取失败：无法识别该 Bilibili 链接。请在浏览器里打开视频，"
+            "复制地址栏中形如 https://www.bilibili.com/video/BVxxxxxxxxxx 的链接后重试"
+        )
+    if "initial state" in lowered:
+        return (
+            "视频提取失败：B 站返回的播放页缺少必要数据（该视频的页面被降级），"
+            "请稍后重试或换一个视频"
+        )
+    if "unsupported url" in lowered:
+        return "视频提取失败：暂不支持该链接，请确认是 Bilibili 视频播放页地址"
+    if "timed out" in lowered or "timeout" in lowered:
+        return "视频提取失败：下载超时，请稍后重试"
+    if any(key in lowered for key in ("private", "premium", "need login", "需要登录", "大会员")):
+        return "视频提取失败：该视频需要登录或大会员权限，请配置有效 cookies 后重试"
+    if any(key in lowered for key in ("404", "not found", "unavailable", "deleted", "不存在", "已删除", "已下架")):
+        return "视频提取失败：视频不存在或已被删除/下架"
+    return f"视频提取失败：{raw[:200]}"
+
+
 def _run_extract_video(url: str, output_path: str, prefer_audio: bool = False) -> str:
     """
     同步执行 yt-dlp 提取视频/音频
@@ -395,7 +547,7 @@ def _run_extract_video(url: str, output_path: str, prefer_audio: bool = False) -
     try:
         import yt_dlp
     except ImportError:
-        raise RuntimeError("yt-dlp 未安装，请运行: pip install yt-dlp")
+        raise BusinessException("视频提取组件未安装（yt-dlp），请联系管理员")
 
     ydl_opts = _build_ydl_opts(output_path, prefer_audio)
     logger.info(f"yt-dlp extracting: url={url}, output={output_path}, prefer_audio={prefer_audio}")
@@ -409,19 +561,128 @@ def _run_extract_video(url: str, output_path: str, prefer_audio: bool = False) -
         logger.info(f"yt-dlp extraction completed: {result_path}, title={title}")
         return result_path, title
     except Exception as e:
-        logger.error(f"yt-dlp extraction failed: {e}")
-        # 如果是 412 错误，给出更友好的提示
-        err_msg = str(e)
-        if "412" in err_msg:
-            raise RuntimeError(
-                "视频提取失败: Bilibili 反爬拦截（HTTP 412）。"
-                "请尝试以下方法之一：\n"
-                "1. 关闭 Chrome 浏览器后重试（系统会自动读取 Chrome cookies）\n"
-                "2. 在 Chrome 中安装 'Get cookies.txt LOCALLY' 扩展，"
-                "导出 bilibili.com 的 cookies.txt 文件，"
-                "然后在 config.yaml 中配置 cookie_file 路径"
-            ) from e
-        raise RuntimeError(f"视频提取失败: {e}") from e
+        raw = _clean_ytdlp_error(e)
+        logger.error(f"yt-dlp extraction failed: {raw}")
+        # BusinessException 的消息会落库并展示给用户（task_service 里有专门分支）
+        raise BusinessException(_friendly_extract_error(raw)) from e
+
+
+# ==================== B 站公开 API 兜底 ====================
+# 部分视频的播放页会被 B 站降级成"空壳"：HTML 里连 window.__INITIAL_STATE__ 都没有
+# （实测 2026-11，/video/BV1uvs16VE2w 各种 UA/cookie/设备形态都只回 ~10KB 空壳，
+# 换上最新版 yt-dlp 依然报 "Unable to extract initial state"）。
+# 这类视频用公开 API 仍然完整可用：view 给标题与分P，playurl 给音频流，
+# 所以我们绕开网页，直接按 API 取音频。
+
+_BILIBILI_API_VIEW = "https://api.bilibili.com/x/web-interface/view"
+_BILIBILI_API_PLAYURL = "https://api.bilibili.com/x/player/playurl"
+
+# 媒体流（*.bilivideo.com）同样校验 Referer，缺了会 403
+_BILIBILI_API_HEADERS = {
+    "User-Agent": _USER_AGENT,
+    "Referer": "https://www.bilibili.com",
+    "Accept": "application/json, text/plain, */*",
+}
+
+
+def _query_int(query: str, name: str) -> Optional[int]:
+    """从查询串里取一个整数参数（?p=2）"""
+    values = parse_qs(query or "").get(name)
+    if not values:
+        return None
+    match = re.search(r"\d+", values[-1] or "")
+    return int(match.group(0)) if match else None
+
+
+def _bilibili_api_json(api_url: str, params: dict, timeout: float = 20.0) -> dict:
+    """调用 B 站公开接口，返回 data 部分；接口级错误转成 BusinessException"""
+    query = urlencode({k: v for k, v in params.items() if v is not None})
+    request = Request(f"{api_url}?{query}", headers=_BILIBILI_API_HEADERS)
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except Exception as e:
+        raise BusinessException(f"视频提取失败：调用 B 站接口失败（{_clean_ytdlp_error(e)}）") from e
+    if payload.get("code") != 0:
+        raise BusinessException(
+            f"视频提取失败：B 站接口返回 {payload.get('code')} - {payload.get('message') or '未知错误'}"
+        )
+    return payload.get("data") or {}
+
+
+def _download_stream(stream_url: str, target: Path, timeout: float = 120.0) -> None:
+    """按 B 站要求带上 Referer 下载媒体流"""
+    request = Request(stream_url, headers=_BILIBILI_API_HEADERS)
+    with urlopen(request, timeout=timeout) as response, open(target, "wb") as fh:
+        shutil.copyfileobj(response, fh)
+
+
+def _extract_via_bilibili_api(url: str, output_path: str) -> Tuple[str, Optional[str]]:
+    """网页被降级时的兜底：view 取标题/分P，playurl 取音频流后直接下载
+
+    Returns:
+        (下载的文件路径, 视频标题)
+    """
+    parsed = urlsplit(url)
+    vid = _find_video_id(parsed.path) or _find_video_id(
+        (parse_qs(parsed.query).get("bvid") or [""])[0]
+    )
+    if not vid:
+        raise BusinessException("视频提取失败：无法从链接中识别 B 站视频号")
+    id_params = {"bvid": vid} if vid[:2].lower() == "bv" else {"aid": vid[2:]}
+
+    info = _bilibili_api_json(_BILIBILI_API_VIEW, id_params)
+    title = info.get("title")
+    pages = info.get("pages") or []
+    part_no = _query_int(parsed.query, "p")
+    cid = None
+    if part_no:
+        cid = next((page.get("cid") for page in pages if page.get("page") == part_no), None)
+    if not cid:
+        cid = info.get("cid") or next((page.get("cid") for page in pages if page.get("cid")), None)
+    if not cid:
+        raise BusinessException("视频提取失败：B 站接口没有返回可用的分P信息")
+
+    play = _bilibili_api_json(
+        _BILIBILI_API_PLAYURL,
+        {**id_params, "cid": cid, "qn": 0, "fnval": 16, "fourk": 1},
+    )
+
+    audios = (play.get("dash") or {}).get("audio") or []
+    if audios:
+        # 取码率最高的一条音频；backupUrl 是同一文件的备用域名
+        best = max(audios, key=lambda item: item.get("bandwidth") or 0)
+        candidates = [best.get("baseUrl") or best.get("base_url")]
+        candidates += list(best.get("backupUrl") or [])
+        ext = ".m4a"
+    else:
+        durl = (play.get("durl") or [{}])[0]
+        candidates = [durl.get("url")]
+        candidates += list(durl.get("backup_url") or [])
+        ext = ".mp4"
+    candidates = [candidate for candidate in candidates if candidate]
+    if not candidates:
+        raise BusinessException(
+            "视频提取失败：B 站没有返回可用的音频流（可能是付费、受限或已下架内容）"
+        )
+
+    target = Path(f"{output_path}{ext}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    last_error = "未知错误"
+    for stream_url in candidates:
+        try:
+            _download_stream(stream_url, target)
+            size = target.stat().st_size if target.exists() else 0
+            if size > 0:
+                logger.info(
+                    f"Bilibili API fallback completed: {target} ({size} bytes), title={title}"
+                )
+                return str(target), title
+            last_error = "下载结果为空"
+        except Exception as e:
+            last_error = _clean_ytdlp_error(e)
+            logger.warning(f"Bilibili API stream download failed: {last_error}")
+    raise BusinessException(f"视频提取失败：音频下载失败（{last_error}）")
 
 
 async def extract_video_from_url(
@@ -441,14 +702,43 @@ async def extract_video_from_url(
 
     Returns:
         (下载完成的文件路径, 视频标题或 None)
+
+    Raises:
+        BusinessException: 提取失败，消息可直接展示给用户
     """
-    if not video_id:
-        video_id = extract_video_id(url) or "video"
+    # 先归一化链接：/pt/video/BVxxx、/zh-Hans/video/BVxxx、短链等写法
+    # yt-dlp 的 BiliBili 提取器认不出，会退化成 generic 提取器并以
+    # "unsafe file extension: 'html'" 失败
+    target_url = normalize_bilibili_url(url)
+    if target_url != url:
+        logger.info(f"Normalized video URL: {url} -> {target_url}")
+
+    # 文件命名优先用归一化后的 BV/av 号（短链的短码、查询串都不能当文件名）
+    video_id = extract_video_id(target_url) or video_id or "video"
+    # 文件名兜底：避免把非法字符（? : / 等）写进路径
+    video_id = re.sub(r'[<>:"/\\|?*\s]+', "_", str(video_id)).strip("._") or "video"
 
     Path(output_dir).mkdir(parents=True, exist_ok=True)
 
     output_template = str(Path(output_dir) / video_id)
 
-    return await asyncio.to_thread(
-        _run_extract_video, url, output_template, prefer_audio
-    )
+    try:
+        return await asyncio.to_thread(
+            _run_extract_video, target_url, output_template, prefer_audio
+        )
+    except BusinessException as primary_error:
+        # 网页解析失败时再用公开 API 兜底：B 站把某些视频的播放页降级成空壳后，
+        # yt-dlp 的网页路径必然失败，但 view/playurl 接口仍然可用
+        if not _find_video_id(urlsplit(target_url).path or ""):
+            raise
+        logger.warning(
+            f"yt-dlp extraction failed, retrying via Bilibili API: {primary_error.message}"
+        )
+        try:
+            return await asyncio.to_thread(
+                _extract_via_bilibili_api, target_url, output_template
+            )
+        except BusinessException as fallback_error:
+            raise BusinessException(
+                f"{primary_error.message}（API 兜底也失败：{fallback_error.message}）"
+            ) from primary_error
