@@ -1,6 +1,6 @@
 # Y2W — 音视频转文字平台
 
-Y2W 是一套基于 FastAPI 与 Vue 3 的音视频转写平台。它支持上传本地音视频或提交 Bilibili 链接，完成音频提取、ASR 转写、LLM 文本优化、智能标题生成，并提供任务管理、文档库、连续阅读、阅读历史、Markdown 笔记和用户反馈等能力。
+Y2W 是一套基于 FastAPI 与 Vue 3 的音视频转写平台。它支持上传本地音视频或提交 Bilibili 链接，完成音频提取、ASR 转写、LLM 文本优化、智能标题生成，并提供语义检索、站内 AI 助手、任务管理、文档库、连续阅读、阅读历史、Markdown 笔记和用户反馈等能力。
 
 在线体验：[https://www.ai-y2w.com/landing.html](https://www.ai-y2w.com/landing.html)
 
@@ -17,6 +17,8 @@ Y2W 是一套基于 FastAPI 与 Vue 3 的音视频转写平台。它支持上传
 - 全屏阅读模式：笔记、优化文本、原始转写都能一键进入全屏无干扰阅读，支持正文字号、段落对齐（左/中/右）、行宽三档、主题切换与工具条收起；章节目录仅笔记具备，偏好写入账号配置、跨设备跟随。
 - 阅读历史：自动记录登录用户最近阅读的文档，同一文档按最近阅读时间更新并最多保留 100 条；页眉可通过悬浮或点击快速查看，完整页面支持标题、描述和时间范围搜索。
 - 全文搜索：统一检索公开文档、本人文档和本人未归档转写的标题、描述、优化正文与原始正文；管理员/TOP 可检索全部内容，结果展示命中高亮和正文上下文预览。
+- 语义检索：在关键词之外增加向量通道，BM25 与向量在一次查询里加权融合，用一句话描述也能找到词面不同但意思相同的文档；向量服务不可用时自动退回纯关键词。
+- 站内助手：页面右下角的悬浮对话窗，可以直接让助手提交转写链接、按语义找文档、查看自己的任务、诊断失败原因，或给出上传卡片；无关提问会柔性拒绝且不消耗工具调用。
 - 外观主题：内置暗夜、石墨、阅读、护眼、亮白五套主题，默认「阅读」；选择写入账号配置、跨设备跟随，页眉与个人主页两处入口实时同步，首屏由内联脚本在样式表之前贴主题，不会闪白。
 - 账号与运营：支持匿名访客以及游客、正式用户、管理员、TOP 四级账号角色；需要个人数据或写操作时才提示登录，并提供配额、速率限制、短信/验证码认证、反馈中心和失败告警。
 - 并发队列：转写任务超过并发上限后进入“排队中”，默认同时执行 10 个任务，其余任务按信号量放行。
@@ -69,6 +71,28 @@ Y2W 是一套基于 FastAPI 与 Vue 3 的音视频转写平台。它支持上传
 - 任务完成、加入/移出文档集、文档增删改、文档集公开/审核状态变化、正文重新优化以及智能标题重试都会同步更新索引；任务一旦归档便移除独立结果，移除最后一个文档条目后自动恢复。
 - 搜索正常但没有结果时自动进入公开文档集；搜索服务故障时停留在结果页并提供重试，避免把服务异常误判成无结果。
 
+### 语义检索（BM25 + 向量混合）
+
+- 索引同时写入正文分块与 2048 维向量；检索时 Meilisearch 在**同一次查询**里同时计算 BM25 与向量相似度，按 `Y2W_SEARCH_SEMANTIC_RATIO`（默认 `0.7`，`0` 即旧的纯关键词行为）加权融合后排序。
+- 分块粒度 800 字 / 重叠 120：3000 字的向量会把多个话题平均掉，而且纯语义命中没有关键词可高亮，片段只能从块首裁剪，读起来常与提问无关。实测 1000 篇正文约 34,858 个分块、272 MB 向量。
+- 向量由火山方舟 `doubao-embedding-vision-251215` 计算；结果按“模型名 + 维度 + 正文”的 SHA-1 缓存在 `doc_chunk_embedding` 表。索引同步是“整篇删掉再重建”，没有这份缓存的话改个标题都会把整篇正文重新计费——有缓存后二次全量重建 34,858 块约 125 秒、嵌入调用 0 次。
+- 向量服务不可用（鉴权失败、超时、限流）时自动降级为纯关键词检索，接口不报错；写入向量失败的文档会显式 `_vectors.default = null` 退出语义通道，不会拖垮整批索引。
+- 无正文的 metadata 兜底文档必须显式声明退出语义通道——配置了 embedder 之后，缺少 `_vectors` 的文档会让整批 200 条一起写入失败。
+- 语义检索返回“最相关的前 50 条候选”（`Y2W_SEARCH_HYBRID_CANDIDATES`）而不是全库命中：向量近邻永远有 top-K，Meilisearch 的 `totalHits` 在混合模式下会退化成整个索引的规模。
+- 换模型或换维度必须重建索引（`--recreate-index`）；`scripts/check_embedding.py` 是新模型的准入闸门，检查维度、确定性、相关与无关文本的区分度、以及向量空间各向异性。
+
+### 站内助手
+
+- 右下角悬浮球展开对话面板：桌面 380×560，移动端从底部抽屉展开（竖屏），横屏矮视口用 92vh 高度；进入全屏阅读时自动收起、退出恢复。面板层级低于全屏阅读浮层，高于页眉与阅读快捷栏。
+- 能力边界明确，只做四类事：提交 B 站链接转写、给出上传卡片、按语义查找用户可见的文档、诊断任务失败或长时间无响应。写代码、翻译、闲聊等无关请求会一句话柔性拒绝，**且不产生任何工具调用**（实测一次拒答约 1.1k token）。
+- 工具：`search_documents`、`submit_url_task`、`list_my_tasks`、`diagnose_task`、`request_file_upload`。工具一律调用既有服务函数，权限过滤只有一处实现，助手无法绕过。
+- 权限门写死在工具内部而不是提示词里：`diagnose_task` 先做归属校验，普通用户只能查自己的任务；日志由服务端按日期目录枚举、逐行只保留含该任务编号的行，并按行数与字节数截断，模型没有任何“扩大访问范围”的工具面。
+- 任务诊断会结合数据库字段、停滞判定（阈值与清理任务对齐）和日志摘要给出原因归类；信息不足时如实说明不足，不编造。
+- 事件协议为 `meta / text / tool_call / tool_result / card / usage / error / done`，前端用 `fetch + ReadableStream` 逐块解析（axios 拿不到裸流），正文按增量用 `requestAnimationFrame` 合并渲染。
+- 上传卡片复用首页同一套上传内核（`composables/useTaskUpload.js`），避免两处逻辑漂移。
+- 三档配额：游客 / 正式用户 / 管理员+TOP，覆盖每日对话条数、每分钟请求、输入长度、工具轮次、工具结果字符数、携带历史轮数和每日 token 预算；token 超出软上限时只降级（历史轮数减半、工具轮次收紧），不硬失败。
+- 助手正文只渲染 Markdown 子集（段落、列表、加粗、行内代码；先整体转义再套格式，无注入面）——完整渲染器会把 md-editor-v3 + mermaid 约 850 KB 拖进主包。
+
 ## 系统结构
 
 ```text
@@ -83,12 +107,15 @@ Y2W 是一套基于 FastAPI 与 Vue 3 的音视频转写平台。它支持上传
               ┌─────────────┬───────┴────────┬──────────────┐
               ▼             ▼                ▼              ▼
        MySQL 业务数据    本地结果文件      Meilisearch   FFmpeg / yt-dlp
-                                             全文索引          │
+     （含向量缓存表）                    （分块 + 向量索引）      │
                                                                ▼
                                                    豆包 ASR / SenseVoice
                                                                │
                                                                ▼
                                                       LLM 优化、摘要与标题
+                                                               │
+                                                               ▼
+                                          站内助手（工具调用 → 任务 / 文档 / 日志）
 ```
 
 ### 技术栈
@@ -96,9 +123,12 @@ Y2W 是一套基于 FastAPI 与 Vue 3 的音视频转写平台。它支持上传
 | 层级 | 技术 |
 | --- | --- |
 | 前端 | Vue 3、Vite 6、Element Plus、Axios、md-editor-v3、DOMPurify |
+| 前端验证 | Playwright（`npm run verify:ui`，桌面/移动/横屏/任务页四段断言） |
 | 后端 | FastAPI、Uvicorn、Pydantic、SQLAlchemy |
 | 数据库 | MySQL 8.x |
-| 全文搜索 | Meilisearch 1.x |
+| 全文搜索 | Meilisearch 1.x（BM25 + 向量混合检索） |
+| 向量化 | 火山方舟 doubao-embedding（2048 维，可切本地实现） |
+| 助手引擎 | pydantic-ai（OpenAI 兼容 provider，仅引擎层依赖） |
 | 音视频 | FFmpeg、ffprobe、yt-dlp |
 | ASR | 火山引擎豆包 ASR、本地 SenseVoice/FunASR |
 | LLM | OpenAI 兼容接口，默认 DeepSeek |
@@ -139,7 +169,8 @@ agent-y2w-py/
 │  │  ├─ database.py             # 建库、建表和增量迁移
 │  │  ├─ models/                 # SQLAlchemy 模型
 │  │  ├─ routers/                # API 路由
-│  │  ├─ services/               # 转写、认证、配额、文档等业务服务
+│  │  ├─ services/               # 转写、认证、配额、文档、向量化、站内助手等业务服务
+│  │  │  └─ agent/               # 助手引擎、工具注册表与权限门、配额、提示词
 │  │  └─ tasks/                  # 定时清理与失败告警
 │  ├─ config.yaml
 │  ├─ .env.example
@@ -150,7 +181,8 @@ agent-y2w-py/
 │  │  ├─ components/
 │  │  ├─ styles/                 # 设计令牌 tokens.css 与五套主题
 │  │  └─ utils/
-│  ├─ scripts/                   # 主题派生 gen-themes.mjs 与体检 audit-themes.mjs
+│  │  ├─ composables/            # 跨组件复用逻辑（useTaskUpload 上传内核）
+│  ├─ scripts/                   # 主题派生 / 体检，以及 Playwright 验证与诊断脚本
 │  └─ package.json
 ├─ release.ps1                   # 构建、冻结并重启生产环境
 ├─ restart-dev.ps1               # 重启开发前后端
@@ -169,6 +201,7 @@ agent-y2w-py/
 - Meilisearch 1.x（文档标题、描述与正文全文搜索）
 - FFmpeg（需同时提供 `ffmpeg` 与 `ffprobe`）
 - 可用的豆包 ASR 或本地 SenseVoice 环境
+- 可选：火山方舟向量化服务（语义检索）、OpenAI 兼容 LLM（站内助手）
 - 可选：DeepSeek/OpenAI 兼容 LLM、阿里云 OSS、短信、验证码和 SMTP
 
 ### 2. 配置
@@ -186,6 +219,8 @@ Copy-Item backend/.env.example backend/.env
 - LLM：`Y2W_LLM_DEEPSEEK_API_BASE`、`Y2W_LLM_DEEPSEEK_API_KEY`、`Y2W_LLM_DEEPSEEK_MODEL`
 - FFmpeg：`Y2W_FFMPEG_PATH`
 - 全文搜索：`Y2W_SEARCH_URL`、`Y2W_SEARCH_API_KEY`、`Y2W_SEARCH_INDEX_NAME`
+- 语义检索：`Y2W_EMBEDDING_ENABLED`、`Y2W_EMBEDDING_MODEL`、`Y2W_EMBEDDING_API_KEY`、`Y2W_EMBEDDING_DIMENSIONS`
+- 站内助手：`Y2W_AGENT_ENABLED`、`Y2W_AGENT_PROVIDER`、`Y2W_AGENT_MODEL`
 
 敏感信息只应保存在 `backend/.env` 或系统环境变量中，不要提交真实密钥。
 
@@ -263,8 +298,17 @@ YAML 支持两种占位符：
 | `Y2W_SEARCH_WSL_DISTRO` | `Ubuntu-24.04` | 重启与发布脚本用于启动搜索服务的 WSL 发行版 |
 | `Y2W_SEARCH_API_KEY` | 本地开发密钥 | Meilisearch 鉴权密钥，生产环境必须替换为随机强密钥 |
 | `Y2W_SEARCH_INDEX_NAME` | `document_search_v1` | 文档全文搜索索引名称 |
-| `Y2W_SEARCH_CHUNK_SIZE_CHARS` | `3000` | 单个正文索引块最大字符数 |
-| `Y2W_SEARCH_CHUNK_OVERLAP_CHARS` | `200` | 相邻正文块重叠字符数 |
+| `Y2W_SEARCH_CHUNK_SIZE_CHARS` | `800` | 单个正文索引块最大字符数（语义检索需与向量窗口匹配） |
+| `Y2W_SEARCH_CHUNK_OVERLAP_CHARS` | `120` | 相邻正文块重叠字符数 |
+| `Y2W_SEARCH_HYBRID_ENABLED` | `false` | 是否启用语义通道（关键词通道始终可用） |
+| `Y2W_SEARCH_SEMANTIC_RATIO` | `0.7` | 语义权重，`0` 即纯关键词 |
+| `Y2W_SEARCH_HYBRID_CANDIDATES` | `50` | 语义模式下返回的候选上限 |
+| `Y2W_EMBEDDING_ENABLED` | `false` | 是否写入/使用向量；与 hybrid 开关独立，便于先灌向量再开检索 |
+| `Y2W_EMBEDDING_MODEL` | `doubao-embedding-vision-251215` | 向量化模型 |
+| `Y2W_EMBEDDING_DIMENSIONS` | `2048` | 向量维度，必须与模型实测一致 |
+| `Y2W_EMBEDDING_CONCURRENCY` | `24` | 单条端点并发数（越大越快，注意服务端限流） |
+| `Y2W_AGENT_ENABLED` | `false` | 是否开启站内助手 |
+| `Y2W_AGENT_PROVIDER` | `deepseek` | 助手使用的 LLM provider，复用 `llm.providers` 配置 |
 | `Y2W_TASK_MAX_CONCURRENT` | `10` | 单进程转写并发上限，范围 1～100 |
 | `Y2W_UPLOAD_CHUNK_SIZE_MB` | `5` | 分片大小（MiB） |
 | `Y2W_UPLOAD_CHUNK_MAX_RETRIES` | `3` | 单分片自动重试次数 |
@@ -369,6 +413,7 @@ TXT 结果在下载接口中会转换为 DOCX；SRT、Markdown 和 JSON 保留�
 - `/api/documents`：文档库、共享、收藏、排序和审核；共享列表、搜索、公开详情和公开文档列表为匿名只读接口。
 - `/api/feedback`：反馈会话、关联任务、附件和未读状态。
 - `/api/history`：记录、搜索和查询当前用户的文档阅读历史。
+- `/api/agent`：站内助手的可用性与配额、对话（SSE 流式）、丢弃会话。
 - `/api/asr/models`：前端可用的 ASR 模型列表。
 
 接口参数与实时响应模型请直接查看开发环境的 Swagger `/docs`，避免维护一份容易过期的手工接口清单。
@@ -386,6 +431,24 @@ npx vite build --outDir dist-check
 ```
 
 > **不要在这里用 `npm run build`。** 它等同 `vite build`，输出目录就是 `frontend/dist/`，而 3000 端口的生产服务是直接读这个目录的静态文件 —— 本地跑一次等于就地发布，且产物不在版本控制里，无法用 git 回滚。要确认能构建就换输出目录，或走 `release.ps1`。
+
+涉及前端共享逻辑、布局或悬浮控件时，还应跑浏览器级验证：
+
+```powershell
+$env:VERIFY_TOKEN="<y2w_token_3000 的 cookie 值>"   # 脚本不自己登录
+$env:VERIFY_TASK="<一个已完成任务 ID>"               # 任务页/横屏段需要
+Set-Location frontend
+npx playwright install chromium      # 首次
+npm run verify:ui
+```
+
+它会真的打开 Chromium，跑桌面 1440×900、移动 390×844、桌面任务页、横屏手机 844×390 四段共 25 项断言
+（首页渲染、助手球位置与遮挡、面板不透明度、层级、流式回答、无未捕获异常）。加 `$env:VERIFY_UPLOAD="1"`
+还会跑首页上传完整回归：用生成的 1 秒静音 WAV 走真实分片上传、断言任务创建成功后立即删除清理。
+
+> 这类验证不是可选的：`npm run build` 通过不代表页面能跑。未绑定的变量在打包时不会报错，浏览器
+> 里才会 `ReferenceError`；而自绘按钮缺少 `appearance: none`、悬浮控件断点和阅读快捷栏不一致这类问题，
+> 只有真开浏览器、并且真的模拟对应视口才看得出来。截图输出在 `frontend/.verify/`（已 gitignore）。
 
 涉及主题改动时，`npm run themes:gen` 由暗夜基线重新派生其余四套主题（`npm run themes:dry` 只打印不落盘）。
 
