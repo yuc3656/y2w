@@ -128,6 +128,9 @@ agent:
   enabled: ${Y2W_AGENT_ENABLED:false}
   provider: "${Y2W_AGENT_PROVIDER:deepseek}"
   model: "${Y2W_AGENT_MODEL}"
+  # 留空则复用 llm.providers[provider]；填了就单独计费，便于查看助手自身消耗
+  api_base: "${Y2W_AGENT_API_BASE}"
+  api_key: "${Y2W_AGENT_API_KEY}"
   stream: ${Y2W_AGENT_STREAM:true}
   limits:
     guest_daily_messages: ${Y2W_AGENT_GUEST_DAILY_MESSAGES:10}

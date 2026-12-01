@@ -67,6 +67,21 @@ try {
   const bodyHeight = await page.evaluate(() => document.body.scrollHeight)
   check('首页有实际高度（不是白屏）', bodyHeight > 400, `body 高 ${bodyHeight}px`)
 
+
+  // 失败任务在列表里也要有「查看」入口
+  const failedRow = await page.evaluate(() => {
+    const rows = Array.from(document.querySelectorAll('.el-table__row'))
+    const failed = rows.find(r => (r.innerText || '').includes('失败'))
+    if (!failed) return null
+    const btns = Array.from(failed.querySelectorAll('button')).map(b => (b.innerText || '').trim())
+    return { buttons: btns, hasView: btns.some(t => t.includes('查看')) }
+  })
+  if (!failedRow) {
+    check('失败任务行存在（无则跳过查看按钮断言）', true, '当前列表无失败任务')
+  } else {
+    check('失败任务行有「查看」按钮', failedRow.hasView, `按钮: ${failedRow.buttons.join(' / ')}`)
+  }
+
   // 2) 助手悬浮球存在
   const ball = page.locator('button.agent-ball')
   const ballVisible = await ball.isVisible().catch(() => false)
@@ -225,6 +240,64 @@ try {
     }
   }
 
+
+
+  /* ================= 失败任务「查看」按钮（接口打桩，确定性） ================= */
+  console.log('\n──── 失败任务查看入口 ----')
+  try {
+    const fctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    if (TOKEN) await fctx.addCookies([{ name: COOKIE_NAME, value: TOKEN, url: BASE }])
+    const fpage = await fctx.newPage()
+    // 首页列表只显示最新 20 条，用打桩确保一定有一条失败任务
+    await fpage.route('**/api/tasks/list**', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        total: 1,
+        page: 1,
+        page_size: 20,
+        items: [{
+          task_id: 'y2w_stubfailed0000000000000000',
+          task_type: 'url',
+          source_url: 'https://www.bilibili.com/video/BV1Jraq6QEjx/',
+          smart_title: '打桩的失败任务',
+          original_filename: 'pending_url_extract',
+          file_path: '',
+          status: 'failed',
+          asr_model: 'sensevoice',
+          error_message: '处理异常（TimeoutError: read operation timed out），请稍后重试',
+          user_no: 10001,
+          duration: 368,
+          file_size: 0,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }],
+      }),
+    }))
+    await fpage.goto(`${BASE}/`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+    await fpage.waitForTimeout(1500)
+
+    const row = await fpage.evaluate(() => {
+      const r = Array.from(document.querySelectorAll('.el-table__row'))
+        .find(el => (el.innerText || '').includes('打桩的失败任务'))
+      if (!r) return null
+      return { buttons: Array.from(r.querySelectorAll('button')).map(b => (b.innerText || '').trim()) }
+    })
+    check('失败任务行已渲染', !!row, row ? row.buttons.join(' / ') : '未找到行')
+    check('失败任务行有「查看」按钮', !!row && row.buttons.some(t => t.includes('查看')),
+      row ? row.buttons.join(' / ') : '-')
+
+    if (row && row.buttons.some(t => t.includes('查看'))) {
+      await fpage.locator('.el-table__row', { hasText: '打桩的失败任务' })
+        .getByRole('button', { name: /查看/ }).click()
+      await fpage.waitForTimeout(1200)
+      const path = new URL(fpage.url()).pathname
+      check('点「查看」进入任务详情页', path.includes('/task/y2w_stubfailed'), path)
+    }
+    await fctx.close()
+  } catch (err) {
+    check('失败任务查看入口检查未完成', false, String(err.message).slice(0, 160))
+  }
 
   /* ================= 横屏手机：球 vs 快捷栏 ================= */
   if (TASK_ID) {

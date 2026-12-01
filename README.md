@@ -11,7 +11,7 @@ Y2W 是一套基于 FastAPI 与 Vue 3 的音视频转写平台。它支持上传
 - 双 ASR 引擎：可选火山引擎豆包录音文件识别或本地 SenseVoice（界面名称为 y2w ASR）；Faster-Whisper 已预留实现，但默认不开放。
 - 文本后处理：通过可配置的 OpenAI 兼容 LLM 接口进行标点修复、段落整理和智能标题生成。当前默认提供商为 DeepSeek。
 - 大文件上传：支持服务端顺序分片上传、失败重试、落盘进度确认、上传取消；也支持浏览器直传阿里云 OSS。
-- 结果管理：提供原始转写、优化文本、时间轴视图以及 DOCX、SRT、Markdown、JSON 导出。
+- 结果管理：提供原始转写、优化文本、时间轴视图以及 DOCX、SRT、Markdown、JSON 导出；失败任务同样可以在列表点「查看」进入详情，看到状态、错误信息、来源与重试入口。
 - 内容沉淀：支持任务 Markdown 笔记、个人/共享文档库、收藏、排序和审核；公共文档库、公开转写正文与笔记允许无账号浏览。
 - 连续阅读：从文档集进入任务后保留当前排序和文档位置，可通过悬浮快捷栏打开文档目录或切换上一篇/下一篇；文档目录支持按标题和简介搜索。
 - 全屏阅读模式：笔记、优化文本、原始转写都能一键进入全屏无干扰阅读，支持正文字号、段落对齐（左/中/右）、行宽三档、主题切换与工具条收起；章节目录仅笔记具备，偏好写入账号配置、跨设备跟随。
@@ -89,6 +89,8 @@ Y2W 是一套基于 FastAPI 与 Vue 3 的音视频转写平台。它支持上传
 - 权限门写死在工具内部而不是提示词里：`diagnose_task` 先做归属校验，普通用户只能查自己的任务；日志由服务端按日期目录枚举、逐行只保留含该任务编号的行，并按行数与字节数截断，模型没有任何“扩大访问范围”的工具面。
 - 任务诊断会结合数据库字段、停滞判定（阈值与清理任务对齐）和日志摘要给出原因归类；信息不足时如实说明不足，不编造。
 - 事件协议为 `meta / text / tool_call / tool_result / card / usage / error / done`，前端用 `fetch + ReadableStream` 逐块解析（axios 拿不到裸流），正文按增量用 `requestAnimationFrame` 合并渲染。
+- 提交任务时**跟随用户在首页/个人设置里选的 ASR 引擎**（`sys_user.default_asr_model`），用户没特别要求就不覆盖；工具摘要里会说明实际使用的引擎。
+- LLM 凭证可与转写优化分开：`agent.api_base` / `agent.api_key` 填了就走独立 Key，方便在服务商后台单独查看助手的 token 消耗。
 - 上传卡片复用首页同一套上传内核（`composables/useTaskUpload.js`），避免两处逻辑漂移。
 - 三档配额：游客 / 正式用户 / 管理员+TOP，覆盖每日对话条数、每分钟请求、输入长度、工具轮次、工具结果字符数、携带历史轮数和每日 token 预算；token 超出软上限时只降级（历史轮数减半、工具轮次收紧），不硬失败。
 - 助手正文只渲染 Markdown 子集（段落、列表、加粗、行内代码；先整体转义再套格式，无注入面）——完整渲染器会把 md-editor-v3 + mermaid 约 850 KB 拖进主包。
@@ -220,7 +222,7 @@ Copy-Item backend/.env.example backend/.env
 - FFmpeg：`Y2W_FFMPEG_PATH`
 - 全文搜索：`Y2W_SEARCH_URL`、`Y2W_SEARCH_API_KEY`、`Y2W_SEARCH_INDEX_NAME`
 - 语义检索：`Y2W_EMBEDDING_ENABLED`、`Y2W_EMBEDDING_MODEL`、`Y2W_EMBEDDING_API_KEY`、`Y2W_EMBEDDING_DIMENSIONS`
-- 站内助手：`Y2W_AGENT_ENABLED`、`Y2W_AGENT_PROVIDER`、`Y2W_AGENT_MODEL`
+- 站内助手：`Y2W_AGENT_ENABLED`、`Y2W_AGENT_PROVIDER`、`Y2W_AGENT_MODEL`、`Y2W_AGENT_API_KEY`（可选，独立计费）
 
 敏感信息只应保存在 `backend/.env` 或系统环境变量中，不要提交真实密钥。
 
@@ -309,6 +311,8 @@ YAML 支持两种占位符：
 | `Y2W_EMBEDDING_CONCURRENCY` | `24` | 单条端点并发数（越大越快，注意服务端限流） |
 | `Y2W_AGENT_ENABLED` | `false` | 是否开启站内助手 |
 | `Y2W_AGENT_PROVIDER` | `deepseek` | 助手使用的 LLM provider，复用 `llm.providers` 配置 |
+| `Y2W_AGENT_API_BASE` | `https://api.deepseek.com/v1` | 助手的独立 API 地址，留空回落到 provider 配置 |
+| `Y2W_AGENT_API_KEY` | 空 | 助手的独立 Key；填了就不走 `llm.providers`，可在服务商后台单独查看助手的 token 消耗 |
 | `Y2W_TASK_MAX_CONCURRENT` | `10` | 单进程转写并发上限，范围 1～100 |
 | `Y2W_UPLOAD_CHUNK_SIZE_MB` | `5` | 分片大小（MiB） |
 | `Y2W_UPLOAD_CHUNK_MAX_RETRIES` | `3` | 单分片自动重试次数 |
@@ -442,7 +446,7 @@ npx playwright install chromium      # 首次
 npm run verify:ui
 ```
 
-它会真的打开 Chromium，跑桌面 1440×900、移动 390×844、桌面任务页、横屏手机 844×390 四段共 25 项断言
+它会真的打开 Chromium，跑桌面 1440×900、移动 390×844、桌面任务页、横屏手机 844×390 四段共 29 项断言（失败任务行的「查看」入口用接口打桩保证确定性）
 （首页渲染、助手球位置与遮挡、面板不透明度、层级、流式回答、无未捕获异常）。加 `$env:VERIFY_UPLOAD="1"`
 还会跑首页上传完整回归：用生成的 1 秒静音 WAV 走真实分片上传、断言任务创建成功后立即删除清理。
 

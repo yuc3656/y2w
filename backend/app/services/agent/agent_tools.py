@@ -115,10 +115,34 @@ SEARCH_TOOL = register(ToolSpec(
 # ---------------------------------------------------------------- 2. 提交网址任务
 
 
+VALID_ASR_MODELS = ("doubao_v2", "sensevoice")
+ASR_LABELS = {"doubao_v2": "豆包 ASR", "sensevoice": "y2w ASR"}
+
+
+def resolve_asr_model(user: SysUser, requested: Optional[str]) -> str:
+    """解析本次任务使用的 ASR 引擎。
+
+    优先级：模型显式指定 → 用户个人设置里的默认引擎 → 豆包。
+    助手过去一律用豆包，即使用户在首页/个人设置里选的是 y2w ASR；这里必须跟随用户配置，
+    否则助手提交的任务会静默用错引擎（额度倍率也差 10 倍）。
+    """
+    if requested in VALID_ASR_MODELS:
+        return requested
+    configured = getattr(user, "default_asr_model", None)
+    if configured in VALID_ASR_MODELS:
+        return configured
+    return "doubao_v2"
+
+
 class SubmitUrlArgs(BaseModel):
     url: str = Field(..., min_length=8, max_length=1024, description="视频网页地址，如 B 站链接")
-    asr_model: Literal["doubao_v2", "mimo_asr"] = Field(
-        default="doubao_v2", description="转录引擎：doubao_v2 云端（准，倍率1.0）/ mimo_asr 本地（快，倍率0.1）"
+    asr_model: Optional[Literal["doubao_v2", "sensevoice"]] = Field(
+        default=None,
+        description=(
+            "转录引擎：doubao_v2 = 豆包云端（更准，额度倍率 1.0）/ "
+            "sensevoice = y2w 本地（更快更省，倍率 0.1）。"
+            "**不传则使用用户在个人设置里的默认引擎**，用户没特别要求时就别传。"
+        ),
     )
 
 
@@ -134,10 +158,11 @@ def _submit_precheck(ctx: ToolContext, args: SubmitUrlArgs) -> None:
 def _submit_handler(ctx: ToolContext, args: SubmitUrlArgs) -> ToolResult:
     from app.services.task_service import create_task
 
+    asr_model = resolve_asr_model(ctx.user, args.asr_model)
     try:
         from app.routers.task_router import _enforce_task_limits
         with ctx.session() as db:
-            _enforce_task_limits(db, ctx.user, asr_model=args.asr_model)
+            _enforce_task_limits(db, ctx.user, asr_model=asr_model)
     except BusinessException as exc:
         # 频控/配额/游客限制：转成人话，不要回吐 HTTP 语义
         return ToolResult(ok=False, summary=f"现在还不能提交：{exc.message}")
@@ -156,7 +181,7 @@ def _submit_handler(ctx: ToolContext, args: SubmitUrlArgs) -> ToolResult:
                 task_type=TaskType.URL,
                 source_url=args.url,
                 user_no=ctx.user.user_no,
-                asr_model=args.asr_model,
+                asr_model=asr_model,
             )
             task_id = task.task_id
             task_status = task.status.value
@@ -192,7 +217,7 @@ def _submit_handler(ctx: ToolContext, args: SubmitUrlArgs) -> ToolResult:
     ctx.push_card(card)
     return ToolResult(
         summary=(
-            f"任务已创建，编号 {task_id}，正在后台处理。"
+            f"任务已创建，编号 {task_id}，使用 {ASR_LABELS.get(asr_model, asr_model)} 引擎，正在后台处理。"
             f"让用户可以在任务列表里看到进度，处理完成后可以查看转写结果。"
         ),
         card=card,
@@ -351,10 +376,10 @@ def _request_upload_handler(ctx: ToolContext, args: RequestUploadArgs) -> ToolRe
         "max_file_size_mb": settings.storage.max_file_size_mb,
         "chunk_size_mb": settings.storage.upload_chunk_size_mb,
         "asr_models": [
-            {"value": "doubao_v2", "label": "豆包云端（更准）"},
-            {"value": "mimo_asr", "label": "本地 y2w（更快、更省额度）"},
+            {"value": "sensevoice", "label": "y2w ASR（额度×0.1，更快更省）"},
+            {"value": "doubao_v2", "label": "豆包 ASR（额度×1.0，更准）"},
         ],
-        "default_asr_model": getattr(ctx.user, "default_asr_model", None) or "doubao_v2",
+        "default_asr_model": resolve_asr_model(ctx.user, None),
     }
     ctx.push_card(card)
     return ToolResult(

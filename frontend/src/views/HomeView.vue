@@ -310,8 +310,10 @@
         >
           <template #default="{ row }">
             <div class="action-btns">
+              <!-- 失败任务同样可以进详情：详情页会展示状态、错误信息、来源与重试入口，
+                   方便用户在列表里点进去看基本信息，而不是只能重试或反馈 -->
               <el-button
-                v-if="row.status === 'completed'"
+                v-if="row.status === 'completed' || row.status === 'failed'"
                 size="small"
                 @click="$router.push(`/task/${row.task_id}`)"
                 class="action-btn"
@@ -398,6 +400,7 @@ const getOperationButtonCount = (task) => {
     count += 1 // 查看或取消
   }
   if (task.status === 'failed') {
+    count += 1 // 查看
     count += 1 // 重试
     if (task.user_no === authState.user?.user_no) count += 1 // 反馈
   }

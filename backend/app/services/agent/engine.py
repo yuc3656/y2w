@@ -49,12 +49,17 @@ def _model_for(user: SysUser):
 
     agent_cfg = settings.agent
     provider_cfg = settings.llm.get_provider_config(agent_cfg.provider)
+    # 独立凭证优先：填了 agent.api_key/api_base 就用它，否则回落到 provider 配置
+    base_url = agent_cfg.api_base or provider_cfg.api_base
+    api_key = agent_cfg.api_key or provider_cfg.api_key
     model_name = agent_cfg.model or provider_cfg.model
-    if not provider_cfg.api_key:
+    if not api_key:
         raise RuntimeError(f"agent provider '{agent_cfg.provider}' 缺少 api_key")
+    if agent_cfg.api_key:
+        logger.info("[agent] 使用独立凭证: base=%s model=%s", base_url, model_name)
     return OpenAIChatModel(
         model_name,
-        provider=OpenAIProvider(base_url=provider_cfg.api_base, api_key=provider_cfg.api_key),
+        provider=OpenAIProvider(base_url=base_url, api_key=api_key),
     )
 
 
@@ -124,7 +129,8 @@ def _register_search(agent, spec, ctx: ToolContext, limits) -> None:
 
 def _register_submit_url(agent, spec, ctx: ToolContext, limits) -> None:
     @agent.tool_plain(name=spec.name, description=spec.description, sequential=True)
-    def submit_url_task(url: str, asr_model: str = "doubao_v2") -> str:
+    def submit_url_task(url: str, asr_model: str | None = None) -> str:
+        # 不传就交给工具按"用户个人设置里的默认引擎"解析
         return _run_tool(spec, ctx, limits, {"url": url, "asr_model": asr_model})
 
 

@@ -345,12 +345,27 @@ class AgentLimitsConfig(BaseModel):
 
 
 class AgentConfig(BaseModel):
-    """站内悬浮助手配置"""
+    """站内悬浮助手配置
+
+    LLM 凭证可以**独立于 `llm.providers`**：`api_key` / `api_base` 填了就用这套，
+    留空才回落到 `llm.providers[provider]`。独立凭证的意义是能把助手的 token
+    消耗在服务商后台单独看到，不与转写优化混在一起计费。
+    """
     enabled: bool = False
     provider: str = "deepseek"     # 复用 llm.providers 里的同名配置
     model: str = ""                # 留空则用该 provider 的默认模型
+    api_base: str = ""             # 留空则用该 provider 的 api_base
+    api_key: str = ""              # 留空则用该 provider 的 api_key
     stream: bool = True
     limits: AgentLimitsConfig = AgentLimitsConfig()
+
+    @field_validator("provider", "model", "api_base", "api_key", mode="before")
+    @classmethod
+    def _blank_unresolved_placeholder(cls, value):
+        """环境变量未设置时 config.yaml 里的 ${...} 会原样保留，这里统一视为空值。"""
+        if isinstance(value, str) and value.startswith("${") and value.endswith("}"):
+            return ""
+        return value
 
 
 class DiagnosisConfig(BaseModel):
