@@ -14,6 +14,18 @@
   box-sizing: border-box;
 }
 
+/* 按钮的原生外观必须在所有自定义按钮之前关掉。
+   iOS / iPadOS Safari 与部分 Android WebView 里，`<button>` 默认带
+   `-webkit-appearance: button`，会**覆盖作者写的 background / border /
+   border-radius**，渲染成系统原生圆角按钮（灰底、系统字体、自带高光）。
+   桌面 Chrome 不受影响，所以这类问题只在手机上表现为"按钮 UI 全坏了"。
+   本项目所有按钮都是自绘样式（.text-act-btn / .export-btn / .mode-btn /
+   .agent-* 等），因此统一关掉原生外观。 */
+button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 html {
   background: var(--y2w-bg);
   scroll-behavior: smooth;
@@ -926,4 +938,14 @@ body > div[style*="z-index: 10000001"] {
     color: var(--y2w-text-h) !important;
     font-size: 13px !important;
   }
+}
+
+/* 助手面板打开时锁背景滚动（与 note-reading-open 互不影响：
+   两者各自加/删自己的 class，退出时只解自己那个） */
+body.agent-open {
+  overflow: hidden;
+}
+@media (max-width: 640px) {
+  /* 移动端是底部抽屉，遮罩由面板自身负责 */
+  body.agent-open .app-main { touch-action: none; }
 }

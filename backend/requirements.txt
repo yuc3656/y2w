@@ -18,3 +18,5 @@ alibabacloud_tea_openapi>=0.4.0
 Pillow
 meilisearch
 faster-whisper
+# 站内助手（agent）引擎；slim 版只带 openai 兼容协议，依赖最少
+pydantic-ai-slim[openai]>=2.77,<3

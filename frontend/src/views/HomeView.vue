@@ -382,6 +382,7 @@ import { ElMessage } from 'element-plus'
 import { WarningFilled } from '@element-plus/icons-vue'
 import api from '../utils/api.js'
 import { isAdmin, authState, requireLogin } from '../utils/auth'
+import { useTaskUpload } from '../composables/useTaskUpload'
 
 const router = useRouter()
 const uploadRef = ref(null)
@@ -430,7 +431,18 @@ const asrModelSelectRef = ref(null)
 const ossAccelerated = ref(false)
 
 // 上传进度追踪：{ taskId: { progress, uploadedBytes, phase, xhr, cancelled } }
-const uploadingTasks = reactive({})
+// 上传内核抽到 composables/useTaskUpload.js，站内助手的上传卡片共用同一套逻辑
+const {
+  uploadingTasks,
+  uploadFiles,
+  cancelUpload,
+  progressOf,
+  isConfirming: isUploadConfirmingState,
+  isUploadingLocally: isUploadingLocallyState,
+  stopAllHeartbeats,
+} = useTaskUpload({
+  onSettled: () => { loadTasks(); startPolling() },
+})
 
 // 已弹出过失败提示的任务ID集合，避免轮询时重复弹窗
 const notifiedFailures = new Set()
@@ -457,11 +469,11 @@ function handleExceed() {
 
 // 获取上传进度
 function getUploadProgress(taskId) {
-  return uploadingTasks[taskId]?.progress || 0
+  return progressOf(taskId)
 }
 
 function isUploadConfirming(taskId) {
-  return uploadingTasks[taskId]?.phase === 'confirming'
+  return isUploadConfirmingState(taskId)
 }
 
 // 进度/上传中交替显示
@@ -491,7 +503,7 @@ function shouldShowProgress(taskId) {
 
 // 判断任务是否正在本地上传（有活跃的XHR）
 function isUploadingLocally(taskId) {
-  return uploadingTasks[taskId]?.xhr != null
+  return isUploadingLocallyState(taskId)
 }
 
 // 两步异步上传：init + XHR 文件上传（支持 OSS 直传和传统上传两种模式，支持多文件）
@@ -504,290 +516,36 @@ async function handleUpload() {
   uploading.value = true
 
   try {
-    // 批量初始化上传任务
-    for (const file of files) {
-      const initData = await api.post('/tasks/upload/init', null, {
-        params: { filename: file.name, file_size: file.size, asr_model: selectedAsrModel.value, use_oss: ossAccelerated.value },
-        timeout: 10000,
-      })
-      const taskId = initData.task_id
-
-      // 立即开始上传（不等待完成）
-      if (initData.oss_upload_url) {
-        uploadToOSS(file, taskId, initData.oss_upload_url, initData.oss_key)
-      } else {
-        uploadToServer(file, taskId, initData.chunk_size, initData.chunk_max_retries)
-      }
-    }
-
-    // 清空选择并刷新列表
+    // init + 分片/OSS 上传都在 composable 里；这里只管清空选择与刷新列表
+    const taskIds = await uploadFiles(files, {
+      asrModel: selectedAsrModel.value,
+      useOss: ossAccelerated.value,
+    })
     selectedFiles.value = []
     uploadRef.value?.clearFiles()
-    uploading.value = false
+    if (taskIds.length) ElMessage.success(`已创建 ${taskIds.length} 个上传任务`)
     await loadTasks()
     startPolling()
-
-    ElMessage.success(`已创建 ${files.length} 个上传任务`)
-
   } catch (e) {
-    uploading.value = false
     ElMessage.error(e.message || '初始化上传任务失败')
+  } finally {
+    uploading.value = false
   }
 }
 
-// 心跳管理
-const heartbeatTimers = {}
-
-function startHeartbeat(taskId) {
-  stopHeartbeat(taskId)
-  heartbeatTimers[taskId] = setInterval(() => {
-    const uploadedBytes = Number(uploadingTasks[taskId]?.uploadedBytes) || 0
-    api.post(`/tasks/${taskId}/heartbeat`, { uploaded_bytes: uploadedBytes }).catch(() => {})
-  }, 10000) // 每10秒报告一次当前上传字节数；字节未增长不会续命
-}
-
-function stopHeartbeat(taskId) {
-  if (heartbeatTimers[taskId]) {
-    clearInterval(heartbeatTimers[taskId])
-    delete heartbeatTimers[taskId]
-  }
-}
-
-// OSS 直传：PUT 文件到预签名 URL，完成后通知后端
-async function uploadToOSS(file, taskId, ossUploadUrl, ossKey) {
-  uploadingTasks[taskId] = { progress: 0, uploadedBytes: 0, xhr: null }
-  startHeartbeat(taskId)
-
-  const xhr = new XMLHttpRequest()
-  uploadingTasks[taskId].xhr = xhr
-
-  xhr.upload.onprogress = (e) => {
-    if (uploadingTasks[taskId]) {
-      uploadingTasks[taskId].uploadedBytes = Math.max(
-        uploadingTasks[taskId].uploadedBytes || 0,
-        Number(e.loaded) || 0,
-      )
-    }
-    if (e.lengthComputable) {
-      const rawPct = (e.loaded / e.total) * 90
-      uploadingTasks[taskId].progress = Math.round(rawPct)
-    }
-  }
-
-  xhr.onload = async () => {
-    uploadingTasks[taskId].xhr = null
-    stopHeartbeat(taskId)
-    if (xhr.status >= 200 && xhr.status < 300) {
-      // OSS 上传成功，通知后端
-      uploadingTasks[taskId].progress = 95
-      try {
-        await api.post(`/tasks/upload/${taskId}/finalize-oss`, null, {
-          params: { oss_key: ossKey },
-          timeout: 10000,
-        })
-        uploadingTasks[taskId].progress = 100
-        delete uploadingTasks[taskId]
-        ElMessage.success('文件上传完成，开始转写')
-        loadTasks()
-        startPolling()
-      } catch (e) {
-        uploadingTasks[taskId].progress = 0
-        delete uploadingTasks[taskId]
-        console.error('[OSS] finalize-oss 失败:', e.message, e.response?.status, e.response?.data)
-        ElMessage.error(e.message || '任务确认失败')
-        loadTasks()
-      }
-    } else {
-      // OSS 返回非 2xx 状态码
-      let detail = 'OSS 上传失败'
-      try { detail = xhr.responseText || detail } catch (_) {}
-      console.error('[OSS] PUT 返回错误:', xhr.status, detail)
-      uploadingTasks[taskId].progress = 0
-      delete uploadingTasks[taskId]
-      ElMessage.error(`OSS 上传失败 (HTTP ${xhr.status})，请检查 CORS 配置`)
-      api.post(`/tasks/${taskId}/cancel`).catch(() => {})
-      loadTasks()
-    }
-  }
-
-  xhr.onerror = () => {
-    console.error(
-      '[OSS] XHR error - readyState:', xhr.readyState,
-      'status:', xhr.status,
-      'responseText:', xhr.responseText?.substring(0, 500)
-    )
-    uploadingTasks[taskId].progress = 0
-    stopHeartbeat(taskId)
-    const reason = xhr.status === 0
-      ? '请求被拦截（CORS 或 mixed content），请确认：\n1. OSS Bucket 已配置 CORS（方法: PUT+OPTIONS，来源: *，允许头: Content-Type）\n2. 站点和 OSS 均使用 HTTPS'
-      : `网络错误 (status=${xhr.status})`
-    delete uploadingTasks[taskId]
-    ElMessage({ message: reason, type: 'error', duration: 8000 })
-    api.post(`/tasks/${taskId}/cancel`).catch(() => {})
-    loadTasks()
-  }
-
-  xhr.onabort = () => {
-    console.log('[OSS] XHR aborted by user')
-    stopHeartbeat(taskId)
-  }
-
-  xhr.onloadend = () => {
-    if (uploadingTasks[taskId]) {
-      uploadingTasks[taskId].xhr = null
-    }
-  }
-
-  xhr.open('PUT', ossUploadUrl)
-  // 不设 withCredentials（跨域到 OSS 不需要 cookie）
-  xhr.setRequestHeader('Content-Type', 'application/octet-stream')
-  xhr.send(file)
-}
-
-function parseUploadError(xhr, fallback = '上传失败') {
-  try {
-    return JSON.parse(xhr.responseText)?.detail || fallback
-  } catch (_) {
-    return fallback
-  }
-}
-
-function waitBeforeRetry(attempt) {
-  return new Promise(resolve => setTimeout(resolve, Math.min(3000, 500 * (2 ** attempt))))
-}
-
-function uploadChunkOnce(file, taskId, chunkIndex, chunkSize) {
-  const state = uploadingTasks[taskId]
-  const chunkOffset = chunkIndex * chunkSize
-  const chunk = file.slice(chunkOffset, Math.min(file.size, chunkOffset + chunkSize))
-
-  return new Promise((resolve, reject) => {
-    if (!state || state.cancelled) {
-      reject({ aborted: true })
-      return
-    }
-
-    const xhr = new XMLHttpRequest()
-    state.xhr = xhr
-
-    xhr.upload.onprogress = (e) => {
-      if (!uploadingTasks[taskId]) return
-      state.uploadedBytes = chunkOffset + (Number(e.loaded) || 0)
-      if (!e.lengthComputable) return
-      // 当前分片收到服务端响应前不显示该片的最终百分比。
-      const transmitted = Math.min(e.loaded, Math.max(0, chunk.size - 1))
-      const transmittedProgress = Math.round(((chunkOffset + transmitted) / file.size) * 100)
-      const confirmedTarget = Math.round(((chunkOffset + chunk.size) / file.size) * 100)
-      state.progress = Math.max(state.progress, Math.min(99, confirmedTarget - 1, transmittedProgress))
-    }
-
-    xhr.onload = () => {
-      state.xhr = null
-      if (xhr.status >= 200 && xhr.status < 300) {
-        try {
-          resolve(JSON.parse(xhr.responseText))
-        } catch (_) {
-          reject(new Error('分片响应格式错误'))
-        }
-      } else {
-        reject(new Error(parseUploadError(xhr, `分片 ${chunkIndex + 1} 上传失败`)))
-      }
-    }
-    xhr.onerror = () => {
-      state.xhr = null
-      reject(new Error('网络错误，分片上传中断'))
-    }
-    xhr.onabort = () => {
-      state.xhr = null
-      reject({ aborted: true })
-    }
-
-    const params = new URLSearchParams({
-      chunk_index: String(chunkIndex),
-      chunk_offset: String(chunkOffset),
-      chunk_size: String(chunk.size),
-    })
-    xhr.open('POST', `/api/tasks/upload/${taskId}/chunk?${params}`)
-    xhr.withCredentials = true
-    xhr.setRequestHeader('Content-Type', 'application/octet-stream')
-    xhr.send(chunk)
-  })
-}
-
-async function uploadChunkWithRetry(file, taskId, chunkIndex, chunkSize, maxRetries) {
-  let lastError = null
-  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
-    try {
-      return await uploadChunkOnce(file, taskId, chunkIndex, chunkSize)
-    } catch (e) {
-      if (e?.aborted || uploadingTasks[taskId]?.cancelled) throw e
-      lastError = e
-      if (attempt < maxRetries) await waitBeforeRetry(attempt)
-    }
-  }
-  throw lastError || new Error('分片上传失败')
-}
-
-// 直连上传：顺序分片，按服务端已确认落盘的字节数推进
-async function uploadToServer(file, taskId, configuredChunkSize, configuredMaxRetries) {
-  const chunkSize = Math.max(1, Number(configuredChunkSize) || file.size)
-  const maxRetries = Math.max(0, Number(configuredMaxRetries) || 0)
-  const totalChunks = Math.ceil(file.size / chunkSize)
-  uploadingTasks[taskId] = {
-    progress: 0,
-    uploadedBytes: 0,
-    phase: 'uploading',
-    xhr: null,
-    cancelled: false,
-  }
-  startHeartbeat(taskId)
-
-  try {
-    for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex += 1) {
-      const result = await uploadChunkWithRetry(file, taskId, chunkIndex, chunkSize, maxRetries)
-      const state = uploadingTasks[taskId]
-      if (!state || state.cancelled) return
-      state.uploadedBytes = result.received_size
-      state.progress = Math.min(100, Math.round((result.received_size / file.size) * 100))
-    }
-
-    const state = uploadingTasks[taskId]
-    if (!state || state.cancelled) return
-    state.phase = 'confirming'
-    state.progress = 100
-
-    await api.post(`/tasks/upload/${taskId}/complete`, null, { timeout: 30000 })
-    stopHeartbeat(taskId)
-    delete uploadingTasks[taskId]
-    ElMessage.success('文件上传完成，开始转写')
-    loadTasks()
-    startPolling()
-  } catch (e) {
-    const state = uploadingTasks[taskId]
-    if (!state || state.cancelled || e?.aborted) return
-    stopHeartbeat(taskId)
-    delete uploadingTasks[taskId]
-    ElMessage.error(e.message || '文件上传失败')
-    api.post(`/tasks/${taskId}/cancel`).catch(() => {})
-    loadTasks()
-  }
-}
+// 心跳、OSS 直传、分片上传、错误解析全部在 composables/useTaskUpload.js 里
 
 // 取消进行中的任务（上传中/等待中）
 async function handleCancelTask(taskId, status) {
   try {
-    // 如果正在本地上传，先中止 XHR
     if (uploadingTasks[taskId]) {
-      uploadingTasks[taskId].cancelled = true
+      // 本地上传中：中止 XHR 并通知后端取消
+      await cancelUpload(taskId)
+    } else {
+      await api.post(`/tasks/${taskId}/cancel`)
     }
-    if (uploadingTasks[taskId]?.xhr) {
-      uploadingTasks[taskId].xhr.abort()
-    }
-    stopHeartbeat(taskId)
-    await api.post(`/tasks/${taskId}/cancel`)
     const labelMap = { uploading: '上传', pending: '任务', queued: '排队' }
     ElMessage.success(`${labelMap[status] || '任务'}已取消`)
-    delete uploadingTasks[taskId]
     loadTasks()
   } catch (e) {
     ElMessage.error(e.message || '取消失败')
@@ -1103,7 +861,7 @@ function ensureAsrModelSelected() {
 onUnmounted(() => {
   stopPolling()
   // 清理所有心跳定时器
-  Object.keys(heartbeatTimers).forEach(stopHeartbeat)
+  stopAllHeartbeats()
   window.removeEventListener('beforeunload', beforeUnloadHandler)
 })
 </script>

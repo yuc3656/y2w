@@ -14,6 +14,7 @@ from app.config import settings
 from app.models.document import DocItem, DocLibrary, ReviewStatus
 from app.models.task import TaskStatus, TranscribeTask
 from app.models.user import SysUser, UserType
+from app.services import embedding_service
 
 logger = logging.getLogger(__name__)
 
@@ -40,11 +41,32 @@ def _task_uid(task_info) -> int:
 
 
 def _wait_task(client, task_info):
-    return client.wait_for_task(
+    """等待 Meili 任务完成，并把 failed 状态变成异常。
+
+    早期版本只等待、不检查状态：向量写入失败（例如文档缺少 `_vectors`）会让
+    整个 200 条批次失败，但调用方看到的是"成功"，索引静默缺数据。这里必须检查。
+    """
+    task = client.wait_for_task(
         _task_uid(task_info),
         timeout_in_ms=settings.search.task_timeout_ms,
         interval_in_ms=50,
     )
+    status = None
+    if isinstance(task, dict):
+        status = task.get("status")
+        error = task.get("error") or {}
+    else:  # meilisearch>=0.4x 返回 Task 对象
+        status = getattr(task, "status", None)
+        error = getattr(task, "error", None) or {}
+    if status == "failed":
+        code = error.get("code") if isinstance(error, dict) else getattr(error, "code", None)
+        message = (
+            error.get("message") if isinstance(error, dict) else getattr(error, "message", "")
+        )
+        raise SearchUnavailableError(
+            f"Meilisearch 任务失败（{code}）: {str(message)[:400]}"
+        )
+    return task
 
 
 def _configure_index(client):
@@ -67,7 +89,7 @@ def _configure_index(client):
             _wait_task(client, task)
 
         index = client.index(settings.search.index_name)
-        settings_task = index.update_settings({
+        index_settings = {
             "displayedAttributes": [
                 "id", "result_key", "result_type", "item_id", "task_id",
                 "library_id", "owner_no",
@@ -85,10 +107,60 @@ def _configure_index(client):
             ],
             "sortableAttributes": ["created_at", "updated_at"],
             "distinctAttribute": "result_key",
-        })
+        }
+        # 向量由我们自己算好写入 _vectors，所以用 userProvided 而不是让 Meili 调外部服务
+        if embedding_service.is_enabled():
+            index_settings["embedders"] = {
+                "default": {
+                    "source": "userProvided",
+                    "dimensions": settings.embedding.dimensions,
+                }
+            }
+        settings_task = index.update_settings(index_settings)
         _wait_task(client, settings_task)
+
+        if embedding_service.is_enabled():
+            _verify_embedder_dimensions(index)
+
         _index_ready = True
         return index
+
+
+def _verify_embedder_dimensions(index):
+    """索引里的 embedder 维度必须与配置一致，否则写入向量会失败。
+
+    换模型会换维度，而 Meili 的 embedder 维度不能原地修改——必须重建索引。
+    """
+    configured = settings.embedding.dimensions
+    try:
+        settings_payload = index.get_settings() or {}
+        embedders = settings_payload.get("embedders") if isinstance(settings_payload, dict) else None
+        if embedders is None:
+            embedders = getattr(settings_payload, "embedders", None) or {}
+    except Exception as exc:  # noqa: BLE001 - 只做提示，不影响主流程
+        logger.warning("读取索引 embedder 配置失败: %s", exc)
+        return
+    # 客户端可能把配置解析成 UserProvidedEmbedder 对象而不是 dict
+    default_embedder = (
+        embedders.get("default") if isinstance(embedders, dict)
+        else getattr(embedders, "default", None)
+    )
+    if default_embedder is None:
+        logger.warning("索引未配置 embedder，向量不会参与检索")
+        return
+    current_dim = (
+        default_embedder.get("dimensions") if isinstance(default_embedder, dict)
+        else getattr(default_embedder, "dimensions", None)
+    )
+    if current_dim is None:
+        logger.warning("索引 embedder 未声明维度，向量不会参与检索")
+        return
+    if int(current_dim) != configured:
+        logger.error(
+            "索引 embedder 维度 %s 与配置 %s 不一致，向量写入会失败。"
+            "请用 rebuild_document_search_index.py --recreate-index 重建索引",
+            current_dim, configured,
+        )
 
 
 def get_search_client(required: bool = False):
@@ -144,6 +216,61 @@ def _split_text(text: str) -> list[str]:
     overlap = min(settings.search.chunk_overlap_chars, max(0, size - 1))
     step = max(1, size - overlap)
     return [text[start:start + size] for start in range(0, len(text), step)]
+
+
+# 一次向量化调用的最多条数：控制内存与日志可读性，Service 内部还会再分批/并发
+_VECTOR_SLICE = 64
+
+
+def _apply_vectors(documents: list[dict]) -> int:
+    """给待写入的文档补上 `_vectors`；返回成功附上向量的条数。
+
+    约定：只有 embedding 启用时才写向量（hybrid 可以之后再开，两者独立开关，
+    便于"先灌向量、后开语义"的灰度顺序）。向量化失败时静默降级——该批文档
+    仍然带正文写入，只是暂时不参与语义通道，下次重建会自动补上。
+
+    **每个文档都必须显式声明向量状态**：配置了 embedder 后，Meili 会拒绝
+    任何没有 `_vectors` 的文档（`vector_embedding_error`），且会让整批 200 条
+    一起失败。没有正文的 metadata 兜底文档必须用 `_vectors.default: null`
+    显式 opt-out。
+    """
+    if not documents or not embedding_service.is_enabled():
+        return 0
+
+    pending = [
+        (index, (doc.get("optimized_body") or doc.get("raw_body") or "").strip())
+        for index, doc in enumerate(documents)
+    ]
+    pending = [(index, text) for index, text in pending if text]
+
+    # 先给无正文文档打上 opt-out，避免整批被拒
+    for index, doc in enumerate(documents):
+        if not (doc.get("optimized_body") or doc.get("raw_body") or "").strip():
+            documents[index]["_vectors"] = {"default": None}
+
+    if not pending:
+        return 0
+
+    attached = 0
+    for start in range(0, len(pending), _VECTOR_SLICE):
+        slice_items = pending[start:start + _VECTOR_SLICE]
+        vectors = embedding_service.embed_texts([text for _, text in slice_items])
+        if vectors is None:
+            logger.warning(
+                "本批 %s 个分块未写入向量（%s），它们只参与关键词检索",
+                len(slice_items), embedding_service.EMBEDDING_UNAVAILABLE,
+            )
+            # 整批降级：有正文但拿不到向量的文档也要 opt-out，否则整批写入失败
+            for index, _ in slice_items:
+                documents[index]["_vectors"] = {"default": None}
+            continue
+        for (index, _), vector in zip(slice_items, vectors):
+            documents[index]["_vectors"] = (
+                {"default": vector} if vector is not None else {"default": None}
+            )
+            if vector is not None:
+                attached += 1
+    return attached
 
 
 def _load_body_sources(task: TranscribeTask) -> list[tuple[str, str]]:
@@ -267,7 +394,9 @@ def sync_search_item(db: Session, item_id: int) -> bool:
         context = _load_item_context(db, item_id)
         if context:
             item, library, task = context
-            index.add_documents(_build_documents(item, library, task))
+            documents = _build_documents(item, library, task)
+            _apply_vectors(documents)
+            index.add_documents(documents)
         return True
     except Exception as exc:
         logger.warning("Failed to sync search item %s: %s", item_id, exc)
@@ -326,9 +455,11 @@ def sync_search_library(db: Session, library_id: int) -> bool:
                 continue
             batch.extend(_build_documents(*context))
             if len(batch) >= settings.search.index_batch_size:
+                _apply_vectors(batch)
                 index.add_documents(batch)
                 batch = []
         if batch:
+            _apply_vectors(batch)
             index.add_documents(batch)
         return True
     except Exception as exc:
@@ -368,27 +499,78 @@ def sync_search_task(db: Session, task_id: str) -> bool:
                 documents = _build_task_documents(task)
 
         for start in range(0, len(documents), settings.search.index_batch_size):
-            _wait_task(
-                client,
-                index.add_documents(documents[start:start + settings.search.index_batch_size]),
-            )
+            chunk = documents[start:start + settings.search.index_batch_size]
+            _apply_vectors(chunk)
+            _wait_task(client, index.add_documents(chunk))
         return True
     except Exception as exc:
         logger.warning("Failed to sync search task %s: %s", task_id, exc)
         return False
 
 
-def rebuild_document_search_index(db: Session) -> dict:
-    """清空并全量重建索引，适用于首次上线和故障修复。"""
+def _existing_document_ids(client, index) -> set:
+    """读出索引里已有的文档 id，用于断点续跑时跳过已完成的分块。"""
+    ids: set = set()
+    limit = 1000
+    offset = 0
+    while True:
+        try:
+            response = index.get_documents({"limit": limit, "offset": offset, "fields": ["id"]})
+        except Exception as exc:  # noqa: BLE001 - 读不到就当作空索引，退化为全量
+            logger.warning("读取索引已有文档失败，按全量重建处理: %s", exc)
+            return set()
+        results = getattr(response, "results", None)
+        if results is None and isinstance(response, dict):
+            results = response.get("results")
+        if not results:
+            break
+        for document in results:
+            # meilisearch 客户端返回的是 Document 对象而不是 dict
+            if isinstance(document, dict):
+                doc_id = document.get("id")
+            else:
+                doc_id = getattr(document, "id", None)
+            if doc_id:
+                ids.add(doc_id)
+        if len(results) < limit:
+            break
+        offset += limit
+    return ids
+
+
+def rebuild_document_search_index(db: Session, resume: bool = False) -> dict:
+    """重建索引。
+
+    resume=True 时不删除现有文档、只补写索引里还没有的分块——配合向量缓存，
+    中断后重跑几乎不花钱也不花时间（3 万文档的索引全量重写约 40 分钟）。
+    """
     client = get_search_client(required=True)
     index = client.index(settings.search.index_name)
-    _wait_task(client, index.delete_all_documents())
+    if resume:
+        existing_ids = _existing_document_ids(client, index)
+        logger.info("断点续跑：索引中已有 %s 个文档，将只补写缺失部分", len(existing_ids))
+    else:
+        _wait_task(client, index.delete_all_documents())
+        existing_ids = set()
 
     item_ids = [row[0] for row in db.query(DocItem.id).order_by(DocItem.id.asc()).all()]
     batch = []
     document_count = 0
     indexed_items = 0
     indexed_tasks = 0
+    written_chunks = 0
+
+    def _flush(documents: list) -> None:
+        """写入一个批次；断点续跑时跳过索引里已经存在的分块。"""
+        nonlocal written_chunks
+        if existing_ids:
+            documents = [doc for doc in documents if doc["id"] not in existing_ids]
+        if not documents:
+            return
+        _apply_vectors(documents)
+        _wait_task(client, index.add_documents(documents))
+        written_chunks += len(documents)
+
     for item_id in item_ids:
         context = _load_item_context(db, item_id)
         if not context:
@@ -398,7 +580,7 @@ def rebuild_document_search_index(db: Session) -> dict:
         document_count += len(documents)
         indexed_items += 1
         if len(batch) >= settings.search.index_batch_size:
-            _wait_task(client, index.add_documents(batch))
+            _flush(batch)
             batch = []
 
     archived_task_exists = db.query(DocItem.id).filter(
@@ -417,15 +599,16 @@ def rebuild_document_search_index(db: Session) -> dict:
         document_count += len(documents)
         indexed_tasks += 1
         if len(batch) >= settings.search.index_batch_size:
-            _wait_task(client, index.add_documents(batch))
+            _flush(batch)
             batch = []
     if batch:
-        _wait_task(client, index.add_documents(batch))
+        _flush(batch)
 
     return {
         "indexed_items": indexed_items,
         "indexed_tasks": indexed_tasks,
         "indexed_chunks": document_count,
+        "written_chunks": written_chunks,
         "index_name": settings.search.index_name,
     }
 
@@ -524,12 +707,19 @@ def search_documents(
         access_filter = public_filter
 
     try:
-        search_result = index.search(keyword, {
+        query_vector = None
+        if settings.search.hybrid_enabled:
+            # 编码失败只降级为纯关键词，不冒泡成搜索故障
+            query_vector = embedding_service.embed_query(keyword)
+
+        search_params = {
             "page": page,
             "hitsPerPage": page_size,
             "distinct": "result_key",
             "filter": access_filter,
-            "matchingStrategy": "all",
+            # 纯关键词时保持原有的"所有词都必须命中"；
+            # 一旦启用向量通道就必须放宽，否则语义召回会被全匹配掐死
+            "matchingStrategy": "last" if query_vector else "all",
             "attributesToRetrieve": [
                 "result_key", "result_type", "item_id", "task_id", "library_id",
                 "title", "description", "optimized_body", "raw_body", "body_source",
@@ -541,7 +731,23 @@ def search_documents(
             "cropMarker": "…",
             "highlightPreTag": HIGHLIGHT_START,
             "highlightPostTag": HIGHLIGHT_END,
-        })
+        }
+        if query_vector:
+            search_params["vector"] = query_vector
+            # Meili 要求 vector 与 hybrid 同时出现（只传 vector 会 400 missing_search_hybrid）
+            search_params["hybrid"] = {
+                "semanticRatio": settings.search.semantic_ratio,
+                "embedder": "default",
+            }
+            # 向量近邻永远有 top-K 结果，totalHits 会退化成"全库命中"。
+            # 因此自己取一批候选，稍后按相关度分数截断再分页。
+            search_params["page"] = 1
+            search_params["hitsPerPage"] = max(
+                page_size * page, settings.search.hybrid_candidates
+            )
+            search_params["showRankingScore"] = True
+
+        search_result = index.search(keyword, search_params)
     except Exception as exc:
         logger.warning("Document search failed: %s", exc)
         raise SearchUnavailableError("全文搜索服务暂不可用") from exc
@@ -626,6 +832,7 @@ def search_documents(
                 "owner_name": (owner.display_name or owner.username) if owner else "",
                 "is_mine": task.user_no == viewer_no,
                 "is_public": False,
+                "_score": hit.get("_rankingScore") or 0.0,
                 **_format_match(hit, title, ""),
             })
             continue
@@ -651,12 +858,32 @@ def search_documents(
             "is_public": bool(
                 library.is_public and library.review_status == ReviewStatus.APPROVED
             ),
+            "_score": hit.get("_rankingScore") or 0.0,
             **_format_match(hit, item.title, item.description or ""),
         })
 
     total = search_result.get("totalHits", search_result.get("estimatedTotalHits", len(items)))
     if page == 1 and not items:
         total = 0
+
+    if query_vector:
+        # 语义通道下 totalHits ≈ 候选集大小（往往等于全库），不是"相关结果数"。
+        # 这里按相对 top1 的分数阈值截断，再按请求的页码切片，给出诚实的 total。
+        top_score = max((item.get("_score") or 0.0 for item in items), default=0.0)
+        if top_score > 0:
+            cutoff = top_score * settings.search.hybrid_score_cutoff
+            kept = [item for item in items if (item.get("_score") or 0.0) >= cutoff]
+        else:
+            kept = items
+        if not kept:
+            kept = items[:page_size]
+        total = len(kept)
+        start = (page - 1) * page_size
+        items = kept[start:start + page_size]
+
+    for item in items:
+        item.pop("_score", None)
+
     return {
         "query": keyword,
         "total": total,

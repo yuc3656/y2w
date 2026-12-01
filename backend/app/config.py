@@ -8,7 +8,7 @@ from typing import Dict, List, Optional
 from urllib.parse import quote_plus
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ServerConfig(BaseModel):
@@ -199,6 +199,53 @@ class SearchConfig(BaseModel):
     chunk_size_chars: int = Field(default=3000, ge=500, le=20000)
     chunk_overlap_chars: int = Field(default=200, ge=0, le=2000)
     index_batch_size: int = Field(default=200, ge=10, le=1000)
+    # 语义检索通道：与关键词通道在 Meili 内加权融合
+    hybrid_enabled: bool = False
+    semantic_ratio: float = Field(default=0.7, ge=0.0, le=1.0)
+    # 语义检索时只取最相关的前 N 条候选。向量近邻总会返回 top-K，
+    # 若直接用 Meili 的 totalHits，用户会看到"全库命中"这种假总数。
+    # 实测 34,858 篇文档下，semanticRatio=0.7 时 totalHits 会变成 3.4 万。
+    hybrid_candidates: int = Field(default=50, ge=10, le=500)
+    # 可选：相对 top1 的分数阈值。实测 Meili 的 rankingScore 分布很扁平
+    # （前 10 名 0.773→0.734），相对阈值在不同查询上表现不一致，故默认关闭。
+    hybrid_score_cutoff: float = Field(default=0.0, ge=0.0, le=1.0)
+
+
+class EmbeddingConfig(BaseModel):
+    """文本向量化（embedding）配置
+
+    dimensions 必须与所选模型的实测维度一致（用 app/scripts/check_embedding.py 测量），
+    因为 Meili 的 embedder 按固定维度建索引，维度不符会写入失败。
+    """
+    enabled: bool = False
+    provider: str = "ark"                    # ark / local
+    endpoint: str = "multimodal"             # ark 下：text（支持批量）/ multimodal（逐条）
+    model: str = ""
+    api_base: str = "https://ark.cn-beijing.volces.com/api/v3"
+    api_key: str = ""
+    dimensions: int = Field(default=2048, ge=1, le=8192)
+    batch_size: int = Field(default=16, ge=1, le=128, description="text 端点单次请求最多几条")
+    concurrency: int = Field(default=8, ge=1, le=32, description="multimodal 端点并发数")
+    timeout_seconds: int = Field(default=30, ge=5, le=300)
+    max_chars_per_chunk: int = Field(default=800, ge=100, le=8000)
+    cache_enabled: bool = True
+    # local provider（fastembed/onnxruntime，离线）
+    local_model: str = ""
+
+    @field_validator(
+        "provider", "endpoint", "model", "api_base", "api_key", "local_model",
+        mode="before",
+    )
+    @classmethod
+    def _blank_unresolved_placeholder(cls, value):
+        """环境变量未设置时，config.yaml 里的 ${...} 会原样保留。
+
+        对本节必须视为空值：否则模型名会变成字面量 "${Y2W_EMBEDDING_MODEL}"，
+        既污染缓存键，又会让"已启用"判断在缺 Key 时误判。
+        """
+        if isinstance(value, str) and value.startswith("${") and value.endswith("}"):
+            return ""
+        return value
 
 
 class AnomalyDetectionConfig(BaseModel):
@@ -265,6 +312,58 @@ class LoggingConfig(BaseModel):
         return Path(self.log_dir) / str(today.year) / f"{today.month:02d}" / f"{today.day:02d}" / filename
 
 
+class AgentLimitsConfig(BaseModel):
+    """站内助手的预算与频控（对应设计文档 3.6 的参数表）
+
+    三档角色：游客 / 正式用户 / admin+top。token 预算是软上限——超了只降级
+    （历史轮数减半、工具轮次减到 2），不硬失败，避免体感突然崩掉。
+    """
+    guest_daily_messages: int = Field(default=10, ge=1)
+    user_daily_messages: int = Field(default=30, ge=1)
+    staff_daily_messages: int = Field(default=200, ge=1)
+    guest_per_minute: int = Field(default=2, ge=1)
+    user_per_minute: int = Field(default=4, ge=1)
+    staff_per_minute: int = Field(default=10, ge=1)
+    guest_max_input_chars: int = Field(default=500, ge=50)
+    user_max_input_chars: int = Field(default=1000, ge=50)
+    staff_max_input_chars: int = Field(default=2000, ge=50)
+    guest_max_tool_rounds: int = Field(default=3, ge=1, le=20)
+    user_max_tool_rounds: int = Field(default=5, ge=1, le=20)
+    staff_max_tool_rounds: int = Field(default=8, ge=1, le=20)
+    guest_max_tool_result_chars: int = Field(default=3000, ge=200)
+    user_max_tool_result_chars: int = Field(default=4000, ge=200)
+    staff_max_tool_result_chars: int = Field(default=6000, ge=200)
+    guest_history_turns: int = Field(default=4, ge=0, le=50)
+    user_history_turns: int = Field(default=8, ge=0, le=50)
+    staff_history_turns: int = Field(default=12, ge=0, le=50)
+    guest_daily_tokens: int = Field(default=30000, ge=1000)
+    user_daily_tokens: int = Field(default=120000, ge=1000)
+    staff_daily_tokens: int = Field(default=500000, ge=1000)
+    conversation_ttl_seconds: int = Field(default=7200, ge=300)
+    max_output_tokens: int = Field(default=1200, ge=200, le=8000)
+    temperature: float = Field(default=0.3, ge=0.0, le=2.0)
+
+
+class AgentConfig(BaseModel):
+    """站内悬浮助手配置"""
+    enabled: bool = False
+    provider: str = "deepseek"     # 复用 llm.providers 里的同名配置
+    model: str = ""                # 留空则用该 provider 的默认模型
+    stream: bool = True
+    limits: AgentLimitsConfig = AgentLimitsConfig()
+
+
+class DiagnosisConfig(BaseModel):
+    """任务诊断（agent 的 diagnose_task 工具）配置"""
+    # admin/top 不脱敏（个人练习项目，便于调试）；普通用户始终脱敏
+    redact_for_staff: bool = False
+    max_log_lines: int = Field(default=200, ge=10, le=2000)
+    max_log_bytes: int = Field(default=32768, ge=1024, le=262144)
+    # 判定"长时间等待"的阈值，与 stale_cleanup_task 的 TASK_STALE_THRESHOLD 对齐
+    stale_seconds: int = Field(default=60, ge=10, le=3600)
+    stuck_minutes: int = Field(default=15, ge=1, le=600)
+
+
 class AppConfig(BaseModel):
     server: ServerConfig = ServerConfig()
     database: DatabaseConfig = DatabaseConfig()
@@ -282,6 +381,9 @@ class AppConfig(BaseModel):
     task: TaskConfig = TaskConfig()
     history: HistoryConfig = HistoryConfig()
     search: SearchConfig = SearchConfig()
+    embedding: EmbeddingConfig = EmbeddingConfig()
+    agent: AgentConfig = AgentConfig()
+    diagnosis: DiagnosisConfig = DiagnosisConfig()
     anomaly_detection: AnomalyDetectionConfig = AnomalyDetectionConfig()
     email: EmailConfig = EmailConfig()
     feedback: FeedbackConfig = FeedbackConfig()

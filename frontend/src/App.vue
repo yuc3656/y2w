@@ -250,6 +250,9 @@
       </div>
     </header>
 
+    <!-- 站内悬浮助手（登录页不出现） -->
+    <AgentAssistant v-if="showAgent" />
+
     <!-- Main Content with page transition -->
     <main class="app-main" :class="{ 'app-main--full': !showHeader }">
       <router-view v-slot="{ Component }">
@@ -271,6 +274,7 @@ import { THEMES, themeState, setTheme } from './utils/theme'
 import { loadCaptchaConfig } from './utils/captcha'
 import api from './utils/api'
 import ReadingHistoryPopover from './components/ReadingHistoryPopover.vue'
+import AgentAssistant from './components/AgentAssistant.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -373,6 +377,8 @@ function goLogin() {
 }
 
 const showHeader = computed(() => route.name !== 'Login')
+// 助手指需要登录用户（游客也算登录），登录页不显示
+const showAgent = computed(() => !!authState.user && route.name !== 'Login')
 
 const userTypeLabel = computed(() => {
   const map = { guest: '游客', user: '正式', admin: '管理员', top: 'TOP' }

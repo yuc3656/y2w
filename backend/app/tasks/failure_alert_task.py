@@ -6,20 +6,17 @@
 import logging
 from datetime import datetime, timedelta
 
+from app.config import settings
 from app.database import SessionLocal
 from app.models.task import TranscribeTask, TaskStatus
+from app.services.diagnosis_service import EXCLUDE_KEYWORDS
 from app.services.email_service import send_failure_alert
 
 logger = logging.getLogger(__name__)
 
 # ── 不需要预警的错误关键词（用户限制 / 用户操作类） ──
-EXCLUDE_KEYWORDS = [
-    "每天仅可转写",      # 每日次数限制
-    "单次最大可处理",    # 单次时长限制
-    "本月免费时长",      # 月度配额（月底用完）
-    "超限，游客每月",    # 游客月度配额
-    "超限，本月剩余",    # 普通用户月度配额
-]
+# 清单已抽到 services/diagnosis_service.py 作为单一来源：
+# agent 的 diagnose_task 也用它判断"用户原因 vs 系统原因"，避免两份漂移。
 
 
 def _is_excluded(error_message: str | None) -> bool:

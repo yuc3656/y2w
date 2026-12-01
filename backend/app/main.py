@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, Response, JSONRes
 
 from app.config import settings
 from app.database import init_db
-from app.exceptions import BusinessException
+from app.exceptions import BusinessException, safe_error_hint
 from app.routers.task_router import router as task_router
 from app.routers.auth_router import router as auth_router
 from app.routers.user_router import router as user_router
@@ -25,6 +25,7 @@ from app.routers.note_router import router as note_router
 from app.routers.asr import router as asr_router
 from app.routers.feedback_router import router as feedback_router
 from app.routers.reading_history_router import router as reading_history_router
+from app.routers.agent_router import router as agent_router
 
 # 配置日志（控制台 + 文件持久化）
 log_level = getattr(logging, settings.logging.level.upper(), logging.INFO)
@@ -278,9 +279,11 @@ async def http_exception_handler(request: Request, exc: HTTPException):
 @app.exception_handler(Exception)
 async def general_exception_handler(request: Request, exc: Exception):
     logger.error(f"Unhandled exception: {request.method} {request.url.path} -> {type(exc).__name__}: {exc}", exc_info=True)
+    # detail 带上异常类名：过去只有一句"处理异常，请稍后重试"，用户和 agent
+    # 都无从判断方向，只能去翻日志。堆栈不进响应体（safe_error_hint 已脱敏）。
     return JSONResponse(
         status_code=500,
-        content={"detail": "处理异常，请稍后重试"},
+        content={"detail": safe_error_hint(exc)},
     )
 
 
@@ -293,6 +296,7 @@ app.include_router(note_router)
 app.include_router(asr_router, prefix="/api/asr", tags=["ASR"])
 app.include_router(feedback_router)
 app.include_router(reading_history_router)
+app.include_router(agent_router)
 
 
 @app.get("/robots.txt", response_class=PlainTextResponse)

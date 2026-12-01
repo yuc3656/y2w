@@ -25,7 +25,7 @@ from app.config import settings
 from app.database import SessionLocal
 from app.models.task import TranscribeTask, TaskStatus, TaskType
 from app.models.user import SysUser, UserType
-from app.exceptions import BusinessException
+from app.exceptions import BusinessException, safe_error_hint
 from app.services.audio_service import (
     extract_audio, is_video_file, get_media_duration,
     split_audio, CHUNK_DURATION,
@@ -955,7 +955,9 @@ async def process_transcribe_task(task_id: str):
                     logger.info(f"[{task_id}] Task already cancelled, not overwriting")
                     return
                 existing.status = TaskStatus.FAILED
-                existing.error_message = "处理异常，请稍后重试"
+                # 带上异常类名与一小段原因：用户和 agent 都能据此判断方向，
+                # 完整堆栈仍然只进日志（safe_error_hint 内部已做脱敏）
+                existing.error_message = safe_error_hint(e)
                 db.commit()
             except Exception as inner_e:
                 logger.error(f"[{task_id}] Failed to update task status after error: {inner_e}")
@@ -963,7 +965,9 @@ async def process_transcribe_task(task_id: str):
 
     except Exception as e:
         logger.error(f"[{task_id}] Unexpected error in task processing: {type(e).__name__}: {e}", exc_info=True)
-        await asyncio.to_thread(_mark_dispatch_failed, task_id, "任务处理异常，请稍后重试")
+        await asyncio.to_thread(
+            _mark_dispatch_failed, task_id, safe_error_hint(e, prefix="任务处理异常")
+        )
     finally:
         if heartbeat_guardian:
             heartbeat_guardian.cancel()

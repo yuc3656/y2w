@@ -1,0 +1,359 @@
+/**
+ * 站内助手 / 首页的浏览器级验证（Playwright）。
+ *
+ * 为什么需要它：`npm run build` 通过 ≠ 页面能跑。抽公共逻辑时曾漏掉一个 import，
+ * 构建完全不报错，但浏览器里 setup 阶段就 ReferenceError、整页白屏。
+ * 这个脚本会真的打开页面、收集 console/pageerror，并检查关键元素与计算样式。
+ *
+ * 用法（token 与 taskId 由外部注入）：
+ *   $env:VERIFY_TOKEN="<cookie 值>"; $env:VERIFY_TASK="<task_id>"
+ *   node scripts/verify-agent-ui.mjs
+ */
+import { mkdirSync } from 'node:fs'
+import { chromium } from 'playwright'
+
+const BASE = process.env.VERIFY_BASE || 'http://127.0.0.1:3000'
+const TOKEN = process.env.VERIFY_TOKEN || ''
+const TASK_ID = process.env.VERIFY_TASK || ''
+const COOKIE_NAME = process.env.VERIFY_COOKIE || 'y2w_token_3000'
+
+const results = []
+function check(name, ok, detail = '') {
+  results.push({ name, ok, detail })
+  console.log(`${ok ? '✅ PASS' : '❌ FAIL'}  ${name}${detail ? `  — ${detail}` : ''}`)
+}
+
+function watchErrors(page, sink) {
+  page.on('pageerror', err => sink.push(`pageerror: ${err.message}`))
+  page.on('console', msg => {
+    if (msg.type() !== 'error') return
+    const text = msg.text().slice(0, 200)
+    // "Failed to load resource" 多半是关页面时打断了 5 秒轮询/SSE，
+    // 单独归类，不和真正的未捕获异常混在一起
+    if (/Failed to load resource/i.test(text)) sink.push(`resource: ${text}`)
+    else sink.push(`console.error: ${text}`)
+  })
+  page.on('requestfailed', req => {
+    const failure = req.failure()?.errorText || ''
+    sink.push(`requestfailed: ${failure} ${req.url().slice(0, 120)}`)
+  })
+}
+
+// 截图落在 .verify/ 下（已 gitignore），不污染仓库根目录
+mkdirSync('.verify', { recursive: true })
+const shot = (name) => `.verify/${name}`
+
+const browser = await chromium.launch()
+
+try {
+  /* ================= 桌面端 ================= */
+  console.log('\n──── 桌面 1440×900 ────')
+  const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  if (TOKEN) {
+    await desktop.addCookies([{ name: COOKIE_NAME, value: TOKEN, url: BASE }])
+  }
+  const page = await desktop.newPage()
+  const desktopErrors = []
+  watchErrors(page, desktopErrors)
+
+  await page.goto(`${BASE}/`, { waitUntil: 'networkidle', timeout: 45000 })
+
+  // 1) 首页内容是否渲染（白屏回归的第一判据）
+  const homeText = await page.locator('.home-view').innerText().catch(() => '')
+  check('首页 .home-view 已渲染且非空', homeText.length > 20, `${homeText.length} 字符`)
+  check('首页出现「音视频转文本」标题', homeText.includes('音视频转文本'))
+  check('首页出现网址输入框', (await page.locator('input[placeholder*="粘贴视频链接"]').count()) > 0)
+
+  const bodyHeight = await page.evaluate(() => document.body.scrollHeight)
+  check('首页有实际高度（不是白屏）', bodyHeight > 400, `body 高 ${bodyHeight}px`)
+
+  // 2) 助手悬浮球存在
+  const ball = page.locator('button.agent-ball')
+  const ballVisible = await ball.isVisible().catch(() => false)
+  check('助手悬浮球可见', ballVisible)
+
+  // 3) 打开面板：检查背景是否不透明（用户反馈"后面内容透出来"）
+  if (ballVisible) {
+    await ball.click()
+    await page.waitForTimeout(400)
+    const panel = page.locator('section.agent-panel')
+    check('助手面板已打开', await panel.isVisible())
+
+    const bg = await panel.evaluate(el => getComputedStyle(el).backgroundColor)
+    const alpha = (() => {
+      const m = /rgba?\(([^)]+)\)/.exec(bg)
+      if (!m) return 1
+      const parts = m[1].split(',').map(x => parseFloat(x))
+      return parts.length >= 4 ? parts[3] : 1
+    })()
+    check('助手面板背景不透明', alpha >= 0.99, `background=${bg} alpha=${alpha}`)
+
+    const zIndex = await panel.evaluate(el => getComputedStyle(el).zIndex)
+    check('面板层级低于全屏阅读浮层(1000)', Number(zIndex) < 1000, `z-index=${zIndex}`)
+
+    // 4) 真实对话：发一句，等流式文本出现
+    const input = page.locator('.agent-input textarea')
+    await input.fill('你好，你能做什么？')
+    await page.locator('button.agent-send').click()
+    let replyText = ''
+    for (let i = 0; i < 40; i += 1) {
+      await page.waitForTimeout(500)
+      replyText = (await page.locator('.agent-msg--assistant .agent-bubble').last().innerText().catch(() => '')) || ''
+      if (replyText.trim().length > 10) break
+    }
+    check('助手返回了正文（流式渲染成功）', replyText.trim().length > 10, replyText.trim().slice(0, 60))
+    await page.screenshot({ path: shot('desktop-agent.png') })
+  }
+
+  const desktopJs = desktopErrors.filter(e => !/^(resource|requestfailed):/.test(e))
+  const desktopNet = desktopErrors.filter(e => /^(resource|requestfailed):/.test(e))
+  check('桌面端无未捕获 JS 异常', desktopJs.length === 0, desktopJs.slice(0, 3).join(' | '))
+  if (desktopNet.length) console.log(`  ℹ 资源请求失败 ${desktopNet.length} 条（多为关页面打断轮询）: ${desktopNet.slice(0, 3).join(' | ')}`)
+  await page.screenshot({ path: shot('desktop-home.png'), fullPage: false })
+  await desktop.close()
+
+  /* ================= 移动端 ================= */
+  console.log('\n──── 移动 390×844 ────')
+  const mobile = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    deviceScaleFactor: 3,
+  })
+  if (TOKEN) {
+    await mobile.addCookies([{ name: COOKIE_NAME, value: TOKEN, url: BASE }])
+  }
+  const mpage = await mobile.newPage()
+  const mobileErrors = []
+  watchErrors(mpage, mobileErrors)
+
+  await mpage.goto(`${BASE}/`, { waitUntil: 'networkidle', timeout: 45000 })
+  const mText = await mpage.locator('.home-view').innerText().catch(() => '')
+  check('[移动] 首页已渲染', mText.length > 20, `${mText.length} 字符`)
+
+  const mBall = mpage.locator('button.agent-ball')
+  const mBallBox = await mBall.boundingBox().catch(() => null)
+  check('[移动] 悬浮球可见', !!mBallBox)
+  if (mBallBox) {
+    const onLeft = mBallBox.x + mBallBox.width / 2 < 390 / 2
+    check('[移动] 悬浮球在左半屏（避让右下角阅读快捷栏）', onLeft,
+      `x=${Math.round(mBallBox.x)} w=${Math.round(mBallBox.width)}`)
+  }
+
+  // 打开面板检查不透明（移动端抽屉）
+  if (mBallBox) {
+    await mBall.click()
+    await mpage.waitForTimeout(400)
+    const mPanel = mpage.locator('section.agent-panel')
+    const mbg = await mPanel.evaluate(el => getComputedStyle(el).backgroundColor).catch(() => '')
+    const malpha = (() => {
+      const m = /rgba?\(([^)]+)\)/.exec(mbg)
+      if (!m) return 1
+      const parts = m[1].split(',').map(x => parseFloat(x))
+      return parts.length >= 4 ? parts[3] : 1
+    })()
+    check('[移动] 面板背景不透明', malpha >= 0.99, `background=${mbg}`)
+    await mpage.screenshot({ path: shot('mobile-agent.png') })
+    await mpage.keyboard.press('Escape')
+    await mpage.waitForTimeout(300)
+  }
+  await mpage.screenshot({ path: shot('mobile-home.png') })
+
+  // 任务页：悬浮球与阅读快捷栏是否重叠
+  if (TASK_ID) {
+    await mpage.goto(`${BASE}/task/${TASK_ID}`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+    await mpage.waitForTimeout(1200)
+    const rail = mpage.locator('.reader-quick-rail')
+    const railVisible = await rail.isVisible().catch(() => false)
+    const railBox = railVisible ? await rail.boundingBox().catch(() => null) : null
+    const ball2 = await mpage.locator('button.agent-ball').boundingBox().catch(() => null)
+    if (!railVisible || !railBox) {
+      check('[移动] 任务页快捷栏未渲染（无重叠可能）', true, 'rail 不可见')
+    } else if (!ball2) {
+      check('[移动] 任务页悬浮球不可见', true, 'ball 不可见')
+    } else {
+      const overlap = !(
+        railBox.x + railBox.width < ball2.x ||
+        ball2.x + ball2.width < railBox.x ||
+        railBox.y + railBox.height < ball2.y ||
+        ball2.y + ball2.height < railBox.y
+      )
+      check('[移动] 悬浮球与阅读快捷栏不重叠', !overlap,
+        `rail=(${Math.round(railBox.x)},${Math.round(railBox.y)} ${Math.round(railBox.width)}×${Math.round(railBox.height)}) ` +
+        `ball=(${Math.round(ball2.x)},${Math.round(ball2.y)})`)
+    }
+    await mpage.screenshot({ path: shot('mobile-task.png') })
+  }
+
+  const mobileJs = mobileErrors.filter(e => !/^(resource|requestfailed):/.test(e))
+  const mobileNet = mobileErrors.filter(e => /^(resource|requestfailed):/.test(e))
+  check('[移动] 无未捕获 JS 异常', mobileJs.length === 0, mobileJs.slice(0, 3).join(' | '))
+  if (mobileNet.length) console.log(`  ℹ 资源请求失败 ${mobileNet.length} 条: ${mobileNet.slice(0, 3).join(' | ')}`)
+  await mobile.close()
+  /* ================= 桌面任务页：悬浮球 vs 阅读快捷栏 ================= */
+  if (TASK_ID) {
+    console.log('\n──── 桌面任务页 ----')
+    try {
+    const tctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    if (TOKEN) await tctx.addCookies([{ name: COOKIE_NAME, value: TOKEN, url: BASE }])
+    const tpage = await tctx.newPage()
+    const taskErrors = []
+    watchErrors(tpage, taskErrors)
+    // 任务页每 5 秒轮询，networkidle 永远等不到 → 用 domcontentloaded
+    await tpage.goto(`${BASE}/task/${TASK_ID}`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+    await tpage.waitForTimeout(1200)
+    check('[桌面任务页] 页面已渲染', (await tpage.locator('body').innerText()).length > 100)
+    const rail = await tpage.locator('.reader-quick-rail').boundingBox().catch(() => null)
+    const ball = await tpage.locator('button.agent-ball').boundingBox().catch(() => null)
+    if (!rail || !ball) {
+      check('[桌面任务页] 快捷栏或悬浮球未同时出现（无重叠）', true,
+        `rail=${rail ? '有' : '无'} ball=${ball ? '有' : '无'}`)
+    } else {
+      const overlap = !(
+        rail.x + rail.width < ball.x || ball.x + ball.width < rail.x ||
+        rail.y + rail.height < ball.y || ball.y + ball.height < rail.y
+      )
+      check('[桌面任务页] 悬浮球与快捷栏不重叠', !overlap,
+        `rail=(${Math.round(rail.x)},${Math.round(rail.y)}) ball=(${Math.round(ball.x)},${Math.round(ball.y)})`)
+    }
+    const jsErr = taskErrors.filter(e => !/^(resource|requestfailed):/.test(e))
+    check('[桌面任务页] 无未捕获 JS 异常', jsErr.length === 0, jsErr.slice(0, 2).join(' | '))
+    await tpage.screenshot({ path: shot('desktop-task.png') })
+    await tctx.close()
+    } catch (err) {
+      check('[桌面任务页] 检查未完成', false, String(err.message).slice(0, 160))
+    }
+  }
+
+
+  /* ================= 横屏手机：球 vs 快捷栏 ================= */
+  if (TASK_ID) {
+    console.log('\n──── 横屏手机 844×390 ----')
+    try {
+      const lctx = await browser.newContext({
+        viewport: { width: 844, height: 390 },
+        isMobile: true,
+        hasTouch: true,
+        deviceScaleFactor: 3,
+      })
+      if (TOKEN) await lctx.addCookies([{ name: COOKIE_NAME, value: TOKEN, url: BASE }])
+      const lpage = await lctx.newPage()
+      const lErrors = []
+      watchErrors(lpage, lErrors)
+      await lpage.goto(`${BASE}/task/${TASK_ID}`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+      await lpage.waitForTimeout(1500)
+
+      const lb = await lpage.locator('button.agent-ball').boundingBox().catch(() => null)
+      const lr = await lpage.locator('.reader-quick-rail').boundingBox().catch(() => null)
+      check('[横屏] 悬浮球可见', !!lb, lb ? `x=${Math.round(lb.x)} y=${Math.round(lb.y)}` : '不可见')
+      check('[横屏] 悬浮球在左半屏', lb ? lb.x + lb.width / 2 < 844 / 2 : false,
+        lb ? `x=${Math.round(lb.x)}` : '-')
+      if (lb && lr) {
+        const overlap = !(
+          lr.x + lr.width < lb.x || lb.x + lb.width < lr.x ||
+          lr.y + lr.height < lb.y || lb.y + lb.height < lr.y
+        )
+        check('[横屏] 悬浮球与快捷栏不重叠', !overlap,
+          `rail=(${Math.round(lr.x)},${Math.round(lr.y)} ${Math.round(lr.width)}×${Math.round(lr.height)}) ` +
+          `ball=(${Math.round(lb.x)},${Math.round(lb.y)} ${Math.round(lb.width)}×${Math.round(lb.height)})`)
+      } else {
+        check('[横屏] 快捷栏未渲染（无重叠可能）', true, `rail=${lr ? '有' : '无'}`)
+      }
+
+      if (lb) {
+        await lpage.locator('button.agent-ball').click()
+        await lpage.waitForTimeout(400)
+        const lp = lpage.locator('section.agent-panel')
+        const lbg = await lp.evaluate(el => getComputedStyle(el).backgroundColor).catch(() => '')
+        check('[横屏] 面板背景不透明', !/rgba\([^)]*,\s*0?\.\d+\)/.test(lbg), `background=${lbg}`)
+        const h = await lp.evaluate(el => Math.round(el.getBoundingClientRect().height)).catch(() => 0)
+        check('[横屏] 面板高度够用（>280px）', h > 280, `${h}px`)
+      }
+      const ljs = lErrors.filter(e => !/^(resource|requestfailed):/.test(e))
+      check('[横屏] 无未捕获 JS 异常', ljs.length === 0, ljs.slice(0, 2).join(' | '))
+      await lpage.screenshot({ path: shot('landscape-task.png') })
+      await lctx.close()
+    } catch (err) {
+      check('[横屏] 检查未完成', false, String(err.message).slice(0, 160))
+    }
+  }
+
+  /* ================= 首页上传回归（会建任务，结束即删） ================= */
+  if (process.env.VERIFY_UPLOAD === '1') {
+    console.log('\n──── 首页上传回归（HomeView 重构后）----')
+    try {
+    const uctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    if (TOKEN) await uctx.addCookies([{ name: COOKIE_NAME, value: TOKEN, url: BASE }])
+    const upage = await uctx.newPage()
+    const upErrors = []
+    watchErrors(upage, upErrors)
+    await upage.goto(`${BASE}/`, { waitUntil: 'networkidle', timeout: 45000 })
+
+    // 切到「上传文件」模式
+    const uploadMode = upage.locator('.mode-btn', { hasText: '上传文件' })
+    await uploadMode.click()
+    await upage.waitForTimeout(300)
+
+    // 造一个合法的 1 秒静音 WAV（44 字节头 + PCM 数据）
+    const sampleRate = 16000
+    const samples = sampleRate
+    const dataSize = samples * 2
+    const wav = Buffer.alloc(44 + dataSize)
+    wav.write('RIFF', 0); wav.writeUInt32LE(36 + dataSize, 4); wav.write('WAVE', 8)
+    wav.write('fmt ', 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22)
+    wav.writeUInt32LE(sampleRate, 24); wav.writeUInt32LE(sampleRate * 2, 28)
+    wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34)
+    wav.write('data', 36); wav.writeUInt32LE(dataSize, 40)
+
+    await upage.locator('.home-view input[type=file]').setInputFiles({
+      name: 'verify-silence.wav',
+      mimeType: 'audio/wav',
+      buffer: wav,
+    })
+    await upage.waitForTimeout(400)
+
+    const startBtn = upage.locator('.start-btn')
+    await startBtn.click()
+
+    // 等任务出现在列表里（最多 30 秒）
+    let created = null
+    for (let i = 0; i < 30; i += 1) {
+      await upage.waitForTimeout(1000)
+      created = await upage.evaluate(async () => {
+        const r = await fetch('/api/tasks/list?page=1&page_size=3', { credentials: 'include' })
+        if (!r.ok) return null
+        const data = await r.json()
+        const hit = (data.items || []).find(t => String(t.original_filename || '').includes('verify-silence'))
+        return hit ? { task_id: hit.task_id, status: hit.status } : null
+      })
+      if (created) break
+    }
+    check('首页上传成功创建了任务', !!created, created ? `${created.task_id} (${created.status})` : '30 秒内未出现')
+
+    // 清理：删掉这次验证产生的任务
+    if (created) {
+      const deleted = await upage.evaluate(async (id) => {
+        const r = await fetch(`/api/tasks/${id}`, { method: 'DELETE', credentials: 'include' })
+        return r.ok
+      }, created.task_id)
+      check('验证任务已清理', deleted, created.task_id)
+    }
+    const ujs = upErrors.filter(e => !/^(resource|requestfailed):/.test(e))
+    check('上传过程无未捕获 JS 异常', ujs.length === 0, ujs.slice(0, 2).join(' | '))
+    await upage.screenshot({ path: shot('desktop-upload.png') })
+    await uctx.close()
+    } catch (err) {
+      check('首页上传回归未完成', false, String(err.message).slice(0, 160))
+    }
+  }
+} finally {
+  await browser.close()
+}
+
+const failed = results.filter(r => !r.ok)
+console.log(`\n════ 结果：${results.length - failed.length}/${results.length} 通过 ════`)
+if (failed.length) {
+  console.log('失败项：')
+  for (const f of failed) console.log(`  · ${f.name}  ${f.detail}`)
+  process.exitCode = 1
+}

@@ -101,6 +101,49 @@ search:
   chunk_size_chars: ${Y2W_SEARCH_CHUNK_SIZE_CHARS:3000}
   chunk_overlap_chars: ${Y2W_SEARCH_CHUNK_OVERLAP_CHARS:200}
   index_batch_size: ${Y2W_SEARCH_INDEX_BATCH_SIZE:200}
+  # 语义检索通道：先在 Meili 里为索引配置 embedder，再打开 hybrid
+  hybrid_enabled: ${Y2W_SEARCH_HYBRID_ENABLED:false}
+  semantic_ratio: ${Y2W_SEARCH_SEMANTIC_RATIO:0.7}
+  # 语义搜索只返回最相关的前 N 条（向量近邻总有 top-K，不能当相关数用）
+  hybrid_candidates: ${Y2W_SEARCH_HYBRID_CANDIDATES:50}
+  hybrid_score_cutoff: ${Y2W_SEARCH_HYBRID_SCORE_CUTOFF:0.0}
+
+# 文本向量化（语义检索的编码器）；dimensions 必须与模型实测值一致
+embedding:
+  enabled: ${Y2W_EMBEDDING_ENABLED:false}
+  provider: "${Y2W_EMBEDDING_PROVIDER:ark}"
+  endpoint: "${Y2W_EMBEDDING_ENDPOINT:multimodal}"
+  model: "${Y2W_EMBEDDING_MODEL}"
+  api_base: "${Y2W_EMBEDDING_API_BASE:https://ark.cn-beijing.volces.com/api/v3}"
+  api_key: "${Y2W_EMBEDDING_API_KEY}"
+  dimensions: ${Y2W_EMBEDDING_DIMENSIONS:2048}
+  batch_size: ${Y2W_EMBEDDING_BATCH_SIZE:16}
+  timeout_seconds: ${Y2W_EMBEDDING_TIMEOUT_SECONDS:30}
+  max_chars_per_chunk: ${Y2W_EMBEDDING_MAX_CHARS_PER_CHUNK:800}
+  cache_enabled: ${Y2W_EMBEDDING_CACHE_ENABLED:true}
+  local_model: "${Y2W_EMBEDDING_LOCAL_MODEL}"
+
+# 站内悬浮助手（agent）；provider 复用 llm.providers 里的同名配置
+agent:
+  enabled: ${Y2W_AGENT_ENABLED:false}
+  provider: "${Y2W_AGENT_PROVIDER:deepseek}"
+  model: "${Y2W_AGENT_MODEL}"
+  stream: ${Y2W_AGENT_STREAM:true}
+  limits:
+    guest_daily_messages: ${Y2W_AGENT_GUEST_DAILY_MESSAGES:10}
+    user_daily_messages: ${Y2W_AGENT_USER_DAILY_MESSAGES:30}
+    staff_daily_messages: ${Y2W_AGENT_STAFF_DAILY_MESSAGES:200}
+    user_max_input_chars: ${Y2W_AGENT_USER_MAX_INPUT_CHARS:1000}
+    user_max_tool_rounds: ${Y2W_AGENT_USER_MAX_TOOL_ROUNDS:5}
+    user_history_turns: ${Y2W_AGENT_USER_HISTORY_TURNS:8}
+    max_output_tokens: ${Y2W_AGENT_MAX_OUTPUT_TOKENS:1200}
+    temperature: ${Y2W_AGENT_TEMPERATURE:0.3}
+
+# 任务诊断（agent 的 diagnose_task）；admin/top 默认不脱敏
+diagnosis:
+  redact_for_staff: ${Y2W_DIAGNOSIS_REDACT_FOR_STAFF:false}
+  max_log_lines: ${Y2W_DIAGNOSIS_MAX_LOG_LINES:200}
+  max_log_bytes: ${Y2W_DIAGNOSIS_MAX_LOG_BYTES:32768}
 
 anomaly_detection:
   rapid_task_threshold: 5
