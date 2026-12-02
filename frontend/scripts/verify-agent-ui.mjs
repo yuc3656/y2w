@@ -127,6 +127,109 @@ try {
   await page.screenshot({ path: shot('desktop-home.png'), fullPage: false })
   await desktop.close()
 
+  /* ================= 卡片交互（桩数据，不依赖 LLM） ================= */
+  //
+  // 这一段专门守"勾选后接着说"和"反馈必须用户点确认"：
+  // 用桩的 SSE 让助手一次性吐出三种卡片，然后真的去点。
+  // 不用真 LLM 是因为它每次说法都不一样，断言会抖。
+  console.log('\n──── 卡片交互（桩） ────')
+  const cardCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  if (TOKEN) {
+    await cardCtx.addCookies([{ name: COOKIE_NAME, value: TOKEN, url: BASE }])
+  }
+  const cpage = await cardCtx.newPage()
+  const cardErrors = []
+  watchErrors(cpage, cardErrors)
+
+  const STUB_TASKS = [
+    { type: 'task', task_id: 'y2w_stubaaaa1111222233334444', title: '第一篇失败的转写', status: 'failed', status_label: '失败', is_failed: true },
+    { type: 'task', task_id: 'y2w_stubbbbb5555666677778888', title: '第二篇失败的转写', status: 'failed', status_label: '失败', is_failed: true },
+    { type: 'task', task_id: 'y2w_stubcccc9999000011112222', title: '第三篇已完成', status: 'completed', status_label: '已完成', is_failed: false },
+  ]
+  const CARD_EVENTS = [
+    { event: 'meta', data: { conversation_id: 'c_stub', model: 'stub', tier: 'user' } },
+    { event: 'text', data: { delta: '这几个任务里你想看哪一个？' } },
+    { event: 'card', data: { type: 'task_list', title: '最近 3 个任务', select: 'single', items: STUB_TASKS, actions: [
+      { kind: 'ask', label: '仔细排查这个任务', template: '帮我仔细排查任务 {task_id}', requires: 'selection' },
+    ] } },
+    { event: 'card', data: { type: 'feedback_draft', token: 'stub-token-1234567890', category: 'suggestion', title: '支持批量导出', content: '导出目前只能一个一个来，希望支持批量。', confirm_label: '确认提交反馈', cancel_label: '我再改改', expires_in_minutes: 30 } },
+    { event: 'card', data: { type: 'downloads', task_id: 'y2w_stubcccc9999000011112222', title: '第三篇已完成', items: [
+      { format: 'txt', label: '纯文本', url: '/api/tasks/y2w_stubcccc9999000011112222/download/txt' },
+      { format: 'srt', label: '字幕 SRT', url: '/api/tasks/y2w_stubcccc9999000011112222/download/srt' },
+    ] } },
+    { event: 'done', data: { message_id: 'stub' } },
+  ]
+  const toSse = events => events.map(e => `data: ${JSON.stringify(e)}\n\n`).join('')
+
+  let chatHits = 0
+  await cpage.route('**/api/agent/chat**', route => {
+    chatHits += 1
+    const events = chatHits === 1
+      ? CARD_EVENTS
+      : [
+          { event: 'meta', data: { conversation_id: 'c_stub', model: 'stub', tier: 'user' } },
+          { event: 'text', data: { delta: '好的，我看这条。' } },
+          { event: 'done', data: { message_id: 'stub2' } },
+        ]
+    route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body: toSse(events) })
+  })
+  // 反馈确认要拿掉真实写库：桩掉，断言只关心前端行为
+  let confirmBody = null
+  await cpage.route('**/api/agent/feedback/confirm', route => {
+    confirmBody = route.request().postDataJSON()
+    route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ feedback_no: 'FB20261202ABCD1234', status: 'WAITING_ADMIN' }) })
+  })
+
+  await cpage.goto(`${BASE}/`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+  await cpage.waitForTimeout(800)
+  await cpage.locator('button.agent-ball').click()
+  await cpage.waitForTimeout(300)
+  await cpage.locator('.agent-input textarea').fill('我的任务怎么样了')
+  await cpage.locator('button.agent-send').click()
+  await cpage.waitForTimeout(900)
+
+  const listCard = cpage.locator('[data-card-type="task_list"]').last()
+  check('任务列表卡片渲染', await listCard.isVisible().catch(() => false))
+  const rows = listCard.locator('.agent-card-item')
+  check('任务列表行数正确', (await rows.count()) === 3, `count=${await rows.count()}`)
+
+  const actionBtn = listCard.locator('[data-action="仔细排查这个任务"]').first()
+  check('未选中时动作按钮禁用', await actionBtn.isDisabled().catch(() => false))
+
+  await rows.first().locator('.agent-card-pick').click()
+  await cpage.waitForTimeout(200)
+  check('点击一行后进入选中态', (await rows.first().getAttribute('data-selected')) === '1')
+  check('选中后动作按钮可用', !(await actionBtn.isDisabled().catch(() => true)))
+
+  await actionBtn.click()
+  await cpage.waitForTimeout(900)
+  const userBubbles = await cpage.locator('.agent-msg--user .agent-bubble').allInnerTexts()
+  const lastUser = (userBubbles[userBubbles.length - 1] || '').trim()
+  check('勾选后能接着发消息（带任务编号）', lastUser.includes('y2w_stubaaaa1111222233334444'), lastUser.slice(0, 60))
+  check('同一张卡片不会被连点两次', await actionBtn.isDisabled().catch(() => false))
+  await cpage.screenshot({ path: shot('desktop-agent-cards.png') })
+
+  // 反馈卡：确认前不得提交
+  const fbCard = cpage.locator('[data-card-type="feedback_draft"]').last()
+  check('反馈卡片渲染', await fbCard.isVisible().catch(() => false))
+  check('反馈卡默认未提交（没有编号）', !(await fbCard.innerText()).includes('FB2026'))
+  check('确认前没有发出确认请求', confirmBody === null)
+  await fbCard.locator('[data-action="confirm-feedback"]').click()
+  await cpage.waitForTimeout(600)
+  check('点确认后才发起提交请求', confirmBody?.token === 'stub-token-1234567890', JSON.stringify(confirmBody))
+  check('提交成功后卡片显示反馈编号', (await fbCard.innerText()).includes('FB20261202ABCD1234'))
+  check('提交后确认按钮消失', (await fbCard.locator('[data-action="confirm-feedback"]').count()) === 0)
+
+  // 下载卡
+  const dlCard = cpage.locator('[data-card-type="downloads"]').last()
+  check('下载卡片渲染链接', (await dlCard.locator('a[data-format]').count()) === 2)
+  const href = await dlCard.locator('a[data-format="srt"]').getAttribute('href')
+  check('下载链接指向正确端点', href === '/api/tasks/y2w_stubcccc9999000011112222/download/srt', href)
+
+  const cardJs = cardErrors.filter(e => !/^(resource|requestfailed):/.test(e))
+  check('卡片交互无未捕获 JS 异常', cardJs.length === 0, cardJs.slice(0, 3).join(' | '))
+  await cardCtx.close()
+
   /* ================= 移动端 ================= */
   console.log('\n──── 移动 390×844 ────')
   const mobile = await browser.newContext({
