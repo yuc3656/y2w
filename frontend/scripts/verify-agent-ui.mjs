@@ -208,6 +208,138 @@ try {
   check('减少动态效果时鲸鱼仍在显示', !!calm && calm.visible)
   await calmCtx.close()
 
+  /* ================= 悬浮球拖动 ================= */
+  //
+  // 拖动是"位置状态 + 持久化 + 面板跟随"三件事，都容易在重构时静默坏掉，
+  // 所以这里真的用鼠标按住拖一遍，而不是只检查有没有绑定事件。
+  console.log('\n──── 悬浮球拖动 ────')
+  const dragCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  if (TOKEN) await dragCtx.addCookies([{ name: COOKIE_NAME, value: TOKEN, url: BASE }])
+  const dpage = await dragCtx.newPage()
+  await dpage.goto(`${BASE}/`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+  await dpage.waitForTimeout(500)
+
+  // 读球的位置。注意球在面板打开时是 display:none（rect 全 0），所以只在关闭时读。
+  const readBall = () => dpage.locator('button.agent-ball').boundingBox()
+
+  /**
+   * 按住球拖到目标点。拖动是"指针事件 → Vue 响应式 → DOM 重排"三段，
+   * 读完 rect 之后 DOM 可能还没刷，所以这里拖完轮询等它真的动到位，
+   * 而不是拍脑袋 sleep 一个固定毫秒数（那正是上一版偶发失败的原因）。
+   */
+  async function dragBallTo(targetX, targetY) {
+    const from = await readBall()
+    if (!from) throw new Error('拖动前找不到悬浮球')
+    await dpage.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await dpage.mouse.down()
+    await dpage.mouse.move(targetX, targetY, { steps: 12 })
+    await dpage.mouse.up()
+    let box = await readBall()
+    const deadline = Date.now() + 2500
+    while (Date.now() < deadline) {
+      if (box && Math.hypot(box.x - from.x, box.y - from.y) > 40) break
+      await dpage.waitForTimeout(80)
+      box = await readBall()
+    }
+    return { from, to: box }
+  }
+
+  const startBox = await readBall()
+  // 默认位置要"离底部远一点"：底边距视口底部至少 80px
+  check(
+    '默认位置离底部足够远',
+    startBox && 800 - (startBox.y + startBox.height) >= 80,
+    startBox ? `底边距底 ${Math.round(800 - (startBox.y + startBox.height))}px` : '',
+  )
+
+  // 拖到左上方
+  const first = await dragBallTo(startBox.x - 400, startBox.y - 300)
+  const movedBox = first.to
+  check(
+    '拖动后位置真的变了',
+    movedBox && Math.abs(movedBox.x - startBox.x) > 100 && Math.abs(movedBox.y - startBox.y) > 100,
+    movedBox
+      ? `从 ${Math.round(startBox.x)},${Math.round(startBox.y)} 到 ${Math.round(movedBox.x)},${Math.round(movedBox.y)}`
+      : '球不可见',
+  )
+  check('拖动松手不会误触打开面板', !(await dpage.locator('section.agent-panel').isVisible().catch(() => false)))
+
+  const stored = await dpage.evaluate(() => localStorage.getItem('y2w-agent-ball'))
+  check('位置写入了本地存储', !!stored && stored.includes('rx'), String(stored).slice(0, 40))
+
+  // 拖到左上角之外，必须被夹在视口内（不能把球拖丢）。
+  // 注意要量 .agent-host（定位容器）而不是球本身：球 hover 时 scale(1.04)，
+  // 它的视觉框会比布局框大一圈并且往外偏 1~3px，看着像"越界"其实没越界。
+  await dragBallTo(-500, -500)
+  const clamped = await dpage.evaluate(() => {
+    const host = document.querySelector('.agent-host')
+    const ball = document.querySelector('button.agent-ball')
+    if (!host || !ball) return null
+    const h = host.getBoundingClientRect()
+    return { x: h.x, y: h.y, w: ball.offsetWidth, h: ball.offsetHeight }
+  })
+  check(
+    '拖出视口会被夹回来',
+    !!clamped &&
+      clamped.x >= 0 &&
+      clamped.y >= 0 &&
+      clamped.x + clamped.w <= 1280.5 &&
+      clamped.y + clamped.h <= 800.5,
+    clamped
+      ? `x=${clamped.x.toFixed(1)} y=${clamped.y.toFixed(1)} 右下=${(clamped.x + clamped.w).toFixed(1)},${(clamped.y + clamped.h).toFixed(1)}`
+      : '球不可见（面板意外打开了？）',
+  )
+
+  // 面板要跟着球走：打开后应该贴在球旁边（上方放得下就上方，放不下就翻到下方），
+  // 而不是固定待在右下角。
+  // 注意：球开着面板时是 display:none（v-show="!open"），rect 会全是 0，
+  // 所以必须在点击**之前**把球的坐标记下来。
+  const ballBeforeOpen = await dpage.locator('button.agent-ball').boundingBox()
+  await dpage.waitForTimeout(420)
+  await dpage.locator('button.agent-ball').click()
+  await dpage.waitForTimeout(600)
+  const follow = await dpage.evaluate(() => {
+    const panel = document.querySelector('section.agent-panel')
+    if (!panel) return null
+    const p = panel.getBoundingClientRect()
+    return {
+      panel: { x: p.x, y: p.y, w: p.width, h: p.height },
+      panelShown: getComputedStyle(panel).display !== 'none',
+    }
+  })
+  const gapAbove = follow ? ballBeforeOpen.y - (follow.panel.y + follow.panel.h) : NaN
+  const gapBelow = follow ? follow.panel.y - (ballBeforeOpen.y + ballBeforeOpen.height) : NaN
+  // 水平"对齐"不能要求右边严丝合缝：球贴左边缘时面板右对齐会出屏，只能夹到左边。
+  // 真正的不变量是"球落在面板的水平范围内（容差 40px）"，即面板确实挂在球上。
+  const ballCenterX = ballBeforeOpen.x + ballBeforeOpen.width / 2
+  const hInside =
+    follow && ballCenterX >= follow.panel.x - 40 && ballCenterX <= follow.panel.x + follow.panel.w + 40
+  check(
+    '面板跟随悬浮球（贴着球、挂在球上）',
+    !!follow &&
+      follow.panelShown &&
+      hInside &&
+      ((gapAbove >= 0 && gapAbove <= 60) || (gapBelow >= 0 && gapBelow <= 60)),
+    follow
+      ? `球中心x=${ballCenterX.toFixed(0)} 面板x=${follow.panel.x.toFixed(0)}~${(follow.panel.x + follow.panel.w).toFixed(0)} 上方间距=${gapAbove.toFixed(0)} 下方间距=${gapBelow.toFixed(0)}`
+      : '找不到面板',
+  )
+
+  // 拖动会把位置同步到账号配置（换设备也跟着走），闸门必须把它还原，
+  // 否则后面几段视口会继承这个位置，测试之间互相污染。
+  await dpage.evaluate(() => localStorage.removeItem('y2w-agent-ball'))
+  const restored = await dpage.evaluate(async () => {
+    const res = await fetch('/api/user/config/agent_ball_pos', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ value: '' }),
+    })
+    return res.ok
+  })
+  check('拖动位置可在账号里清空（闸门不污染账号）', restored === true)
+  await dragCtx.close()
+
   /* ================= 卡片交互（桩数据，不依赖 LLM） ================= */
   //
   // 这一段专门守"勾选后接着说"和"反馈必须用户点确认"：
