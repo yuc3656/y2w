@@ -127,6 +127,87 @@ try {
   await page.screenshot({ path: shot('desktop-home.png'), fullPage: false })
   await desktop.close()
 
+  /* ================= 小鲸鱼（悬浮球外观） ================= */
+  //
+  // 悬浮球是纯 CSS 动画画出来的，没有图片可以比对，所以用"结构 + 动画声明"来守：
+  // 万一哪天被改回一个圆点、或者动画被误删，这里会红。
+  console.log('\n──── 小鲸鱼 ────')
+  const whaleCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  if (TOKEN) await whaleCtx.addCookies([{ name: COOKIE_NAME, value: TOKEN, url: BASE }])
+  const wpage = await whaleCtx.newPage()
+  await wpage.goto(`${BASE}/`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+  await wpage.waitForTimeout(600)
+
+  const whale = await wpage.evaluate(() => {
+    const ball = document.querySelector('button.agent-ball')
+    if (!ball) return null
+    const svg = ball.querySelector('svg.agent-whale')
+    if (!svg) return null
+    // SVGRect 过不了 evaluate 的序列化（会变成空对象），必须摊平成普通数字
+    const box = sel => {
+      const el = ball.querySelector(sel)
+      if (!el) return null
+      const b = el.getBBox()
+      return { x: b.x, y: b.y, width: b.width, height: b.height }
+    }
+    const anim = sel => {
+      const el = ball.querySelector(sel)
+      return el ? getComputedStyle(el).animationName : ''
+    }
+    return {
+      parts: svg.querySelectorAll('*').length,
+      eye: box('.whale-eye'),
+      tail: box('.whale-tail'),
+      body: box('.whale-body'),
+      spout: box('.whale-spout'),
+      anims: {
+        bob: anim('.agent-whale'),
+        tail: anim('.whale-tail'),
+        blink: anim('.whale-eye'),
+        spout: anim('.whale-spout'),
+      },
+    }
+  })
+  check('悬浮球换成了 SVG 鲸鱼', !!whale && whale.parts >= 10, whale ? `${whale.parts} 个部件` : '没找到 .agent-whale')
+  check(
+    '四个动作都有动画（浮动/摆尾/眨眼/喷水）',
+    !!whale && Object.values(whale.anims).every(n => n && n !== 'none'),
+    whale ? JSON.stringify(whale.anims) : '',
+  )
+  check(
+    '造型约束：眼睛在尾鳍左侧（朝向没被改反）',
+    !!whale && whale.eye.x + whale.eye.width <= whale.tail.x,
+    whale ? `eye.x=${whale.eye.x} tail.x=${whale.tail.x}` : '',
+  )
+  check(
+    '造型约束：水柱在身体上方',
+    !!whale && whale.spout.y + whale.spout.height < whale.body.y,
+    whale ? `spout底=${(whale.spout.y + whale.spout.height).toFixed(1)} body顶=${whale.body.y}` : '',
+  )
+  await whaleCtx.close()
+
+  // 系统开了"减少动态效果"时必须静止，但鲸鱼还在
+  const calmCtx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
+  if (TOKEN) await calmCtx.addCookies([{ name: COOKIE_NAME, value: TOKEN, url: BASE }])
+  const calmPage = await calmCtx.newPage()
+  await calmPage.goto(`${BASE}/`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+  await calmPage.waitForTimeout(400)
+  const calm = await calmPage.evaluate(() => {
+    const ball = document.querySelector('button.agent-ball')
+    if (!ball) return null
+    const names = ['.agent-whale', '.whale-tail', '.whale-eye', '.whale-spout', '.spout-1']
+    return {
+      visible: ball.getBoundingClientRect().width > 0,
+      allOff: names.every(sel => {
+        const el = ball.querySelector(sel)
+        return el && getComputedStyle(el).animationName === 'none'
+      }),
+    }
+  })
+  check('减少动态效果时动画全部停止', !!calm && calm.allOff)
+  check('减少动态效果时鲸鱼仍在显示', !!calm && calm.visible)
+  await calmCtx.close()
+
   /* ================= 卡片交互（桩数据，不依赖 LLM） ================= */
   //
   // 这一段专门守"勾选后接着说"和"反馈必须用户点确认"：

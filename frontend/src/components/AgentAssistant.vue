@@ -1,16 +1,49 @@
 <template>
   <div class="agent-host">
-    <!-- 悬浮球 -->
+    <!-- 悬浮球：一只会喷水的小鲸鱼 -->
     <button
       v-show="!open"
       type="button"
       class="agent-ball"
+      :class="{ 'is-busy': streaming }"
       title="站内助手"
       aria-label="打开站内助手"
       @click="toggle(true)"
     >
-      <el-icon><ChatLineRound /></el-icon>
-      <span class="agent-ball-dot" :class="{ 'is-busy': streaming }" />
+      <!--
+        纯内联 SVG + CSS 动画，不引图片也不跑 JS 循环：
+        · whale-bob   整个身体轻轻上下浮动
+        · whale-tail  尾鳍绕根部摆动
+        · whale-blink 偶尔眨眼
+        · whale-spout 周期性从气孔喷水（静止时保持有水柱，别留一坨水悬在头上）
+        所有动画只动 transform / opacity，走合成层，不触发重排。
+      -->
+      <svg class="agent-whale" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+        <g class="whale-spout">
+          <circle class="spout-drop spout-1" cx="21" cy="12.6" r="1.5" />
+          <circle class="spout-drop spout-2" cx="17.4" cy="14.4" r="1.1" />
+          <circle class="spout-drop spout-3" cx="24.8" cy="14.4" r="1.1" />
+        </g>
+        <g class="whale-tail">
+          <path d="M33.2 29.8c2.4-3.4 4.9-4.9 7.1-3.8-1 1.4-2.4 2.4-4 3 1.9.5 3.3 1.7 4 3.4-2.3.9-5-.3-7.3-2.6z" />
+        </g>
+        <ellipse class="whale-body" cx="21" cy="29.2" rx="14" ry="9.6" />
+        <path
+          class="whale-belly"
+          d="M8.4 31.2c2.7 4.5 7.2 6.8 12.9 6.8 5.2 0 9.4-1.9 12.1-5.3-2.9 1.4-6.7 2.2-10.9 2.2-5.6 0-10.4-1.3-14.1-3.7z"
+        />
+        <path
+          class="whale-fin"
+          d="M16.4 32.1c1.5 2.9 3.9 4.6 6.9 5-1.5-1.9-2.4-3.9-2.6-5.9-1.6.7-3 .9-4.3.9z"
+        />
+        <g class="whale-eye">
+          <circle cx="14.2" cy="26.4" r="2.1" />
+          <circle class="whale-eye-glint" cx="15" cy="25.6" r="0.72" />
+        </g>
+        <path class="whale-mouth" d="M10.8 30.2c1.6 1.6 3.6 2.1 5.7 1.7" />
+        <path class="whale-blowhole" d="M20.4 19.4c1.2-1.1 2.7-1.1 3.9-.2" />
+      </svg>
+      <span class="agent-ball-bubble" />
     </button>
 
     <!-- 对话面板 -->
@@ -442,43 +475,174 @@ defineExpose({ openPanel: () => toggle(true) })
 }
 
 /* ---- 悬浮球 ---- */
+/* ---- 悬浮球：小鲸鱼 ---- */
+
+/* 海洋配色固定写在这里，不跟主题走：鲸鱼就该是海的颜色，五套主题下都要认得出来。
+   （themes:audit 只管 tokens.css 的令牌漏映射，组件内的局部色板不参与。）
+   取值经过实测：身体 #2b7fa9 在五套主题的球底上都 ≥3.3:1 —— 原来看起来更"亮蓝"的
+   #3e9fd1 在 read/eyecare/light 三套浅色主题上只有 2.7~2.9，鲸鱼会糊在背景里。 */
 .agent-ball {
+  --whale-body: #2b7fa9;
+  --whale-body-deep: #1f6689;
+  --whale-belly: #cfeaf8;
+  --whale-line: #10344a;
+  --whale-spout: #a8e0f4;
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 48px;
   height: 48px;
+  padding: 0;
   border-radius: 50%;
   border: 1px solid var(--y2w-green-border);
   background: var(--y2w-surface-1);
-  color: var(--y2w-green);
-  font-size: 22px;
   cursor: pointer;
+  overflow: hidden;
   box-shadow: 0 6px 20px var(--y2w-shadow-heavy-2);
-  transition: transform var(--y2w-duration) var(--y2w-ease), background var(--y2w-duration) var(--y2w-ease);
+  transition: transform var(--y2w-duration) var(--y2w-ease), background var(--y2w-duration) var(--y2w-ease),
+    box-shadow var(--y2w-duration) var(--y2w-ease);
 }
 .agent-ball:hover {
-  transform: translateY(-2px);
+  transform: translateY(-2px) scale(1.04);
   background: var(--y2w-green-surface-soft);
+  box-shadow: 0 10px 26px var(--y2w-shadow-heavy-2);
 }
-.agent-ball-dot {
+.agent-ball:active {
+  transform: translateY(0) scale(0.97);
+}
+.agent-whale {
+  width: 40px;
+  height: 40px;
+  display: block;
+  overflow: visible;
+  animation: whale-bob 4.6s ease-in-out infinite;
+}
+
+/* 身体、肚皮、胸鳍、眼睛、嘴 */
+.whale-body {
+  fill: var(--whale-body);
+}
+.whale-belly {
+  fill: var(--whale-belly);
+  opacity: 0.9;
+}
+.whale-fin {
+  fill: var(--whale-body-deep);
+  opacity: 0.75;
+}
+.whale-tail {
+  fill: var(--whale-body-deep);
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+  animation: whale-tail 2.6s ease-in-out infinite;
+}
+.whale-eye circle:first-child {
+  fill: var(--whale-line);
+}
+.whale-eye-glint {
+  fill: #ffffff;
+}
+.whale-eye {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: whale-blink 5.4s ease-in-out infinite;
+}
+.whale-mouth,
+.whale-blowhole {
+  fill: none;
+  stroke: var(--whale-line);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  opacity: 0.7;
+}
+.whale-blowhole {
+  stroke-width: 1;
+  opacity: 0.45;
+}
+
+/* 气孔水柱：默认常驻（静止时也好看），忙碌时喷得更勤 */
+.whale-spout {
+  opacity: 1;
+  animation: whale-spout 6.2s ease-in-out infinite;
+}
+.spout-drop {
+  fill: var(--whale-spout);
+  animation: whale-drop 6.2s ease-out infinite;
+}
+.spout-2 { animation-delay: 0.12s; }
+.spout-3 { animation-delay: 0.24s; }
+
+/* 忙碌（正在回答）：气泡亮起来，喷水加快 */
+.agent-ball-bubble {
   position: absolute;
   top: 6px;
   right: 6px;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--y2w-green);
-  opacity: 0.4;
+  background: #ffffff;
+  box-shadow: 0 0 0 1.5px var(--whale-body);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
-.agent-ball-dot.is-busy {
+.agent-ball.is-busy .agent-ball-bubble {
   opacity: 1;
-  animation: agent-pulse 1.2s ease-in-out infinite;
+  animation: whale-bubble 1.4s ease-in-out infinite;
 }
-@keyframes agent-pulse {
-  0%, 100% { transform: scale(0.8); opacity: 0.5; }
-  50% { transform: scale(1.25); opacity: 1; }
+.agent-ball.is-busy .whale-spout,
+.agent-ball.is-busy .spout-drop {
+  animation-duration: 2.2s;
+}
+
+@keyframes whale-bob {
+  0%, 100% { transform: translateY(0.6px); }
+  50% { transform: translateY(-1.8px); }
+}
+@keyframes whale-tail {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(7deg); }
+}
+/* 眨眼：绝大部分时间睁着，只在 94%~97% 压扁一下 */
+@keyframes whale-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.12); }
+}
+@keyframes whale-spout {
+  0% { opacity: 0; }
+  6% { opacity: 0; }
+  13% { opacity: 1; }
+  26% { opacity: 1; }
+  38% { opacity: 0; }
+  100% { opacity: 0; }
+}
+@keyframes whale-drop {
+  0% { transform: translateY(1.5px); opacity: 0; }
+  12% { transform: translateY(0); opacity: 1; }
+  26% { transform: translateY(-4px); opacity: 1; }
+  38% { transform: translateY(-7px); opacity: 0; }
+  100% { transform: translateY(-7px); opacity: 0; }
+}
+@keyframes whale-bubble {
+  0%, 100% { transform: translateY(0) scale(0.75); opacity: 0.65; }
+  50% { transform: translateY(-2px) scale(1.05); opacity: 1; }
+}
+
+/* 尊重系统的"减少动态效果"：全部动画停掉，但鲸鱼本身照常显示 */
+@media (prefers-reduced-motion: reduce) {
+  .agent-whale,
+  .whale-tail,
+  .whale-eye,
+  .whale-spout,
+  .spout-drop,
+  .agent-ball.is-busy .agent-ball-bubble {
+    animation: none !important;
+  }
+  .whale-spout { opacity: 1; }
+  .agent-ball.is-busy .agent-ball-bubble { opacity: 1; transform: none; }
+  .agent-ball,
+  .agent-ball-bubble { transition: none; }
 }
 
 /* ---- 面板 ---- */
