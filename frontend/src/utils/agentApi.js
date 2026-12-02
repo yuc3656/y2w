@@ -84,6 +84,29 @@ export async function dropConversation(conversationId) {
   }
 }
 
+/**
+ * 确认提交助手起草的反馈。
+ *
+ * 反馈的写库只发生在这里 —— 助手本身没有写反馈的工具，它只能起草。
+ * 也就是说"用户点确认才算提交"是结构性保证，不是提示词约定。
+ */
+export async function confirmFeedback(token) {
+  const response = await fetch('/api/agent/feedback/confirm', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+    credentials: 'include',
+  })
+  let data = null
+  try {
+    data = await response.json()
+  } catch (_) { /* 忽略 */ }
+  if (!response.ok) {
+    throw new Error(data?.detail || `提交失败 (HTTP ${response.status})`)
+  }
+  return data
+}
+
 export function toastError(message) {
   ElMessage.error(message || '出错了')
 }

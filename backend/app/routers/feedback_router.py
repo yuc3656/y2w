@@ -24,11 +24,10 @@ from app.models.user import SysUser
 from app.routers.auth_router import get_current_user_dep
 from app.services.email_service import send_feedback_alert
 from app.services.feedback_service import (
-    build_task_snapshot,
-    check_create_rate_limit,
     check_reply_rate_limit,
     cleanup_paths,
-    generate_feedback_no,
+    create_feedback_entry,
+    feedback_alert_payload,
     get_feedback_for_user,
     is_staff,
     mark_read,
@@ -152,58 +151,18 @@ async def create_feedback(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    check_create_rate_limit(db, user)
-    category_value = validate_category(category)
-    title_value = normalize_text(title, "标题", 2, 100)
-    content_value = normalize_text(content, "问题描述", 2, 5000)
-    task_id, task_snapshot = build_task_snapshot(db, user, related_task_id)
-    feedback_no = generate_feedback_no(db)
-    now = datetime.now()
-    saved_paths: list[Path] = []
-
-    try:
-        feedback = UserFeedback(
-            feedback_no=feedback_no,
-            user_no=user.user_no,
-            category=category_value,
-            title=title_value,
-            related_task_id=task_id,
-            task_snapshot=task_snapshot,
-            status=FeedbackStatus.WAITING_ADMIN.value,
-            last_sender_type=FeedbackSenderType.USER.value,
-            last_message_at=now,
-        )
-        db.add(feedback)
-        db.flush()
-        message = FeedbackMessage(
-            feedback_id=feedback.id,
-            sender_user_no=user.user_no,
-            sender_type=FeedbackSenderType.USER.value,
-            content=content_value,
-            created_at=now,
-        )
-        db.add(message)
-        db.flush()
-        saved_paths = await save_attachments(db, files or [], message.id, feedback_no)
-        feedback.last_message_id = message.id
-        mark_read(db, feedback, user.user_no, message.id)
-        db.commit()
-        db.refresh(feedback)
-    except Exception:
-        db.rollback()
-        cleanup_paths(saved_paths)
-        raise
-
-    background_tasks.add_task(send_feedback_alert, {
-        "feedback_no": feedback.feedback_no,
-        "category": feedback.category,
-        "user_no": user.user_no,
-        "title": feedback.title,
-        "related_task_id": feedback.related_task_id,
-        "content": content_value,
-        "created_at": feedback.created_at,
-    })
-    logger.info("创建反馈: feedback_no=%s, user_no=%s", feedback.feedback_no, user.user_no)
+    # 具体规则（频控/分类/长度/关联任务归属/编号）全在 service 里，
+    # 站内助手提交反馈走的是同一个函数。
+    feedback, message = await create_feedback_entry(
+        db,
+        user,
+        category=category,
+        title=title,
+        content=content,
+        related_task_id=related_task_id,
+        files=files,
+    )
+    background_tasks.add_task(send_feedback_alert, feedback_alert_payload(feedback, message))
     return serialize_feedback(db, feedback, user, user)
 
 

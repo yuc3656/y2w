@@ -72,7 +72,12 @@
                   :card="card"
                   @uploaded="onUploaded"
                 />
-                <AgentCard v-else :card="card" @navigate="toggle(false)" />
+                <AgentCard
+                  v-else
+                  :card="card"
+                  @navigate="toggle(false)"
+                  @ask="text => askFromCard(card, text)"
+                />
               </template>
 
               <p v-if="msg.error" class="agent-error">{{ msg.error }}</p>
@@ -259,6 +264,19 @@ async function refreshConfig() {
   } catch (err) {
     console.warn('[agent] 读取配置失败:', err)
   }
+}
+
+/**
+ * 卡片里的「勾选后接着说」：把拼好的话直接发进对话。
+ *
+ * 用 message.cards 里的同一份对象打标记（asked），避免同一张卡片被连点两次发出两条消息；
+ * 面板收起交给卡片自己的 navigate 事件。
+ */
+function askFromCard(card, text) {
+  const content = (text || '').trim()
+  if (!content || streaming.value) return
+  card.asked = true
+  send(content)
 }
 
 async function send(text) {

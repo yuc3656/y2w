@@ -25,10 +25,15 @@ from app.services.agent import agent_limits
 from app.services.agent.agent_prompts import build_system_prompt
 from app.services.agent.agent_tools import (
     DIAGNOSE_TOOL,
+    DRAFT_FEEDBACK_TOOL,
+    EXPORT_TOOL,
     LIST_TASKS_TOOL,
+    QUOTA_TOOL,
     REQUEST_UPLOAD_TOOL,
+    RETRY_TASK_TOOL,
     SEARCH_TOOL,
     SUBMIT_URL_TOOL,
+    TASK_CONTENT_TOOL,
 )
 from app.services.agent.tool_registry import (
     ToolArgumentError,
@@ -152,12 +157,61 @@ def _register_request_upload(agent, spec, ctx: ToolContext, limits) -> None:
         return _run_tool(spec, ctx, limits, {"hint": hint})
 
 
+def _register_draft_feedback(agent, spec, ctx: ToolContext, limits) -> None:
+    @agent.tool_plain(name=spec.name, description=spec.description, sequential=True)
+    def draft_feedback(
+        category: str, title: str, content: str, related_task_id: str | None = None
+    ) -> str:
+        return _run_tool(spec, ctx, limits, {
+            "category": category,
+            "title": title,
+            "content": content,
+            "related_task_id": related_task_id,
+        })
+
+
+def _register_retry_task(agent, spec, ctx: ToolContext, limits) -> None:
+    @agent.tool_plain(name=spec.name, description=spec.description, sequential=True)
+    def retry_task(task_id: str) -> str:
+        return _run_tool(spec, ctx, limits, {"task_id": task_id})
+
+
+def _register_quota(agent, spec, ctx: ToolContext, limits) -> None:
+    @agent.tool_plain(name=spec.name, description=spec.description, sequential=True)
+    def get_my_quota() -> str:
+        return _run_tool(spec, ctx, limits, {})
+
+
+def _register_export(agent, spec, ctx: ToolContext, limits) -> None:
+    @agent.tool_plain(name=spec.name, description=spec.description, sequential=True)
+    def export_result(task_id: str, formats: list[str] | None = None) -> str:
+        return _run_tool(spec, ctx, limits, {"task_id": task_id, "formats": formats})
+
+
+def _register_task_content(agent, spec, ctx: ToolContext, limits) -> None:
+    @agent.tool_plain(name=spec.name, description=spec.description, sequential=True)
+    def get_task_content(
+        task_id: str, kind: str = "transcript", offset: int = 0, max_chars: int = 3000
+    ) -> str:
+        return _run_tool(spec, ctx, limits, {
+            "task_id": task_id,
+            "kind": kind,
+            "offset": offset,
+            "max_chars": max_chars,
+        })
+
+
 _REGISTRARS = {
     "search_documents": _register_search,
     "submit_url_task": _register_submit_url,
     "list_my_tasks": _register_list_tasks,
     "diagnose_task": _register_diagnose,
     "request_file_upload": _register_request_upload,
+    "draft_feedback": _register_draft_feedback,
+    "retry_task": _register_retry_task,
+    "get_my_quota": _register_quota,
+    "export_result": _register_export,
+    "get_task_content": _register_task_content,
 }
 
 

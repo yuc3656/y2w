@@ -126,6 +126,87 @@ def get_feedback_for_user(db: Session, feedback_no: str, user: SysUser) -> UserF
     return feedback
 
 
+async def create_feedback_entry(
+    db: Session,
+    user: SysUser,
+    *,
+    category: str,
+    title: str,
+    content: str,
+    related_task_id: str | None = None,
+    files: list[UploadFile] | None = None,
+) -> tuple[UserFeedback, FeedbackMessage]:
+    """创建一条反馈（含首条消息与附件）。
+
+    **路由与站内助手共用这一处实现**：频控、分类校验、长度校验、关联任务归属、
+    编号生成、已读位置全在这一条链上，避免"助手提交的反馈绕过某项规则"。
+    关联任务必须是用户自己的（`build_task_snapshot` 内校验）。
+
+    Returns:
+        (feedback, 首条消息)
+    """
+    check_create_rate_limit(db, user)
+    category_value = validate_category(category)
+    title_value = normalize_text(title, "标题", 2, 100)
+    content_value = normalize_text(content, "问题描述", 2, 5000)
+    task_id, task_snapshot = build_task_snapshot(db, user, related_task_id)
+    feedback_no = generate_feedback_no(db)
+    now = datetime.now()
+    saved_paths: list[Path] = []
+
+    try:
+        feedback = UserFeedback(
+            feedback_no=feedback_no,
+            user_no=user.user_no,
+            category=category_value,
+            title=title_value,
+            related_task_id=task_id,
+            task_snapshot=task_snapshot,
+            status=FeedbackStatus.WAITING_ADMIN.value,
+            last_sender_type=FeedbackSenderType.USER.value,
+            last_message_at=now,
+        )
+        db.add(feedback)
+        db.flush()
+        message = FeedbackMessage(
+            feedback_id=feedback.id,
+            sender_user_no=user.user_no,
+            sender_type=FeedbackSenderType.USER.value,
+            content=content_value,
+            created_at=now,
+        )
+        db.add(message)
+        db.flush()
+        saved_paths = await save_attachments(db, files or [], message.id, feedback_no)
+        feedback.last_message_id = message.id
+        mark_read(db, feedback, user.user_no, message.id)
+        db.commit()
+        db.refresh(feedback)
+        db.refresh(message)
+    except Exception:
+        db.rollback()
+        cleanup_paths(saved_paths)
+        raise
+
+    logger.info(
+        "创建反馈: feedback_no=%s, user_no=%s, category=%s", feedback.feedback_no, user.user_no, category_value
+    )
+    return feedback, message
+
+
+def feedback_alert_payload(feedback: UserFeedback, message: FeedbackMessage) -> dict:
+    """给 `send_feedback_alert` 的入参，路由与助手共用。"""
+    return {
+        "feedback_no": feedback.feedback_no,
+        "category": feedback.category,
+        "user_no": feedback.user_no,
+        "title": feedback.title,
+        "related_task_id": feedback.related_task_id,
+        "content": message.content,
+        "created_at": feedback.created_at,
+    }
+
+
 def get_read_state(db: Session, feedback_id: int, user_no: int) -> FeedbackReadState | None:
     return db.query(FeedbackReadState).filter(
         FeedbackReadState.feedback_id == feedback_id,

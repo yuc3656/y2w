@@ -8,7 +8,7 @@ import json
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -19,8 +19,10 @@ from app.logging_context import user_no_var
 from app.models.user import SysUser
 from app.routers.auth_router import get_current_user_dep
 from app.services import agent as agent_service
-from app.services.agent import agent_limits
+from app.services.agent import agent_limits, feedback_draft
 from app.services.agent.tool_registry import available_tools
+from app.services.email_service import send_feedback_alert
+from app.services.feedback_service import create_feedback_entry, feedback_alert_payload
 
 logger = logging.getLogger(__name__)
 
@@ -122,3 +124,49 @@ async def drop_conversation(
 ):
     dropped = agent_limits.drop_conversation(conversation_id)
     return {"dropped": dropped}
+
+
+class FeedbackConfirmRequest(BaseModel):
+    token: str = Field(..., min_length=8, max_length=64)
+
+
+@router.post("/feedback/confirm", status_code=201, summary="确认提交助手起草的反馈")
+async def confirm_feedback(
+    payload: FeedbackConfirmRequest,
+    background_tasks: BackgroundTasks,
+    user: SysUser = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    """把助手起草的反馈真正落库。
+
+    **这是反馈的唯一写入口**：模型手里没有能写反馈的工具，它只能起草（`draft_feedback`
+    返回一张带 token 的卡片）。真正的写库发生在这里——由用户在卡片上按下确认。
+    这样"用户同意后再提交"是结构性的，不依赖提示词自律。
+
+    token 一次性、30 分钟过期、绑定创建者；**先弹出再写库**，
+    宁可让用户让助手重新起草一次，也不接受同一张卡片被点两次生成两条反馈。
+    """
+    user_no_var.set(str(user.user_no))
+    draft = feedback_draft.pop_draft(payload.token, user.user_no)
+    if draft is None:
+        raise HTTPException(status_code=400, detail="这条反馈草稿已失效，请让助手重新起草")
+
+    feedback, message = await create_feedback_entry(
+        db,
+        user,
+        category=draft.category,
+        title=draft.title,
+        content=draft.content,
+        related_task_id=draft.related_task_id,
+    )
+    background_tasks.add_task(send_feedback_alert, feedback_alert_payload(feedback, message))
+    logger.info(
+        "assistant feedback submitted: feedback_no=%s user=%s", feedback.feedback_no, user.user_no
+    )
+    return {
+        "feedback_no": feedback.feedback_no,
+        "status": feedback.status,
+        "category": feedback.category,
+        "title": feedback.title,
+        "related_task_id": feedback.related_task_id,
+    }
