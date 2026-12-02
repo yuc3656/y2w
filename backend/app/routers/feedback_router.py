@@ -1,4 +1,4 @@
-"""用户反馈中心 API。"""
+﻿"""用户反馈中心 API。"""
 
 import logging
 from datetime import datetime
@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from sqlalchemy import case, or_
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -17,7 +17,6 @@ from app.models.feedback import (
     FeedbackMessage,
     FeedbackSenderType,
     FeedbackStatus,
-    UserFeedback,
 )
 from app.models.task import TranscribeTask
 from app.models.user import SysUser
@@ -30,13 +29,13 @@ from app.services.feedback_service import (
     feedback_alert_payload,
     get_feedback_for_user,
     is_staff,
+    list_feedback_for_user,
     mark_read,
     normalize_text,
     save_attachments,
     serialize_feedback,
     serialize_messages,
     total_unread_count,
-    validate_category,
     validate_status,
 )
 
@@ -106,38 +105,11 @@ async def list_feedback(
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
-    query = db.query(UserFeedback)
-    if not is_staff(user):
-        query = query.filter(UserFeedback.user_no == user.user_no)
-    if status:
-        query = query.filter(UserFeedback.status == validate_status(status))
-    if category:
-        query = query.filter(UserFeedback.category == validate_category(category))
-    if keyword and keyword.strip():
-        value = keyword.strip()
-        filters = [
-            UserFeedback.feedback_no.like(f"%{value}%"),
-            UserFeedback.title.like(f"%{value}%"),
-            UserFeedback.related_task_id.like(f"%{value}%"),
-        ]
-        if is_staff(user) and value.isdigit():
-            filters.append(UserFeedback.user_no == int(value))
-        query = query.filter(or_(*filters))
-
-    total = query.count()
-    priority = case((UserFeedback.status == FeedbackStatus.WAITING_ADMIN.value, 0), else_=1)
-    items = query.order_by(priority, UserFeedback.last_message_at.desc()).offset((page - 1) * page_size).limit(page_size).all()
-    creator_map = {}
-    if is_staff(user):
-        user_nos = {item.user_no for item in items}
-        creators = db.query(SysUser).filter(SysUser.user_no.in_(user_nos)).all() if user_nos else []
-        creator_map = {creator.user_no: creator for creator in creators}
-    return {
-        "items": [serialize_feedback(db, item, user, creator_map.get(item.user_no)) for item in items],
-        "total": total,
-        "page": page,
-        "page_size": page_size,
-    }
+    # 过滤、优先级排序、staff 视角的创建人附注全在 service 里，
+    # 站内助手的 query_my_feedback 走同一个函数。
+    return list_feedback_for_user(
+        db, user, page=page, page_size=page_size, status=status, category=category, keyword=keyword
+    )
 
 
 @router.post("", status_code=201, summary="新建反馈")

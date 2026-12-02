@@ -180,23 +180,165 @@
         </template>
       </div>
     </template>
+    <!-- 设置已更新：卡片到达即在前端生效，不等用户刷新 -->
+    <template v-else-if="card.type === 'settings'">
+      <div class="agent-card-head">
+        <el-icon><Setting /></el-icon>
+        <span>{{ card.title || '已更新设置' }}</span>
+      </div>
+      <div class="agent-card-body">
+        <ul class="settings-changes">
+          <li v-for="(item, idx) in card.changes || []" :key="`${item.key}-${idx}`">
+            <span class="settings-label">{{ item.label }}</span>
+            <el-icon class="settings-arrow"><Right /></el-icon>
+            <strong class="settings-value">{{ item.to }}</strong>
+          </li>
+        </ul>
+        <p class="agent-card-tip">已保存到账号，换设备也是这个设置。</p>
+      </div>
+    </template>
+
+    <!-- 文档库列表 -->
+    <template v-else-if="card.type === 'library_list'">
+      <div class="agent-card-head">
+        <el-icon><Collection /></el-icon>
+        <span>{{ card.title || '文档库' }}</span>
+      </div>
+      <ul class="agent-card-list">
+        <li v-for="item in card.items || []" :key="item.library_id" class="agent-card-item">
+          <button type="button" class="agent-card-link" @click="openLibrary(item.library_id)">
+            <span class="agent-card-title">{{ item.title || '(无标题)' }}</span>
+            <span class="agent-card-tags">
+              <span class="tag" :class="item.is_public ? 'tag-public' : 'tag-shared'">
+                {{ item.is_public ? '公开' : '私有' }}
+              </span>
+              <span class="tag tag-lib">{{ item.doc_count || 0 }} 篇</span>
+            </span>
+          </button>
+          <p v-if="item.description" class="agent-card-snippet">{{ item.description }}</p>
+        </li>
+      </ul>
+    </template>
+
+    <!-- 文档库详情 -->
+    <template v-else-if="card.type === 'library_detail'">
+      <div class="agent-card-head">
+        <el-icon><Collection /></el-icon>
+        <span>《{{ card.title }}》共 {{ card.doc_count || 0 }} 篇</span>
+      </div>
+      <ul class="agent-card-list">
+        <li v-for="item in card.items || []" :key="item.task_id || item.item_id" class="agent-card-item">
+          <button type="button" class="agent-card-link" @click="openLibraryItem(card.library_id, item)">
+            <span class="agent-card-title">{{ item.title || '(无标题)' }}</span>
+          </button>
+        </li>
+      </ul>
+    </template>
+
+    <!-- 反馈列表 -->
+    <template v-else-if="card.type === 'feedback_list'">
+      <div class="agent-card-head">
+        <el-icon><ChatDotRound /></el-icon>
+        <span>我的反馈{{ card.unread_total ? `（${card.unread_total} 条未读）` : '' }}</span>
+      </div>
+      <ul class="agent-card-list">
+        <li v-for="item in card.items || []" :key="item.feedback_no" class="agent-card-item">
+          <button type="button" class="agent-card-link" @click="goFeedback">
+            <span class="agent-card-title">{{ item.title }}</span>
+            <span class="agent-card-tags">
+              <span v-if="item.unread_count" class="tag tag-failed">{{ item.unread_count }} 未读</span>
+              <span class="tag" :class="item.status === 'RESOLVED' ? 'tag-done' : 'tag-running'">
+                {{ item.status_label || item.status }}
+              </span>
+            </span>
+          </button>
+          <p class="agent-card-snippet">{{ item.category_label }} · {{ item.feedback_no }}</p>
+        </li>
+      </ul>
+    </template>
+
+    <!-- 反馈详情 -->
+    <template v-else-if="card.type === 'feedback_detail'">
+      <div class="agent-card-head">
+        <el-icon><ChatDotRound /></el-icon>
+        <span>《{{ card.title }}》{{ card.status_label }}</span>
+      </div>
+      <div class="agent-card-body">
+        <div class="feedback-thread">
+          <div
+            v-for="(msg, idx) in card.messages || []"
+            :key="msg.id || idx"
+            class="feedback-msg"
+            :class="{ 'is-admin': msg.sender_type === 'ADMIN' }"
+          >
+            <span class="feedback-who">{{ msg.sender_type === 'ADMIN' ? '管理员' : '我' }}</span>
+            <p class="feedback-text">{{ msg.content }}</p>
+          </div>
+          <p v-if="!(card.messages || []).length" class="agent-card-tip">这条反馈还没有新消息。</p>
+        </div>
+        <div class="agent-card-actions">
+          <button type="button" class="agent-action-btn" @click="goFeedback">去反馈中心</button>
+        </div>
+      </div>
+    </template>
+
+    <!-- 笔记 -->
+    <template v-else-if="card.type === 'note'">
+      <div class="agent-card-head">
+        <el-icon><Document /></el-icon>
+        <span>笔记已保存</span>
+      </div>
+      <div class="agent-card-body">
+        <p class="feedback-title">{{ card.title }}</p>
+        <p class="feedback-content">{{ card.excerpt }}</p>
+        <div class="agent-card-actions">
+          <button type="button" class="agent-action-btn" @click="openTask(card.task_id)">打开任务笔记</button>
+        </div>
+      </div>
+    </template>
+
+    <!-- 笔记列表 -->
+    <template v-else-if="card.type === 'note_list'">
+      <div class="agent-card-head">
+        <el-icon><Document /></el-icon>
+        <span>《{{ card.title }}》的笔记（{{ (card.items || []).length }}）</span>
+      </div>
+      <ul class="agent-card-list">
+        <li v-for="item in card.items || []" :key="item.note_id" class="agent-card-item">
+          <button type="button" class="agent-card-link" @click="openTask(card.task_id)">
+            <span class="agent-card-title">{{ item.excerpt || '(空笔记)' }}</span>
+          </button>
+        </li>
+      </ul>
+    </template>
   </div>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import {
+  ChatDotRound,
   ChatDotSquare,
   CircleCheck,
+  Collection,
+  Document,
   Download,
   Odometer,
+  Right,
   Search,
+  Setting,
   Tickets,
   TopRight,
 } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 
 import { confirmFeedback } from '../../utils/agentApi'
+import { fetchCurrentUser } from '../../utils/auth'
+import { applyRemoteNoteReading } from '../../utils/noteReading'
+import { applyRemoteTheme } from '../../utils/theme'
+
+// 卡片对象级别的"已应用过"标记：组件重挂载时不再重复套用（同一张卡片只生效一次）
+const appliedCards = new WeakSet()
 
 const props = defineProps({
   card: { type: Object, required: true },
@@ -327,6 +469,39 @@ function goFeedback() {
   emit('navigate')
   router.push('/feedback')
 }
+
+function openLibrary(libId) {
+  if (!libId) return
+  emit('navigate')
+  router.push(`/library/${libId}`)
+}
+
+function openLibraryItem(libId, item) {
+  if (libId && item?.item_id) {
+    emit('navigate')
+    router.push({ path: `/library/${libId}`, query: { item: String(item.item_id) } })
+    return
+  }
+  openTask(item?.task_id)
+}
+
+/**
+ * 设置卡片到达时把改动应用到当前页面。
+ *
+ * 不这么做就会出现"助手说改好了、屏幕毫无变化"——这是最糟的一类失败。
+ * theme 走 applyRemoteTheme（服务端已经写库，这里只同步本地状态与缓存）；
+ * 昵称变了才重新拉一次用户信息，让页眉跟着变。
+ */
+onMounted(() => {
+  const card = props.card
+  if (card?.type !== 'settings' || appliedCards.has(card)) return
+  appliedCards.add(card)
+  const patch = card.client_apply || {}
+  if (patch.theme) applyRemoteTheme(patch.theme)
+  if (patch.noteReading) applyRemoteNoteReading(patch.noteReading)
+  const renamed = (card.changes || []).some(item => item.key === 'display_name')
+  if (renamed) fetchCurrentUser().catch(() => {})
+})
 </script>
 
 <style scoped>
@@ -562,5 +737,58 @@ function goFeedback() {
   margin: 0;
   font-size: 12px;
   color: var(--y2w-green);
+}
+.settings-changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.settings-changes li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--y2w-text);
+}
+.settings-label {
+  color: var(--y2w-text-muted);
+}
+.settings-arrow {
+  font-size: 11px;
+  color: var(--y2w-text-muted);
+}
+.settings-value {
+  color: var(--y2w-green);
+  font-weight: 600;
+}
+.feedback-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.feedback-msg {
+  padding: 6px 8px;
+  border-radius: var(--y2w-r-sm);
+  background: var(--y2w-bg-1);
+  border: 1px solid var(--y2w-border-soft);
+}
+.feedback-msg.is-admin {
+  border-color: var(--y2w-green-border);
+}
+.feedback-who {
+  font-size: 11px;
+  color: var(--y2w-text-muted);
+}
+.feedback-text {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--y2w-text);
+  white-space: pre-wrap;
 }
 </style>

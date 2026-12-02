@@ -131,6 +131,7 @@ const suggestions = [
   '帮我找几篇讲 AI 部署的文档',
   '我最近的任务转完了吗',
   '任务失败了怎么排查',
+  '把界面换成浅色主题',
 ]
 
 const open = ref(false)

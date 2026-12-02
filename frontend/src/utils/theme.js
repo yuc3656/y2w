@@ -105,6 +105,20 @@ export async function setTheme(id) {
 }
 
 /**
+ * 服务端已经把主题写进账号配置时，只同步本地状态与缓存（**不再回写接口**）。
+ *
+ * 给站内助手用：助手的 update_my_settings 工具在服务端落库后，会带一张卡片回来，
+ * 卡片调用这里让页面当场变色。不走 setTheme 是因为那会再 PUT 一次同一份值，
+ * 而且 setTheme 在值相同时会直接 return —— 页面上就看不到变化了。
+ */
+export function applyRemoteTheme(id) {
+  const next = normalizeTheme(id)
+  applyTheme(next)
+  writeCachedTheme(next)
+  return next
+}
+
+/**
  * 启动时调用：先用缓存把界面定下来，再拉账号配置覆盖。
  * 未登录时 /user/config 会失败，此时保留缓存值，静默结束。
  */

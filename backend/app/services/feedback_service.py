@@ -207,6 +207,59 @@ def feedback_alert_payload(feedback: UserFeedback, message: FeedbackMessage) -> 
     }
 
 
+def list_feedback_for_user(
+    db: Session,
+    user: SysUser,
+    *,
+    page: int = 1,
+    page_size: int = 20,
+    status: str | None = None,
+    category: str | None = None,
+    keyword: str | None = None,
+) -> dict:
+    """分页查询反馈。**路由与站内助手共用**：普通用户只看自己的，staff 看全部。
+
+    排序刻意与前端一致：等管理员处理的排前面，再按最后一条消息时间倒序。
+    """
+    query = db.query(UserFeedback)
+    if not is_staff(user):
+        query = query.filter(UserFeedback.user_no == user.user_no)
+    if status:
+        query = query.filter(UserFeedback.status == validate_status(status))
+    if category:
+        query = query.filter(UserFeedback.category == validate_category(category))
+    if keyword and keyword.strip():
+        value = keyword.strip()
+        filters = [
+            UserFeedback.feedback_no.like(f"%{value}%"),
+            UserFeedback.title.like(f"%{value}%"),
+            UserFeedback.related_task_id.like(f"%{value}%"),
+        ]
+        if is_staff(user) and value.isdigit():
+            filters.append(UserFeedback.user_no == int(value))
+        query = query.filter(or_(*filters))
+
+    total = query.count()
+    priority = case((UserFeedback.status == FeedbackStatus.WAITING_ADMIN.value, 0), else_=1)
+    items = (
+        query.order_by(priority, UserFeedback.last_message_at.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    creator_map: dict[int, SysUser] = {}
+    if is_staff(user):
+        user_nos = {item.user_no for item in items}
+        creators = db.query(SysUser).filter(SysUser.user_no.in_(user_nos)).all() if user_nos else []
+        creator_map = {creator.user_no: creator for creator in creators}
+    return {
+        "items": [serialize_feedback(db, item, user, creator_map.get(item.user_no)) for item in items],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
+
+
 def get_read_state(db: Session, feedback_id: int, user_no: int) -> FeedbackReadState | None:
     return db.query(FeedbackReadState).filter(
         FeedbackReadState.feedback_id == feedback_id,

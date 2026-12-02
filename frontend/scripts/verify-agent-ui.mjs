@@ -157,6 +157,22 @@ try {
       { format: 'txt', label: '纯文本', url: '/api/tasks/y2w_stubcccc9999000011112222/download/txt' },
       { format: 'srt', label: '字幕 SRT', url: '/api/tasks/y2w_stubcccc9999000011112222/download/srt' },
     ] } },
+    // 设置卡片：client_apply 必须真的把主题换掉，否则就是"助手说改好了、屏幕没动"
+    { event: 'card', data: { type: 'settings', title: '已更新设置', changes: [
+      { key: 'theme', label: '主题', to: '阅读（暖米纸）' },
+    ], client_apply: { theme: 'read' } } },
+    { event: 'card', data: { type: 'library_list', title: '用户自己的文档库', scope: 'mine', items: [
+      { type: 'library', library_id: 701, title: '我的第一个库', doc_count: 3, is_public: false, description: '测试库' },
+      { type: 'library', library_id: 702, title: '公开的库', doc_count: 12, is_public: true, description: '' },
+    ] } },
+    { event: 'card', data: { type: 'feedback_detail', feedback_no: 'FB20261202ABCD1234', title: '支持批量导出',
+      status: 'WAITING_USER', status_label: '等用户回复', category_label: '功能建议',
+      messages: [
+        { id: 1, sender_type: 'USER', content: '希望支持批量导出。' },
+        { id: 2, sender_type: 'ADMIN', content: '已排期，下个版本会加。' },
+      ] } },
+    { event: 'card', data: { type: 'note', task_id: 'y2w_stubcccc9999000011112222', note_id: 11,
+      title: '第三篇已完成', excerpt: '这段是助手写下的要点。' } },
     { event: 'done', data: { message_id: 'stub' } },
   ]
   const toSse = events => events.map(e => `data: ${JSON.stringify(e)}\n\n`).join('')
@@ -225,6 +241,28 @@ try {
   check('下载卡片渲染链接', (await dlCard.locator('a[data-format]').count()) === 2)
   const href = await dlCard.locator('a[data-format="srt"]').getAttribute('href')
   check('下载链接指向正确端点', href === '/api/tasks/y2w_stubcccc9999000011112222/download/srt', href)
+
+  // 设置卡：改动必须当场生效
+  const stCard = cpage.locator('[data-card-type="settings"]').last()
+  check('设置卡片渲染', await stCard.isVisible().catch(() => false))
+  const theme = await cpage.evaluate(() => document.documentElement.getAttribute('data-theme'))
+  check('设置卡里的主题当场生效（不用刷新）', theme === 'read', `data-theme=${theme}`)
+  const changedText = await stCard.innerText()
+  check('设置卡列出改动项', changedText.includes('主题') && changedText.includes('阅读'))
+
+  // 文档库卡
+  const libCard = cpage.locator('[data-card-type="library_list"]').last()
+  check('文档库卡片渲染', await libCard.isVisible().catch(() => false))
+  check('文档库行数正确', (await libCard.locator('.agent-card-item').count()) === 2)
+
+  // 反馈详情卡
+  const fbdCard = cpage.locator('[data-card-type="feedback_detail"]').last()
+  check('反馈详情卡渲染消息', (await fbdCard.locator('.feedback-msg').count()) === 2)
+  check('管理员回复有区分样式', (await fbdCard.locator('.feedback-msg.is-admin').count()) === 1)
+
+  // 笔记卡
+  const noteCard = cpage.locator('[data-card-type="note"]').last()
+  check('笔记卡渲染摘要', (await noteCard.innerText()).includes('要点'))
 
   const cardJs = cardErrors.filter(e => !/^(resource|requestfailed):/.test(e))
   check('卡片交互无未捕获 JS 异常', cardJs.length === 0, cardJs.slice(0, 3).join(' | '))

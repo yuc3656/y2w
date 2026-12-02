@@ -27,13 +27,16 @@ from app.services.agent.agent_tools import (
     DIAGNOSE_TOOL,
     DRAFT_FEEDBACK_TOOL,
     EXPORT_TOOL,
-    LIST_TASKS_TOOL,
+    MANAGE_NOTE_TOOL,
+    QUERY_FEEDBACK_TOOL,
+    QUERY_LIBRARY_TOOL,
+    QUERY_TASKS_TOOL,
     QUOTA_TOOL,
     REQUEST_UPLOAD_TOOL,
     RETRY_TASK_TOOL,
     SEARCH_TOOL,
     SUBMIT_URL_TOOL,
-    TASK_CONTENT_TOOL,
+    UPDATE_SETTINGS_TOOL,
 )
 from app.services.agent.tool_registry import (
     ToolArgumentError,
@@ -139,10 +142,80 @@ def _register_submit_url(agent, spec, ctx: ToolContext, limits) -> None:
         return _run_tool(spec, ctx, limits, {"url": url, "asr_model": asr_model})
 
 
-def _register_list_tasks(agent, spec, ctx: ToolContext, limits) -> None:
+def _register_query_tasks(agent, spec, ctx: ToolContext, limits) -> None:
     @agent.tool_plain(name=spec.name, description=spec.description, sequential=True)
-    def list_my_tasks(status: str | None = None, limit: int = 5) -> str:
-        return _run_tool(spec, ctx, limits, {"status": status, "limit": limit})
+    def query_tasks(
+        op: str = "list",
+        task_id: str | None = None,
+        kind: str = "transcript",
+        offset: int = 0,
+        max_chars: int = 3000,
+        status: str | None = None,
+        keyword: str | None = None,
+        days: int | None = None,
+        limit: int = 5,
+    ) -> str:
+        return _run_tool(spec, ctx, limits, {
+            "op": op, "task_id": task_id, "kind": kind, "offset": offset, "max_chars": max_chars,
+            "status": status, "keyword": keyword, "days": days, "limit": limit,
+        })
+
+
+def _register_update_settings(agent, spec, ctx: ToolContext, limits) -> None:
+    @agent.tool_plain(name=spec.name, description=spec.description, sequential=True)
+    def update_my_settings(
+        theme: str | None = None,
+        reading_font: int | None = None,
+        reading_align: str | None = None,
+        reading_width: str | None = None,
+        default_asr_model: str | None = None,
+        display_name: str | None = None,
+    ) -> str:
+        return _run_tool(spec, ctx, limits, {
+            "theme": theme,
+            "reading_font": reading_font,
+            "reading_align": reading_align,
+            "reading_width": reading_width,
+            "default_asr_model": default_asr_model,
+            "display_name": display_name,
+        })
+
+
+def _register_query_library(agent, spec, ctx: ToolContext, limits) -> None:
+    @agent.tool_plain(name=spec.name, description=spec.description, sequential=True)
+    def query_my_library(
+        scope: str = "mine",
+        lib_id: int | None = None,
+        keyword: str | None = None,
+        limit: int = 5,
+    ) -> str:
+        return _run_tool(spec, ctx, limits, {
+            "scope": scope, "lib_id": lib_id, "keyword": keyword, "limit": limit,
+        })
+
+
+def _register_query_feedback(agent, spec, ctx: ToolContext, limits) -> None:
+    @agent.tool_plain(name=spec.name, description=spec.description, sequential=True)
+    def query_my_feedback(
+        feedback_no: str | None = None,
+        after_id: int = 0,
+        category: str | None = None,
+        keyword: str | None = None,
+        unread_only: bool = False,
+        limit: int = 5,
+    ) -> str:
+        return _run_tool(spec, ctx, limits, {
+            "feedback_no": feedback_no, "after_id": after_id, "category": category,
+            "keyword": keyword, "unread_only": unread_only, "limit": limit,
+        })
+
+
+def _register_manage_note(agent, spec, ctx: ToolContext, limits) -> None:
+    @agent.tool_plain(name=spec.name, description=spec.description, sequential=True)
+    def manage_note(action: str, task_id: str, content: str | None = None) -> str:
+        return _run_tool(spec, ctx, limits, {
+            "action": action, "task_id": task_id, "content": content,
+        })
 
 
 def _register_diagnose(agent, spec, ctx: ToolContext, limits) -> None:
@@ -188,30 +261,20 @@ def _register_export(agent, spec, ctx: ToolContext, limits) -> None:
         return _run_tool(spec, ctx, limits, {"task_id": task_id, "formats": formats})
 
 
-def _register_task_content(agent, spec, ctx: ToolContext, limits) -> None:
-    @agent.tool_plain(name=spec.name, description=spec.description, sequential=True)
-    def get_task_content(
-        task_id: str, kind: str = "transcript", offset: int = 0, max_chars: int = 3000
-    ) -> str:
-        return _run_tool(spec, ctx, limits, {
-            "task_id": task_id,
-            "kind": kind,
-            "offset": offset,
-            "max_chars": max_chars,
-        })
-
-
 _REGISTRARS = {
     "search_documents": _register_search,
     "submit_url_task": _register_submit_url,
-    "list_my_tasks": _register_list_tasks,
+    "query_tasks": _register_query_tasks,
     "diagnose_task": _register_diagnose,
     "request_file_upload": _register_request_upload,
     "draft_feedback": _register_draft_feedback,
     "retry_task": _register_retry_task,
     "get_my_quota": _register_quota,
     "export_result": _register_export,
-    "get_task_content": _register_task_content,
+    "update_my_settings": _register_update_settings,
+    "query_my_library": _register_query_library,
+    "query_my_feedback": _register_query_feedback,
+    "manage_note": _register_manage_note,
 }
 
 

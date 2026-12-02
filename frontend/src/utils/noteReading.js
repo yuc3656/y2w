@@ -220,8 +220,21 @@ export async function setNoteReading(patch) {
     .catch(() => {})))
 }
 
-/** 按档位加减字号，返回是否真的变了（到边界就返回 false，方便调用方放过快捷键）。 */
-export async function stepNoteReadingFont(delta) {
+/**
+ * 服务端已经改过阅读偏好时，只同步本地状态与缓存（**不再回写接口**）。
+ *
+ * 给站内助手用：update_my_settings 在服务端落库后，卡片带 client_apply 回来，
+ * 调用这里让阅读浮层下次打开就是新字号/行宽。与 theme.js 的 applyRemoteTheme 同构。
+ */
+export function applyRemoteNoteReading(patch) {
+  if (!patch || typeof patch !== 'object') return noteReadingState
+  const next = normalizeAll({ ...noteReadingState, ...patch })
+  Object.assign(noteReadingState, next)
+  writeCache()
+  return next
+}
+
+/** 按档位加减字号，返回是否真的变了（到边界就返回 false，方便调用方放过快捷键）。 */export async function stepNoteReadingFont(delta) {
   const index = fontStepIndex()
   const nextIndex = Math.min(FONT_STEPS.length - 1, Math.max(0, index + delta))
   if (nextIndex === index) return false
