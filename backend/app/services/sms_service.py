@@ -5,7 +5,7 @@
 
 import json
 import logging
-import random
+import secrets
 from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
@@ -20,7 +20,12 @@ SMS_CODE_EXPIRE_SECONDS = 300  # 5 分钟
 
 
 def _gen_code() -> str:
-    return "".join(str(random.randint(0, 9)) for _ in range(6))
+    """6 位数字验证码。
+
+    必须用 secrets：`random` 是进程全局状态，会被 SenseVoice 预加载时的
+    `random.seed(固定值)` 固定播种，届时验证码就变成可预测的固定序列。
+    """
+    return "".join(str(secrets.randbelow(10)) for _ in range(6))
 
 
 def _get_dypns_client():

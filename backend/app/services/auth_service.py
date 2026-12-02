@@ -1,7 +1,7 @@
 """认证服务 — 登录、注册、会话管理、游客创建"""
 
 import logging
-import random
+import secrets
 import string
 import uuid
 from datetime import datetime
@@ -21,8 +21,23 @@ MAX_SESSIONS = 8
 
 
 def _generate_guest_username() -> str:
-    """生成临时用户 username: guest_ + 6位随机串"""
-    suffix = "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
+    """生成临时用户 username: guest_ + 6 位随机串。
+
+    这里**必须用 secrets 而不是 random**：`random` 是进程级全局状态，
+    而 SenseVoice/funasr 在启动预加载（`preload_model()`）时会 `random.seed(固定值)`，
+    之后整个进程的 `random` 都跑同一条固定序列；每次重启都从头重放。
+
+    实测（2026-12 排查）：生产日志里 4 个多月累计 222 次
+    `Duplicate entry 'guest_xxx'`，只涉及 13 个名字，且这 13 个名字是
+    **同一串字符的不同偏移切片**（1wj693 / wj6936 / j6936l / 6936l0 …）——
+    因为每次重启时前面被 consume 的随机数个数会有几个字符的漂移。
+    结果是「新进程的前几次游客登录必然撞库 → 整批 500」，
+    表现为游客登录时好时坏、连点几次才成功。
+
+    `secrets.choice` 走 SystemRandom（`os.urandom`），不吃任何 seed。
+    """
+    alphabet = string.ascii_lowercase + string.digits
+    suffix = "".join(secrets.choice(alphabet) for _ in range(6))
     return f"guest_{suffix}"
 
 
@@ -46,10 +61,19 @@ def create_guest_user(db: Session, ip: Optional[str] = None) -> tuple[SysUser, s
     Returns:
         (user, token)
     """
-    for attempt in range(3):
+    max_attempts = 5
+    last_error: Optional[Exception] = None
+
+    for attempt in range(max_attempts):
         user_no = _get_next_user_no(db)
         username = _generate_guest_username()
         display_name = _generate_guest_display_name(user_no)
+
+        # 先查再插：用户名/编号冲突时给出可读日志，也少一次回滚
+        if db.query(SysUser.id).filter(SysUser.username == username).first():
+            last_error = None
+            logger.warning("游客用户名已存在，重试 (%s/%s): %s", attempt + 1, max_attempts, username)
+            continue
 
         user = SysUser(
             user_no=user_no,
@@ -62,12 +86,15 @@ def create_guest_user(db: Session, ip: Optional[str] = None) -> tuple[SysUser, s
         db.add(user)
         try:
             db.flush()
-        except IntegrityError:
+        except IntegrityError as exc:
+            # 并发场景下 user_no 也可能撞（max+1 不是原子操作），一并重试
             db.rollback()
-            if attempt < 2:
-                logger.warning(f"游客注册 username 冲突，重试 ({attempt + 1}/3): {username}")
-                continue
-            raise
+            last_error = exc
+            logger.warning(
+                "游客创建冲突 (%s/%s) username=%s user_no=%s: %s",
+                attempt + 1, max_attempts, username, user_no, str(exc.orig)[:200],
+            )
+            continue
 
         token = _create_session(db, user.user_no, ip)
         db.commit()
@@ -75,7 +102,8 @@ def create_guest_user(db: Session, ip: Optional[str] = None) -> tuple[SysUser, s
         logger.info(f"Guest user created: user_no={user.user_no}, username={username}")
         return user, token
 
-    raise BusinessException("游客注册失败，请稍后重试")
+    logger.error("游客创建连续失败 %s 次，最后一次错误: %s", max_attempts, last_error)
+    raise BusinessException("游客创建失败，请稍后再试", 503)
 
 
 def register_user(
