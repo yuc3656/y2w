@@ -634,9 +634,16 @@ try {
         check('[笔记] 点「编辑」进入编辑态', inEditor)
         const newErr = taskErrors.slice(beforeErr).filter(e => !/^(resource|requestfailed):/.test(e))
         check('[笔记] 编辑没有抛 JS 异常', newErr.length === 0, newErr.slice(0, 2).join(' | '))
+
+        // 没做任何改动时点「取消」必须直接退出编辑态（曾经毫无反应：
+        // confirmDiscard 在干净情况下只返回 true，不会调 discardChanges）
         await tpage.locator('.note-editor-state button', { hasText: '取消' }).first()
           .click({ timeout: 3000 }).catch(() => {})
-        await tpage.waitForTimeout(400)
+        await tpage.waitForTimeout(600)
+        const backToRead = await tpage.locator('.note-read-state').isVisible().catch(() => false)
+        const stillEditor = await tpage.locator('.note-editor-state').count()
+        check('[笔记] 无改动时「取消」能退出编辑态', backToRead && stillEditor === 0,
+          `阅读态=${backToRead} 残留编辑态=${stillEditor}`)
       }
 
       // 清理：只删自己刚种的那篇

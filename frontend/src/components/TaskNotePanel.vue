@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <section class="task-note-panel" v-loading="loading || saving || deleting">
     <div v-if="loadError" class="note-empty-state">
       <div class="note-empty-icon">!</div>
@@ -346,6 +346,14 @@ function startEditing() {
   draft.value = activeNote.value.content ?? ''
 }
 
+/**
+ * 只回答"能不能放弃"，**不保证**放弃动作一定执行：
+ * - 有未保存改动 → 弹确认，用户同意就顺手 discardChanges() 并返回 true；
+ * - 没有改动 → 直接返回 true，**不动任何状态**（没有东西可放弃）。
+ *
+ * 所以调用方如果还想"干净地退出编辑态"，必须自己补 discardChanges()，
+ * 见 cancelEditing()。别指望这个函数替你做。
+ */
 async function confirmDiscard() {
   if (!dirty.value) return true
   try {
@@ -385,9 +393,13 @@ function discardChanges() {
 }
 
 async function cancelEditing() {
-  if (await confirmDiscard()) {
-    // confirmDiscard 内部已调用 discardChanges
-  }
+  // 注意：confirmDiscard() 在**没有改动**时只返回 true，并不会调 discardChanges()
+  // （它只负责"要不要放弃"，真正放弃由脏分支自己做）。所以干净退出编辑态要在这里做，
+  // 否则"点开编辑又什么都没改，点取消"会毫无反应——实测过的坑。
+  if (!(await confirmDiscard())) return
+  // 脏分支里 confirmDiscard 已经 discard 过（editingNoteId 归 null），别重复执行：
+  // 重复执行会让"取消新建"把 activeNoteId 又跳一次。
+  if (editingNoteId.value !== null) discardChanges()
 }
 
 // --- 保存 ---

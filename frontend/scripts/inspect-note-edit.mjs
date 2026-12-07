@@ -73,6 +73,37 @@ if (editCount === 0) {
   await page.waitForTimeout(900)
   const after = await snapshot('点击编辑后')
   console.log('\n编辑态是否出现:', after.editorState)
+
+  // 路径 A：没改动 → 点取消应直接退出（曾经毫无反应）
+  await page.locator('.note-editor-state button', { hasText: '取消' }).first().click()
+  await page.waitForTimeout(600)
+  const clean = await snapshot('无改动点取消后')
+  console.log('→ 干净取消是否退出编辑态:', !clean.editorState && clean.readState)
+
+  // 路径 B：改动后 → 点取消应弹确认，确认后退出
+  await page.locator('.note-read-state button', { hasText: '编辑' }).first().click()
+  await page.waitForTimeout(700)
+  // md-editor-v3 用的是 CodeMirror 6（`.cm-content[contenteditable]`），不是 textarea，
+  // 所以只能点进去用键盘输入；对 textarea 做 fill 会静默失败、dirty 永远是 false。
+  const cm = page.locator('.note-md-editor .cm-content').first()
+  if (await cm.count()) {
+    await cm.click()
+    await page.keyboard.press('Control+End')
+    await page.keyboard.type('追加的一行改动')
+  } else {
+    console.log('!! 没找到 CodeMirror 编辑区，跳过有改动路径')
+  }
+  await page.waitForTimeout(500)
+  await page.locator('.note-editor-state button', { hasText: '取消' }).first().click()
+  await page.waitForTimeout(700)
+  const dialogVisible = await page.locator('.note-confirm-box').isVisible().catch(() => false)
+  console.log('→ 有改动点取消是否弹确认:', dialogVisible)
+  if (dialogVisible) {
+    await page.locator('.note-confirm-box button', { hasText: '放弃修改' }).first().click()
+    await page.waitForTimeout(700)
+    const dirty = await snapshot('确认放弃后')
+    console.log('→ 确认放弃是否退出编辑态:', !dirty.editorState && dirty.readState)
+  }
 }
 
 await page.screenshot({ path: '.verify/note-edit.png', fullPage: false })
