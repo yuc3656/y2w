@@ -587,6 +587,77 @@ try {
     }
     const jsErr = taskErrors.filter(e => !/^(resource|requestfailed):/.test(e))
     check('[桌面任务页] 无未捕获 JS 异常', jsErr.length === 0, jsErr.slice(0, 2).join(' | '))
+
+    /* ---- 笔记面板：点「编辑」必须真的进编辑态 ----
+     *
+     * 这个断言是为一个真实 bug 补的：笔记目录搬进阅读侧栏时，`closeCatalog()`
+     * 的定义被删了，但 5 个调用点留在原地。`startEditing()` 第一句就是它，
+     * 于是 ReferenceError 在设置编辑态之前抛出 —— 点「编辑」毫无反应，
+     * 而创建/删除因为状态先赋值，看起来"成功"。构建和原有断言全都发现不了。
+     */
+    const noteMarker = '# 自检笔记 VERIFY_UI'
+    const seeded = await tpage.evaluate(async ({ taskId, content }) => {
+      try {
+        const res = await fetch(`/api/tasks/${taskId}/note`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ content }),
+        })
+        if (!res.ok) return null
+        return await res.json()
+      } catch {
+        return null
+      }
+    }, { taskId: TASK_ID, content: noteMarker })
+
+    if (!seeded) {
+      check('[笔记] 能创建测试笔记', false, '接口调用失败，跳过后续断言')
+    } else {
+      const noteTab = tpage.locator('.view-mode-tab', { hasText: '笔记' }).first()
+      if (await noteTab.count()) {
+        await noteTab.click()
+        await tpage.waitForTimeout(1000)
+      }
+      await tpage.locator('.task-note-panel button', { hasText: '重新加载' }).first()
+        .click({ timeout: 3000 }).catch(() => {})
+      await tpage.waitForTimeout(800)
+
+      const editBtn = tpage.locator('.note-read-state button', { hasText: '编辑' }).first()
+      const hasEdit = (await editBtn.count()) > 0
+      check('[笔记] 阅读态出现「编辑」按钮', hasEdit)
+      if (hasEdit) {
+        const beforeErr = taskErrors.length
+        await editBtn.click()
+        await tpage.waitForTimeout(900)
+        const inEditor = await tpage.locator('.note-editor-state').isVisible().catch(() => false)
+        check('[笔记] 点「编辑」进入编辑态', inEditor)
+        const newErr = taskErrors.slice(beforeErr).filter(e => !/^(resource|requestfailed):/.test(e))
+        check('[笔记] 编辑没有抛 JS 异常', newErr.length === 0, newErr.slice(0, 2).join(' | '))
+        await tpage.locator('.note-editor-state button', { hasText: '取消' }).first()
+          .click({ timeout: 3000 }).catch(() => {})
+        await tpage.waitForTimeout(400)
+      }
+
+      // 清理：只删自己刚种的那篇
+      const removed = await tpage.evaluate(async ({ taskId }) => {
+        try {
+          const res = await fetch(`/api/tasks/${taskId}/note`, { credentials: 'include' })
+          if (!res.ok) return false
+          const data = await res.json()
+          const mine = (data.notes || []).find(n => (n.content || '').includes('自检笔记 VERIFY_UI'))
+          if (!mine) return false
+          const del = await fetch(`/api/tasks/${taskId}/note/${mine.note_id}?version=${mine.version}`, {
+            method: 'DELETE',
+            credentials: 'include',
+          })
+          return del.ok || del.status === 204
+        } catch {
+          return false
+        }
+      }, { taskId: TASK_ID })
+      check('[笔记] 测试笔记已清理', removed === true)
+    }
     await tpage.screenshot({ path: shot('desktop-task.png') })
     await tctx.close()
     } catch (err) {

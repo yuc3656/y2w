@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <section class="task-note-panel" v-loading="loading || saving || deleting">
     <div v-if="loadError" class="note-empty-state">
       <div class="note-empty-icon">!</div>
@@ -316,7 +316,6 @@ async function switchNote(noteId) {
   creatingNew.value = false
   draft.value = ''
   activeNoteId.value = noteId
-  closeCatalog()
 }
 
 // --- 创建空白笔记（不自动保存，进入编辑态等用户操作） ---
@@ -338,13 +337,11 @@ function doCreateBlank() {
   editingNoteId.value = '__new__'
   activeNoteId.value = '__new__'
   draft.value = ''
-  closeCatalog()
 }
 
 // --- 编辑 ---
 function startEditing() {
   if (!activeNote.value?.can_edit) return
-  closeCatalog()
   editingNoteId.value = activeNoteId.value
   draft.value = activeNote.value.content ?? ''
 }
@@ -468,7 +465,6 @@ async function removeActiveNote() {
     } else {
       activeNoteId.value = null
     }
-    closeCatalog()
     ElMessage.success('笔记已删除')
   } catch (error) {
     if (error.code === 'NOTE_VERSION_CONFLICT') {
@@ -538,7 +534,6 @@ async function handleImport(event) {
   editingNoteId.value = '__new__'
   activeNoteId.value = '__new__'
   draft.value = content
-  closeCatalog()
 }
 
 // --- 下载 ---
