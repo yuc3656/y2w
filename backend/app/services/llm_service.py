@@ -21,6 +21,7 @@ from app.services.language_service import (
     is_language_drift,
     language_directive,
 )
+from app.services.optimization_guard import looks_like_meta_comment
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +67,24 @@ class ChatCompletionResult:
 
 class LLMCompletionTruncatedError(RuntimeError):
     """模型多次达到服务端输出上限，无法生成完整文本。"""
+
+
+class LLMOutputUnusableError(RuntimeError):
+    """模型没有产出正文，只回了对原文的说明/索取素材。
+
+    抛给调用方是刻意的：两个调用点都把优化文本当**可选**结果（失败只记日志、
+    不写 optimized.txt），所以这里宁可不产出文件，也不要把一句"请提供有效语音内容"
+    当成用户文档的正文存下来、再导出进 Markdown。
+    """
+
+
+# 一个语义段最多允许的请求数（含截断递归拆分的所有子请求）。
+# 语义段已被 `optimization_segment_target_chars`（9000 字）切好，而输出上限 8192 tokens
+# 足够覆盖 9000 字正文——所以一次截断之后按语义边界一分为三（每组约 4500 字）必然够用，
+# 真实场景最多 4 个请求。出现第 12 个请求只可能是模型在膨胀或退化：实测一段 7057 字的
+# 纯噪声转写会让模型一直重复语气词撞满 max_tokens，再拆再撞；没有这个上限，
+# 6 层拆分最坏会扇出上百个请求、几十万 token。
+MAX_REQUESTS_PER_SEGMENT = 12
 
 
 class LLMTextService:
@@ -270,6 +289,8 @@ class LLMTextService:
         tag: str,
         kind: str,
         split_depth: int = 0,
+        allow_split_retry: bool = True,
+        budget: Optional[dict] = None,
     ) -> str:
         """对一段原文做「输出长度需覆盖输入全文」的编辑（优化）。
 
@@ -277,7 +298,22 @@ class LLMTextService:
         上限（如 8192）而被静默截断。因此一旦 finish_reason 表示截断，
         就丢弃这份半截结果、按语义边界缩小原文重试，
         绝不把残缺文本当作成功结果返回给调用方。
+
+        `allow_split_retry=False` 用于"重试性"调用（正文重做）：那是第二意见，
+        不该再沿截断分支递归拆分。
+
+        `budget` 是整段共享的请求计数（每次顶层调用新建），用来兜住退化输入把
+        递归拆分放大成上百次请求，见 `MAX_REQUESTS_PER_SEGMENT`。
         """
+        if budget is None:
+            budget = {"requests": 0}
+        budget["requests"] += 1
+        if budget["requests"] > MAX_REQUESTS_PER_SEGMENT:
+            raise LLMCompletionTruncatedError(
+                f"Truncation retry budget exhausted for {segment_label}: "
+                f"{budget['requests']} requests, input_len={len(text)}"
+            )
+
         user_prompt = (
             f"以下是完整转写中的{segment_label}。{instruction}"
             "不要添加段号、说明、开场语或结尾语。\n\n"
@@ -289,7 +325,7 @@ class LLMTextService:
                 raise RuntimeError(f"LLM returned empty {kind} for {segment_label}")
             return result.content.strip()
 
-        if split_depth >= 6 or len(text) < 1200:
+        if not allow_split_retry or split_depth >= 6 or len(text) < 1200:
             raise LLMCompletionTruncatedError(
                 f"LLM output remained truncated for {segment_label}: "
                 f"finish_reason={result.finish_reason}, input_len={len(text)}"
@@ -323,6 +359,8 @@ class LLMTextService:
                     tag,
                     kind,
                     split_depth + 1,
+                    allow_split_retry,
+                    budget,
                 )
             )
         return "\n\n".join(completed_segments)
@@ -333,6 +371,7 @@ class LLMTextService:
         text: str,
         segment_label: str,
         split_depth: int = 0,
+        allow_split_retry: bool = True,
     ) -> str:
         """优化一个语义段；若服务端截断，则丢弃半截输出并缩小原文后重试。"""
         return await self._edit_whole_text(
@@ -343,7 +382,62 @@ class LLMTextService:
             tag="待优化正文",
             kind="optimization",
             split_depth=split_depth,
+            allow_split_retry=allow_split_retry,
         )
+
+    async def _guard_meta_comment(
+        self,
+        system_prompt: str,
+        source_text: str,
+        optimized_text: str,
+        segment_label: str,
+    ) -> Optional[str]:
+        """输出若是"评价原文"而不是正文，就明确要求出正文再试一次；仍不行返回 None。
+
+        返回 None 表示这一段没有可用正文。丢掉它比把一句"请提供有效语音内容"写进
+        `optimized.txt` 好得多——调用方据此不生成结果文件，前端直接不显示「优化文本」标签。
+        判据见 `optimization_guard.py`（纯函数，不调模型）。
+        """
+        if not looks_like_meta_comment(optimized_text):
+            return optimized_text
+
+        logger.warning(
+            "Optimized segment is a meta comment for %s: %r",
+            segment_label,
+            optimized_text[:80],
+        )
+        retry_prompt = (
+            f"{system_prompt}\n\n"
+            "【重要】待处理的是语音识别直接产出的原始结果，允许混乱、重复、缺标点。"
+            "请把其中能辨认的内容整理成正文并直接输出；"
+            "不要评价原文的质量，不要说明你做了什么，不要提建议，不要要求用户补充素材。"
+            "即使原文很零碎，也要输出你整理出的那部分内容，不要输出任何解释。"
+        )
+        try:
+            retried = await self._optimize_segment(
+                retry_prompt,
+                source_text,
+                f"{segment_label}（正文重试）",
+                # 只给一次机会：重试性调用不再沿截断分支递归拆分，否则纯噪声转写会让模型
+                # 一直重复到撞满 max_tokens，一次重试被放大成十几次请求
+                allow_split_retry=False,
+            )
+        except Exception as exc:  # noqa: BLE001 - 重试失败不该让整篇优化失败
+            logger.warning(
+                "Meta-comment retry failed for %s, dropping segment: %s",
+                segment_label,
+                exc,
+            )
+            return None
+
+        if looks_like_meta_comment(retried):
+            logger.warning(
+                "Segment %s still returned only an explanation, dropping it: %r",
+                segment_label,
+                retried[:80],
+            )
+            return None
+        return retried
 
     async def _guard_segment_language(
         self,
@@ -503,6 +597,7 @@ class LLMTextService:
         )
 
         optimized_segments = []
+        dropped_segments = 0
         for index, source_segment in enumerate(source_segments, start=1):
             segment_label = f"第 {index}/{len(source_segments)} 个语义段"
             optimized_segment = await self._optimize_segment(
@@ -510,6 +605,16 @@ class LLMTextService:
                 source_segment,
                 segment_label,
             )
+            optimized_segment = await self._guard_meta_comment(
+                system_prompt,
+                source_segment,
+                optimized_segment,
+                segment_label,
+            )
+            if optimized_segment is None:
+                # 这一段模型只肯评价原文（典型是整段乱码），丢掉比把解释当正文好。
+                dropped_segments += 1
+                continue
             optimized_segment = await self._guard_segment_language(
                 system_prompt,
                 source_segment,
@@ -522,6 +627,19 @@ class LLMTextService:
                     segment_label,
                 )
             optimized_segments.append(optimized_segment)
+
+        if not optimized_segments:
+            raise LLMOutputUnusableError(
+                f"LLM produced no usable body for any of the {len(source_segments)} "
+                f"segment(s) (dropped={dropped_segments}); "
+                "every segment came back as an explanation about the transcript"
+            )
+        if dropped_segments:
+            logger.warning(
+                "Dropped %s/%s segment(s) whose output only described the transcript",
+                dropped_segments,
+                len(source_segments),
+            )
         optimized_text = "\n\n".join(optimized_segments)
         logger.info(
             f"Text optimization completed, type={transcript_type}, input_len={len(raw_text)}, "
@@ -533,16 +651,69 @@ class LLMTextService:
         """
         根据转写文本生成智能标题
 
+        标题语言跟随原文：英文转写出英文标题，日文/韩文同理。判定成 mixed 或判不出来时
+        仍出中文标题——中文技术转写里夹满英文术语会被判成 mixed，而这类文档的用户
+        期待的就是中文标题，不能让两三个英文标识符把标题语言拽走。
+
         Args:
             text: 原始转写文本
 
         Returns:
-            不超过30字的中文摘要标题
+            与原文同语言的摘要标题
         """
         if not text.strip():
             return ""
 
-        system_prompt = (
+        source_script = detect_script(text)
+        system_prompt = self._title_system_prompt(source_script)
+
+        result = await self._chat_completion(system_prompt, text)
+        title = result.content.strip().strip('"\'').strip()
+        title = self._truncate_title(title, source_script)
+        logger.info(
+            "Smart title generated: '%s', input_len=%s, language=%s",
+            title,
+            len(text),
+            source_script,
+        )
+        return title
+
+    @staticmethod
+    def _title_system_prompt(source_script: Optional[str]) -> str:
+        """按原文语言拼标题提示词。只有判得准的语言才跟随，其余一律中文。"""
+        if source_script == "en":
+            return (
+                "You write concise titles. Read the speech transcript below and produce one "
+                "short English title that captures its core topic.\n"
+                "Rules:\n"
+                "1. At most 12 words\n"
+                "2. Highlight the core subject, not the recording itself\n"
+                "3. No quotation marks or wrapping punctuation\n"
+                "4. Output the title only, with no preamble or explanation\n"
+                "5. Write it in English, in the transcript's own language. Never translate "
+                "into Chinese."
+            )
+        if source_script == "ja":
+            return (
+                "你是一个标题生成助手。请根据以下语音转写文本，生成一段简洁的日文标题，"
+                "概括文本的核心主题。要求：\n"
+                "1. 标题不超过30个字\n"
+                "2. 突出文本的核心内容或主题\n"
+                "3. 不要使用引号或其他标点包裹\n"
+                "4. 直接输出标题，不要加任何说明或前缀\n"
+                "5. 必须用日文输出，与原文语言一致，不要翻译成中文"
+            )
+        if source_script == "ko":
+            return (
+                "你是一个标题生成助手。请根据以下语音转写文本，生成一段简洁的韩文标题，"
+                "概括文本的核心主题。要求：\n"
+                "1. 标题不超过30个字\n"
+                "2. 突出文本的核心内容或主题\n"
+                "3. 不要使用引号或其他标点包裹\n"
+                "4. 直接输出标题，不要加任何说明或前缀\n"
+                "5. 必须用韩文输出，与原文语言一致，不要翻译成中文"
+            )
+        return (
             "你是一个标题生成助手。请根据以下语音转写文本，生成一段简洁的中文标题，"
             "概括文本的核心主题。要求：\n"
             "1. 标题不超过30个字\n"
@@ -551,10 +722,13 @@ class LLMTextService:
             "4. 直接输出标题，不要加任何说明或前缀"
         )
 
-        result = await self._chat_completion(system_prompt, text)
-        title = result.content.strip().strip('"\'').strip()
-        # 截断保护，防止超长标题
-        if len(title) > 50:
-            title = title[:50]
-        logger.info(f"Smart title generated: '{title}', input_len={len(text)}")
+    @staticmethod
+    def _truncate_title(title: str, source_script: Optional[str]) -> str:
+        """超长保护。英文按单词边界裁，避免把标题截成半个单词。"""
+        limit = 120 if source_script == "en" else 50
+        if len(title) <= limit:
+            return title
+        title = title[:limit].rstrip()
+        if source_script == "en" and " " in title:
+            title = title.rsplit(" ", 1)[0].rstrip(" ,;:-")
         return title
