@@ -15,6 +15,12 @@ from typing import Optional
 import httpx
 
 from app.config import settings
+from app.services.language_service import (
+    detect_script,
+    foreign_script_ratio,
+    is_language_drift,
+    language_directive,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -237,7 +243,8 @@ class LLMTextService:
             len(normalized),
         )
         result = await self._chat_completion(
-            "你是对话文本格式校正器。只能调整换行，禁止增删、改写、概括任何文字。"
+            "你是对话文本格式校正器。只能调整换行，禁止增删、改写、概括、翻译任何文字，"
+            "必须逐字保留原文语言（原文是英文就输出英文，不要翻成中文）。"
             "识别说话轮次、问答切换和发言转换，每个说话轮次单独成段，段落之间保留一个空行。"
             "禁止添加说话人姓名、编号、引号、标题或说明，直接输出完整正文。",
             normalized,
@@ -332,11 +339,66 @@ class LLMTextService:
             system_prompt,
             text,
             segment_label,
-            instruction="只整理并输出本段正文，",
+            instruction="只整理并输出本段正文、保持原文语言不要翻译，",
             tag="待优化正文",
             kind="optimization",
             split_depth=split_depth,
         )
+
+    async def _guard_segment_language(
+        self,
+        system_prompt: str,
+        source_text: str,
+        optimized_text: str,
+        segment_label: str,
+    ) -> str:
+        """段落级语言复核：输出明显跑到另一种语言时，带更强约束重做一次。
+
+        提示词里的语言规则是第一道闸，但模型仍可能把某一段"顺手"译掉——用户实际撞见的
+        就是同一篇正文里一段中文一段英文。这里在本地判一次语言（纯字符占比，不调模型），
+        只在真的跑偏时重做，正常情况零成本。
+
+        重做失败或仍跑偏都只是记 warning 并保留手头这份结果：语言不一致是可读性问题，
+        不值得让整篇任务因为一个启发式判定而失败。
+        """
+        source_script = detect_script(source_text)
+        if not is_language_drift(source_script, optimized_text):
+            return optimized_text
+
+        logger.warning(
+            "Optimized segment language drifted for %s: source=%s, foreign_ratio=%.2f, "
+            "retrying once with stricter directive",
+            segment_label,
+            source_script,
+            foreign_script_ratio(source_script, optimized_text),
+        )
+        retry_prompt = (
+            f"{system_prompt}\n\n"
+            "【语言复核】上一版输出把部分内容写成了另一种语言，这是错误的。"
+            f"{language_directive(source_script)}"
+            "这一次请重新输出本段正文，逐句沿用原文语言，只改标点、词句和分段，不要翻译任何一句。"
+        )
+        try:
+            retried = await self._optimize_segment(
+                retry_prompt,
+                source_text,
+                f"{segment_label}（语言复核）",
+            )
+        except Exception as exc:
+            logger.warning(
+                "Language retry failed for %s, keeping first output: %s",
+                segment_label,
+                exc,
+            )
+            return optimized_text
+
+        if is_language_drift(source_script, retried):
+            logger.warning(
+                "Language drift persisted for %s after retry: foreign_ratio=%.2f",
+                segment_label,
+                foreign_script_ratio(source_script, retried),
+            )
+        return retried
 
     async def detect_transcript_type(self, raw_text: str) -> str:
         """识别转写的主要内容类型，失败时回退到混合类型。"""
@@ -406,10 +468,18 @@ class LLMTextService:
 
         transcript_type = await self.detect_transcript_type(raw_text)
         type_name, type_rule = TRANSCRIPT_TYPE_RULES[transcript_type]
+        source_script = detect_script(raw_text)
         system_prompt = (
             "你是专业的语音转写编辑。请把原始转写整理成忠实、自然、易读的正文。\n"
             f"已识别的转写类型：{type_name}。\n"
             f"类型专项规则：{type_rule}\n\n"
+            "语言规则（最高优先级，优先于以下所有规则）：\n"
+            f"1. {language_directive(source_script)}\n"
+            "2. 不要翻译。原文是英文就整篇英文，原文是中文就整篇中文，原文本身就中英混排就"
+            "按各段原本的语言保持原样；这套规则是用中文写的，但它只描述怎么改，"
+            "不决定输出用什么语言。\n"
+            "3. 专有名词、产品名、人名、代码、命令、参数保留原文写法；原文本来就夹着的外语词"
+            "（例如中文里的英文术语）照原样保留，不要为了统一语言去翻译、音译或删除它们。\n\n"
             "通用编辑规则：\n"
             "1. 保留原文的事实、观点、顺序、数字、专有名词、案例、步骤和结论，不要总结或省略有效内容。\n"
             "2. 修正明显的语音识别错误和标点，适度清理无意义的语气词、口头禅及紧邻重复，"
@@ -438,6 +508,12 @@ class LLMTextService:
             optimized_segment = await self._optimize_segment(
                 system_prompt,
                 source_segment,
+                segment_label,
+            )
+            optimized_segment = await self._guard_segment_language(
+                system_prompt,
+                source_segment,
+                optimized_segment,
                 segment_label,
             )
             if transcript_type == "dialogue":
