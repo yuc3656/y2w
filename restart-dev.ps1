@@ -8,8 +8,6 @@ $BackendDir = Join-Path $ProjectRoot "backend"
 $FrontendDir = Join-Path $ProjectRoot "frontend"
 $DevBackendPort = 8001
 $DevFrontendPort = 3001
-$SearchWslDistro = if ($env:Y2W_SEARCH_WSL_DISTRO) { $env:Y2W_SEARCH_WSL_DISTRO } else { "Ubuntu-24.04" }
-$SearchUrl = if ($env:Y2W_SEARCH_URL) { $env:Y2W_SEARCH_URL.TrimEnd('/') } else { "http://127.0.0.1:7700" }
 # Only clean dev ports, never touch production (3000)
 $DevPorts = @(8001, 3001)
 
@@ -37,17 +35,7 @@ Write-Host "  Y2W Dev Environment Restart" -ForegroundColor Cyan
 Write-Host "  Production (port 3000) will NOT be affected" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
 
-# --- Ensure Meilisearch in WSL is running ---
-Write-Host "[0/4] Ensuring Meilisearch is running..." -ForegroundColor Yellow
-try {
-    wsl.exe -d $SearchWslDistro -u root -- systemctl start meilisearch
-    $searchHealth = Invoke-WebRequest -Uri "$SearchUrl/health" -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop
-    if ($searchHealth.StatusCode -eq 200) {
-        Write-Host "  Meilisearch ready: $SearchUrl" -ForegroundColor Green
-    }
-} catch {
-    Write-Host "  [WARNING] Meilisearch unavailable; document search will be disabled." -ForegroundColor Yellow
-}
+& "$ProjectRoot\native-services.ps1" -Backend $BackendDir
 
 # --- 1. Kill all dev processes and wait for ports to be truly free ---
 Write-Host "[1/4] Cleaning dev ports ($($DevPorts -join ', '))..." -ForegroundColor Yellow

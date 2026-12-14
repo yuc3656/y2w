@@ -256,7 +256,13 @@ npm install
 
 开发环境由 Vite 将 `/api` 代理到 8001。后端未启用 `--reload`；修改 Python 代码后请再次运行 `restart-dev.ps1`，这可规避 Windows/Python 3.14 下子进程虚拟环境继承异常。
 
-`restart-dev.ps1`、`restart-prod.ps1` 和 `release.ps1` 会尝试启动 WSL `Ubuntu-24.04` 中的 `meilisearch.service` 并检查 `7700` 健康状态。首次部署或需要修复索引时执行：
+本机通过 Windows 登录启动项调用本地 `start-services.bat` 和 `restart-prod.ps1`。MySQL 8.0.46 与 Meilisearch 1.50.0 由 `native-services.ps1` 以当前用户身份启动，分别监听 `127.0.0.1:3306` 和 `127.0.0.1:7700`，无需启动 WSL。注销用户会停止这些进程。原始文件和结果仍位于 `D:\d-work\data`。
+
+- `D:\d-work\services` 保存原生程序。`D:\d-work\database` 下的 `my.ini`、`mysql`、`meilisearch\data.ms` 是生产配置与存储。启动器只接管已恢复的实例，缺少数据或端口归属异常时停止启动。先恢复数据库与搜索 dump，再启动应用。
+- `.\native-services.ps1 -CheckOnly` 验证监听进程、数据库目录及索引访问。要用当前生产配置检查，追加 `-Backend ".\release\packages\$((Get-Content release\current.txt -Raw).Trim())\backend"`。生产从冻结包的配置加载连接参数。
+- 开发和生产不要同时对同一个数据库运行索引消费者。迁移时先停写，再校验数据库备份及搜索 dump。切换后旧库不再更新。回退数据库前先备份 Windows 端并同步切换后的增量，避免丢失新数据。
+
+首次部署或需要修复索引时，在没有增量消费者运行的情况下执行：
 
 ```powershell
 Set-Location backend
@@ -297,7 +303,6 @@ YAML 支持两种占位符：
 | `Y2W_SERVER_PORT` | 开发 `8001`，生产 `3000` | 后端端口，也决定日志文件名和 Cookie 名 |
 | `Y2W_STORAGE_BASE_PATH` | 自定义目录 | 上传、音频、结果和反馈附件的根目录 |
 | `Y2W_SEARCH_URL` | `http://127.0.0.1:7700` | Meilisearch 服务地址 |
-| `Y2W_SEARCH_WSL_DISTRO` | `Ubuntu-24.04` | 重启与发布脚本用于启动搜索服务的 WSL 发行版 |
 | `Y2W_SEARCH_API_KEY` | 本地开发密钥 | Meilisearch 鉴权密钥，生产环境必须替换为随机强密钥 |
 | `Y2W_SEARCH_INDEX_NAME` | `document_search_v1` | 文档全文搜索索引名称 |
 | `Y2W_SEARCH_INDEX_POLL_SECONDS` | `1` | 队列空闲时等待的秒数 |
@@ -345,7 +350,7 @@ YAML 支持两种占位符：
 .\release.ps1
 ```
 
-该脚本构建前端、冻结后端发布包并重启 3000 端口生产服务。`restart-prod.ps1` 只重启已有冻结包，不会带上尚未发布的源码改动。
+该脚本构建前端、冻结后端发布包并重启 3000 端口生产服务。使用 `.\release.ps1 -PrepareOnly` 可以只准备新包。确认没有在途任务后，用 `.\restart-prod.ps1 -Version <包目录名>` 启用指定版本。只有进程归属、健康接口和共享文档库查询均通过才更新 `release/current.txt`。失败时需检查 3000 端口实际进程和日志，指针只代表最后验证成功的版本。直接运行 `.\restart-prod.ps1` 重新启动指针指向的冻结包。
 
 ## 数据、文件与结果
 

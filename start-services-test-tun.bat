@@ -1,11 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 
-set "WSL_DISTRO=Ubuntu-24.04"
-set "MYSQL_HOST=127.0.0.1"
-set "MYSQL_PORT=3306"
-set "IKUU_PROXY_HOST=127.0.0.1"
-set "IKUU_PROXY_PORT=7890"
 set "FRPC_HOST=8.154.36.10"
 set "FRPC_PORT=7000"
 
@@ -70,83 +65,10 @@ if errorlevel 1 (
     echo   frpc is already running.
 )
 
-echo [2.5/5] Checking WSL route for TUN hijack...
-set "TUN_FLAG="
-set "ROUTE_LINE="
-wsl -d %WSL_DISTRO% -u root -- sh -c "ip route show default 2>/dev/null | grep '192\.168' | head -1" > "%TEMP%\y2w_route_check.txt" 2>nul
-set /p ROUTE_LINE=<"%TEMP%\y2w_route_check.txt"
-del "%TEMP%\y2w_route_check.txt" >nul 2>&1
-if defined ROUTE_LINE (
-    echo   TUN hijack detected: !ROUTE_LINE!
-    set "TUN_FLAG=1"
-) else (
-    echo   WSL route normal.
-)
-
-echo [3/5] Waiting for iKuuuVPN proxy...
-set /a VPN_TRIES=0
-:wait_vpn
-if defined TUN_FLAG (
-    echo   TUN hijack detected -^> skip VPN wait, proxy unreachable under TUN.
-    goto vpn_done
-)
-set /a VPN_TRIES+=1
-call :tcp_check "%IKUU_PROXY_HOST%" "%IKUU_PROXY_PORT%" 1500
-if errorlevel 1 (
-    if !VPN_TRIES! GEQ 100 (
-        echo   WARNING: iKuuuVPN proxy %IKUU_PROXY_HOST%:%IKUU_PROXY_PORT% is still unavailable after 5 minutes.
-        echo   WSL network may not work correctly. Continuing anyway...
-        goto vpn_done
-    )
-    echo   VPN proxy not ready yet, waiting... ^(!VPN_TRIES!/100^)
-    powershell -NoProfile -Command "Start-Sleep -Seconds 3"
-    goto wait_vpn
-)
-echo   iKuuuVPN proxy is available.
-:vpn_done
-
-echo [4/5] Restarting WSL and MySQL...
-echo [TEST] wsl --shutdown SKIPPED
-powershell -NoProfile -Command "Start-Sleep -Seconds 3"
-set /a WSL_TRIES=0
-:wsl_retry
-set /a WSL_TRIES+=1
-echo   Starting WSL attempt !WSL_TRIES!/5...
-powershell -NoProfile -Command "Start-Process -WindowStyle Hidden -FilePath 'wsl.exe' -ArgumentList '-d','%WSL_DISTRO%','--exec','/usr/bin/sleep','infinity'"
-powershell -NoProfile -Command "Start-Sleep -Seconds 8"
-wsl -d %WSL_DISTRO% -u root -- true >nul 2>&1
-if errorlevel 1 (
-    if !WSL_TRIES! LSS 5 (
-        echo   WSL not responding, retrying...
-        goto wsl_retry
-    )
-    echo   ERROR: WSL failed to start after 5 attempts.
-    exit /b 1
-)
-echo   WSL is up.
-
-wsl -d %WSL_DISTRO% -u root -- systemctl start mysql
-if errorlevel 1 (
-    echo   ERROR: Failed to start MySQL inside WSL.
-    exit /b 1
-)
-
-set /a MYSQL_TRIES=0
-:wait_mysql
-set /a MYSQL_TRIES+=1
-
-call :tcp_check "%MYSQL_HOST%" "%MYSQL_PORT%" 1000
-if errorlevel 1 (
-    if !MYSQL_TRIES! GEQ 20 (
-        echo   ERROR: MySQL did not become reachable at %MYSQL_HOST%:%MYSQL_PORT%.
-        exit /b 1
-    )
-    echo   MySQL not ready yet, waiting... ^(!MYSQL_TRIES!/20^)
-    powershell -NoProfile -Command "Start-Sleep -Seconds 1"
-    goto wait_mysql
-)
-echo   MySQL is reachable from Windows at %MYSQL_HOST%:%MYSQL_PORT%.
-
+echo [3/5] Checking Windows dependencies...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0native-services.ps1" -CheckOnly
+if errorlevel 1 exit /b 1
+echo [4/5] Windows dependencies are healthy.
 echo [5/5] Starting Y2W server from the latest release...
 echo [TEST] restart-prod.ps1 SKIPPED
 if errorlevel 1 (
