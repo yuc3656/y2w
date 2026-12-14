@@ -3,11 +3,11 @@
 import logging
 
 import pymysql
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker, Session
 
 from app.config import settings
-from app.models import Base
+from app.models import Base, SearchJob, TaskQuota
 from app.models.user import SysUser, SysUserSession, UserType, UserStatus
 
 logger = logging.getLogger(__name__)
@@ -523,10 +523,52 @@ def _migrate_task_note_multi(db_conf):
         logger.error(f"task_note 多笔记迁移失败: {e}")
 
 
+def ensure_task_execution_schema(bind):
+    """仅追加结构。MySQL DDL 隐式提交，中途退出后可重复运行。"""
+    TaskQuota.__table__.create(bind, checkfirst=True)
+    inspector = inspect(bind)
+    if bind.dialect.name == "mysql":
+        for name in ("transcribe_task", "sys_user", "user_quota", "task_quota"):
+            if inspector.get_table_options(name).get("mysql_engine", "").lower() != "innodb":
+                raise RuntimeError(f"{name} 需要 InnoDB 才能支持任务行锁和原子结算，请先核对表结构")
+    ledger = {col["name"]: col for col in inspector.get_columns("task_quota")}
+    primary_key = inspector.get_pk_constraint("task_quota")["constrained_columns"]
+    if primary_key != ["task_id", "attempt_no"]:
+        raise RuntimeError("task_quota 结构不兼容，请检查迁移")
+    for column in TaskQuota.__table__.columns:
+        actual = ledger.get(column.name)
+        if (not actual or actual["nullable"] or actual["type"].python_type != column.type.python_type
+                or getattr(actual["type"], "length", 0) < getattr(column.type, "length", 0)):
+            raise RuntimeError(f"task_quota.{column.name} 结构不兼容，请检查迁移")
+    columns = {col["name"]: col for col in inspector.get_columns("transcribe_task")}
+    if "attempt_no" not in columns:
+        with bind.begin() as conn:
+            conn.execute(text("ALTER TABLE transcribe_task ADD COLUMN attempt_no INT NOT NULL DEFAULT 1"))
+        logger.info("已添加 transcribe_task.attempt_no，历史任务保留为第 1 轮")
+    elif (columns["attempt_no"]["nullable"] or columns["attempt_no"]["type"].python_type is not int
+          or str(columns["attempt_no"]["default"]).strip("'") != "1"):
+        raise RuntimeError("transcribe_task.attempt_no 结构不兼容，请检查迁移")
+
+
+def ensure_search_job_schema(bind):
+    """索引入队依赖复合主键和事务。发现同名旧表时只报错，不尝试转换数据。"""
+    SearchJob.__table__.create(bind, checkfirst=True)
+    inspector = inspect(bind)
+    name = SearchJob.__tablename__
+    columns = {c["name"] for c in inspector.get_columns(name)}
+    if (not set(SearchJob.__table__.columns.keys()) <= columns
+            or inspector.get_pk_constraint(name)["constrained_columns"] != ["kind", "target"]):
+        raise RuntimeError("search_job 结构不兼容，请核对索引队列表")
+    if bind.dialect.name == "mysql" and inspector.get_table_options(name).get("mysql_engine", "").lower() != "innodb":
+        raise RuntimeError("search_job 需要 InnoDB 才能与业务数据一起提交")
+
+
 def init_db():
     """初始化数据库，自动创建库和表，并迁移新增列"""
     _ensure_database_exists()
     Base.metadata.create_all(bind=engine)
+    ensure_task_execution_schema(engine)
+    ensure_search_job_schema(engine)
     _ensure_columns_exist()
     _init_top_account()
     _migrate_legacy_tasks()

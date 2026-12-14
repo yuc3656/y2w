@@ -9,7 +9,10 @@ import json
 import logging
 import re
 import uuid
+import shutil
+from contextlib import suppress
 from datetime import datetime
+from tempfile import TemporaryDirectory
 from pathlib import Path
 from typing import Optional
 
@@ -22,24 +25,19 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.database import SessionLocal
 from app.models.task import TranscribeTask, TaskStatus, TaskType
-from app.models.user import SysUser, UserType
+from app.services.task_execution import Attempt, AttemptStopped
 from app.exceptions import BusinessException, safe_error_hint
 from app.services.audio_service import (
-    extract_audio, is_video_file, get_media_duration,
+    extract_audio, get_media_duration,
     split_audio, CHUNK_DURATION,
 )
 from app.services.asr_service import get_asr_service
 from app.services.llm_service import LLMTextService
 from app.services.video_extractor_service import (
-    extract_video_from_url, is_supported_url, extract_video_id,
+    extract_video_from_url, extract_video_id,
 )
 from app.services.oss_service import download_to_local, delete_object
-from app.services.quota_service import (
-    check_user_quota_for_duration, consume_quota,
-)
-from app.services.document_search_service import delete_search_task, sync_search_task
 
 logger = logging.getLogger(__name__)
 
@@ -67,71 +65,7 @@ def _get_task_semaphore() -> asyncio.BoundedSemaphore:
     return _task_semaphore
 
 
-def _mark_task_queued(task_id: str) -> bool:
-    """将待处理任务原子地转为排队状态；返回是否应继续调度。"""
-    db = SessionLocal()
-    try:
-        updated = db.query(TranscribeTask).filter(
-            TranscribeTask.task_id == task_id,
-            TranscribeTask.status == TaskStatus.PENDING,
-        ).update(
-            {
-                TranscribeTask.status: TaskStatus.QUEUED,
-                TranscribeTask.updated_at: datetime.now(),
-            },
-            synchronize_session=False,
-        )
-        db.commit()
-        if updated != 1:
-            logger.info(f"[{task_id}] 排队前任务不存在、已取消或已被调度，跳过")
-            return False
-        logger.info(f"[{task_id}] 状态更新为 QUEUED（排队中）")
-        return True
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
-
-
-def _touch_queued_task(task_id: str) -> bool:
-    """刷新排队任务心跳；任务已取消或状态已变化时返回 False。"""
-    db = SessionLocal()
-    try:
-        updated = db.query(TranscribeTask).filter(
-            TranscribeTask.task_id == task_id,
-            TranscribeTask.status == TaskStatus.QUEUED,
-        ).update(
-            {TranscribeTask.updated_at: datetime.now()},
-            synchronize_session=False,
-        )
-        db.commit()
-        return updated == 1
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
-
-
-def _mark_dispatch_failed(task_id: str, message: str) -> None:
-    """后台调度层异常时落库，避免任务永久停留在排队状态。"""
-    db = SessionLocal()
-    try:
-        task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
-        if not task or task.status in {TaskStatus.COMPLETED, TaskStatus.FAILED}:
-            return
-        task.status = TaskStatus.FAILED
-        task.error_message = message
-        db.commit()
-    except Exception:
-        db.rollback()
-        logger.exception(f"[{task_id}] 调度异常后更新任务状态失败")
-    finally:
-        db.close()
-
-
-async def _wait_for_task_slot(task_id: str, semaphore: asyncio.BoundedSemaphore) -> bool:
+async def _wait_for_task_slot(attempt: Attempt, semaphore: asyncio.BoundedSemaphore) -> bool:
     """等待并发槽位，并在等待期间维持心跳和检测用户取消。"""
     acquire_task = asyncio.create_task(semaphore.acquire())
     acquired_here = False
@@ -146,9 +80,9 @@ async def _wait_for_task_slot(task_id: str, semaphore: asyncio.BoundedSemaphore)
                 acquired_here = True
                 return True
 
-            should_continue = await asyncio.to_thread(_touch_queued_task, task_id)
+            should_continue = await asyncio.to_thread(attempt.touch, TaskStatus.QUEUED)
             if not should_continue:
-                logger.info(f"[{task_id}] 排队期间任务已取消或状态已变化，停止等待")
+                logger.info(f"[{attempt.task_id}] 排队期间任务已取消或状态已变化，停止等待")
                 return False
     finally:
         if not acquire_task.done():
@@ -277,7 +211,7 @@ def init_upload_task(
     初始化上传任务（状态为 UPLOADING，文件路径为占位符）
 
     上传完成后调用 finalize_upload 更新为 PENDING。
-    上传失败时调用 fail_upload_task 标记为 FAILED。
+    上传失败时由 Attempt.fail 标记为 FAILED。
     若提供 oss_key，表示使用 OSS 直传模式（文件上传到 OSS 而非本地）。
     """
     task_id = generate_task_id()
@@ -296,119 +230,42 @@ def init_upload_task(
     )
 
 
-def finalize_upload(db: Session, task_id: str, file_path: str, file_size: int) -> TranscribeTask:
-    """
-    上传完成：更新任务文件路径和状态为 PENDING
-
-    Args:
-        db: 数据库会话
-        task_id: 任务唯一标识
-        file_path: 实际文件存储路径
-        file_size: 实际文件大小
-
-    Returns:
-        更新后的 TranscribeTask
-    """
-    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
-    if not task:
-        logger.error(f"Task not found for finalize: {task_id}")
-        return None
-    task.file_path = file_path
-    task.file_size = file_size
-    task.upload_received_bytes = file_size
-    task.status = TaskStatus.PENDING
+def finalize_upload(
+    db: Session, task: TranscribeTask, file_path: str, file_size: int, partial: Path | None = None,
+) -> int:
+    """本地上传和 OSS 共用，仅允许 UPLOADING 转入 PENDING。"""
+    attempt = Attempt(task.task_id, task.attempt_no)
+    if not attempt.update(db, TaskStatus.UPLOADING, status=TaskStatus.PENDING, file_path=file_path,
+                          file_size=file_size, upload_received_bytes=file_size):
+        db.rollback()
+        raise HTTPException(status_code=409, detail="上传已结束，请刷新任务列表")
+    if partial is not None:
+        partial.replace(file_path)
     db.commit()
-    db.refresh(task)
-    logger.info(f"Upload finalized: {task_id}, file_size={file_size}, status=PENDING")
-    return task
+    return attempt.number
 
 
-def fail_upload_task(db: Session, task_id: str, error_message: str) -> TranscribeTask:
-    """
-    上传失败：标记任务为 FAILED 并记录错误原因
-
-    Args:
-        db: 数据库会话
-        task_id: 任务唯一标识
-        error_message: 失败原因描述
-
-    Returns:
-        更新后的 TranscribeTask
-    """
-    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
-    if not task:
-        logger.error(f"Task not found for fail: {task_id}")
-        return None
-    task.status = TaskStatus.FAILED
-    task.error_message = error_message
-    db.commit()
-    db.refresh(task)
-    logger.info(f"Upload failed: {task_id}, reason={error_message}")
-
-    # 清理 OSS 文件（如果有）
-    if task.oss_key:
-        cleanup_oss_file(task_id, task.oss_key)
-
-    return task
-
-
-def reset_task_for_retry(db: Session, task_id: str) -> TranscribeTask:
-    """
-    重置 FAILED 任务以便重新提交到处理流水线
-
-    - URL 任务：清除 file_path 以便从 source_url 重新下载
-    - 上传任务：验证 file_path 上的文件仍然存在，不存在则报错
-    - 清除中间产物字段，状态重置为 PENDING
-    """
-    import os as _os
-
-    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
-    if not task:
-        raise ValueError(f"任务不存在: {task_id}")
+def reset_task_for_retry(db: Session, task: TranscribeTask) -> int:
+    """按请求读取的旧轮次原子领取下一轮，返回必须传入调度器的轮次号。"""
     if task.status != TaskStatus.FAILED:
         raise ValueError(f"只能重试失败的任务，当前状态: {task.status.value}")
-
+    attempt = Attempt(task.task_id, task.attempt_no)
     if task.task_type == TaskType.URL:
         if not task.source_url:
             raise ValueError("该任务缺少视频来源地址，无法重试")
-        # 文件还在就不清空，让 pipeline 跳过重复下载
-        if not task.file_path or not _os.path.exists(task.file_path):
-            task.file_path = str(settings.storage.dated_upload_dir / task_id / f"retry_{task_id}")
-            task.file_size = 0
-    else:
-        if not task.file_path or not _os.path.exists(task.file_path):
-            raise ValueError("原始文件已不存在，请重新上传")
+    elif not task.file_path or not Path(task.file_path).is_file():
+        raise ValueError("原始文件已不存在，请重新上传")
 
-    task.audio_path = None
-    task.result_path = None
-    task.duration = None
-    task.smart_title = None
-    task.error_message = None
-    task.status = TaskStatus.PENDING
-
+    number = attempt.number + 1
+    if not attempt.update(
+        db, TaskStatus.FAILED, status=TaskStatus.PENDING, attempt_no=number, alerted=False,
+        audio_path=None, result_path=None, duration=None, smart_title=None, error_message=None,
+    ):
+        db.rollback()
+        raise ValueError("任务已被重试或删除，请刷新任务列表")
     db.commit()
-    db.refresh(task)
-    delete_search_task(task_id)
-    logger.info(f"Task reset for retry: {task_id}, type={task.task_type.value}")
-    return task
-
-
-def finalize_oss_upload(db: Session, task_id: str) -> TranscribeTask:
-    """
-    OSS 直传完成：将任务状态从 UPLOADING 更新为 PENDING
-
-    文件已在 OSS 中，后台流水线会在处理时从 OSS 下载到本地。
-    """
-    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
-    if not task:
-        logger.error(f"Task not found for OSS finalize: {task_id}")
-        return None
-    task.upload_received_bytes = int(task.file_size or 0)
-    task.status = TaskStatus.PENDING
-    db.commit()
-    db.refresh(task)
-    logger.info(f"OSS upload finalized: {task_id}, oss_key={task.oss_key}, status=PENDING")
-    return task
+    logger.info("[%s] 重置任务，开始第 %s 轮", attempt.task_id, number)
+    return number
 
 
 def _split_sentences(text: str) -> list[str]:
@@ -522,6 +379,7 @@ def save_result_files(
     text: str,
     utterances: list,
     optimized_text: str = None,
+    *, result_dir: Path,
 ) -> str:
     """
     保存转写结果文件
@@ -535,8 +393,6 @@ def save_result_files(
     Returns:
         结果目录路径
     """
-    result_dir = settings.storage.dated_result_dir / task_id
-    result_dir.mkdir(parents=True, exist_ok=True)
 
     # 保存纯文本
     txt_path = result_dir / "transcript.txt"
@@ -651,328 +507,204 @@ def _on_transcribe_task_done(background_task: asyncio.Task) -> None:
         )
 
 
-async def run_transcribe_task(task_id: str):
-    """FastAPI BackgroundTasks 入口：注册独立任务后立即返回。"""
+async def run_transcribe_task(task_id: str, attempt_no: int):
+    """派发时固定轮次，迟到的旧回调不能接管重试。"""
+    attempt = Attempt(task_id, attempt_no)
     background_task = asyncio.create_task(
-        _execute_transcribe_task(task_id),
-        name=f"transcribe:{task_id}",
+        _execute_transcribe_task(attempt), name=f"transcribe:{task_id}:{attempt_no}",
     )
     _running_transcribe_tasks.add(background_task)
     background_task.add_done_callback(_on_transcribe_task_done)
-    logger.info(f"[{task_id}] 后台转写任务已注册")
 
 
-async def _execute_transcribe_task(task_id: str):
-    """在 Uvicorn 主事件循环中执行排队和转写。"""
-    request_id_var.set(task_id)
-    acquired = False
-    semaphore = _get_task_semaphore()
+async def _claim(attempt: Attempt, operation, target: TaskStatus):
+    """取消协程不会停止已在线程里执行的 SQL。等到领取结果明确，才可释放本轮。"""
+    pending = asyncio.create_task(asyncio.to_thread(operation))
     try:
-        should_schedule = await asyncio.to_thread(_mark_task_queued, task_id)
-        if not should_schedule:
-            return
-
-        logger.info(
-            f"[{task_id}] 等待并发信号量 "
-            f"(当前并发上限: {settings.task.max_concurrent})"
-        )
-        acquired = await _wait_for_task_slot(task_id, semaphore)
-        if not acquired:
-            return
-
-        logger.info(f"[{task_id}] 获得信号量，开始处理")
-        await process_transcribe_task(task_id)
+        return await asyncio.shield(pending)
     except asyncio.CancelledError:
-        logger.info(f"[{task_id}] 后台调度被取消")
+        if await pending:
+            await asyncio.to_thread(attempt.abort, target, "任务调度中断，请重试")
         raise
-    except Exception as e:
-        logger.error(f"[{task_id}] 后台调度异常: {type(e).__name__}: {e}", exc_info=True)
-        await asyncio.to_thread(_mark_dispatch_failed, task_id, "任务调度异常，请稍后重试")
+
+
+async def _execute_transcribe_task(attempt: Attempt):
+    request_id_var.set(attempt.task_id)
+    semaphore = _get_task_semaphore()
+    acquired = False
+    if not await _claim(attempt, attempt.queue, TaskStatus.QUEUED):
+        return
+    try:
+        acquired = await _wait_for_task_slot(attempt, semaphore)
+        if acquired:
+            await process_transcribe_task(attempt)
+    except asyncio.CancelledError:
+        await asyncio.to_thread(attempt.abort, TaskStatus.QUEUED, "任务调度中断，请重试")
+        raise
+    except Exception:
+        logger.exception("[%s] 第 %s 轮调度异常", attempt.task_id, attempt.number)
+        await asyncio.to_thread(attempt.abort, TaskStatus.QUEUED, "任务调度异常，请稍后重试")
     finally:
         if acquired:
             semaphore.release()
-            logger.info(f"[{task_id}] 已释放并发信号量")
 
 
-async def process_transcribe_task(task_id: str):
-    """
-    异步处理转写任务（核心流程）
-
-    Args:
-        task_id: 任务 ID
-    """
-    from datetime import datetime
-
-    # 用 task_id 作为后台任务的 request_id，让整个 pipeline 日志可串联
-    request_id_var.set(task_id)
-
-    # 不在 commit 后自动过期 ORM 对象，便于在释放连接后继续使用已加载字段。
-    db = SessionLocal(expire_on_commit=False)
-    heartbeat_guardian = None
-
-    async def _heartbeat_guardian():
-        """守护心跳：每10秒更新一次 updated_at，直到 pipeline 结束"""
-        while True:
-            await asyncio.sleep(10)
-            try:
-                task.updated_at = datetime.now()
-                db.commit()
-                logger.debug(f"[{task_id}] guardian heartbeat ok")
-            except Exception as e:
-                db.rollback()
-                logger.warning(f"[{task_id}] guardian heartbeat failed: {e}")
-
-    try:
-        task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
-        if not task:
-            logger.error(f"Task not found: {task_id}")
-            return
-
-        # 设置 user_no 到日志上下文
-        if task.user_no:
-            user_no_var.set(str(task.user_no))
-
-        # 检查任务是否已被取消（排队期间可能被用户取消）
-        if task.status in (TaskStatus.FAILED,):
-            logger.info(f"[{task_id}] Task already cancelled/failed, skipping")
-            return
-
-        # 更新状态为处理中（从 QUEUED 或 PENDING 转换）
-        task.status = TaskStatus.PROCESSING
-        db.commit()
-
-        # 启动守护心跳（整个 pipeline 期间持续运行）
-        heartbeat_guardian = asyncio.create_task(_heartbeat_guardian())
-        logger.info(f"[{task_id}] 开始处理, type={task.task_type.value}, asr_model={task.asr_model or 'doubao_v2'}, 守护心跳已启动")
-
+async def _heartbeat_guardian(attempt: Attempt):
+    while True:
+        await asyncio.sleep(_QUEUE_HEARTBEAT_INTERVAL_SECONDS)
         try:
-            # Step 0: 如果是 URL 任务，先提取视频
-            if task.task_type == TaskType.URL and task.source_url:
-                db.refresh(task)
-                if task.status == TaskStatus.FAILED:
-                    logger.info(f"[{task_id}] Task cancelled before URL extraction")
-                    return
-                # 结束 refresh 开启的事务，避免下载期间长期占用数据库连接。
-                db.commit()
-
-                # 重试时本地可能已下载过（URL任务重试时file_size被清零，只能检查文件是否存在且非空）
-                if task.file_path and Path(task.file_path).exists() and Path(task.file_path).stat().st_size > 0:
-                    logger.info(f"[{task_id}] 本地文件已存在，跳过URL下载: {task.file_path}")
-                else:
-                    logger.info(f"[{task_id}] Extracting video from URL: {task.source_url}")
-                    video_id = extract_video_id(task.source_url) or task_id
-                    output_dir = str(settings.storage.dated_upload_dir / task_id)
-                    downloaded_path, video_title = await extract_video_from_url(
-                        url=task.source_url,
-                        output_dir=output_dir,
-                        video_id=video_id,
-                        prefer_audio=True,
-                    )
-                    task.file_path = downloaded_path
-                    task.original_filename = sanitize_filename(video_title or Path(downloaded_path).name)
-                    task.file_size = Path(downloaded_path).stat().st_size
-                    db.commit()
-                logger.info(f"[{task_id}] Video ready: {task.file_path}")
-
-            # Step 0.5: OSS 直传模式 —— 从 OSS 下载文件到本地
-            if task.oss_key and "_uploading" in (task.file_path or ""):
-                db.refresh(task)
-                if task.status == TaskStatus.FAILED:
-                    logger.info(f"[{task_id}] Task cancelled before OSS download")
-                    return
-                db.commit()
-
-                # 查DB看是否已有真实文件路径（重试场景）
-                if task.file_path and "_uploading" not in task.file_path and Path(task.file_path).exists():
-                    actual_size = Path(task.file_path).stat().st_size
-                    if task.file_size and actual_size == task.file_size:
-                        logger.info(f"[{task_id}] 文件已存在，跳过OSS下载: {task.file_path}")
-                    else:
-                        logger.info(f"[{task_id}] 文件不完整(expected={task.file_size}, actual={actual_size})，重新下载")
-                        await asyncio.to_thread(download_to_local, task.oss_key, task.file_path)
-                        task.file_size = Path(task.file_path).stat().st_size
-                        db.commit()
-                else:
-                    logger.info(f"[{task_id}] Downloading file from OSS: {task.oss_key}")
-                    file_ext = Path(task.original_filename).suffix
-                    local_path = str(
-                        settings.storage.dated_upload_dir
-                        / task_id
-                        / f"{task_id}{file_ext}"
-                    )
-                    Path(local_path).parent.mkdir(parents=True, exist_ok=True)
-                    await asyncio.to_thread(download_to_local, task.oss_key, local_path)
-                    task.file_path = local_path
-                    task.file_size = Path(local_path).stat().st_size
-                    db.commit()
-                logger.info(f"[{task_id}] OSS download ready: {task.file_path}")
-
-                # 下载完成后清理 OSS 中的文件（非关键，失败仅警告）
-                try:
-                    await asyncio.to_thread(delete_object, task.oss_key)
-                    logger.info(f"[{task_id}] OSS file deleted: {task.oss_key}")
-                except Exception as e:
-                    logger.warning(f"[{task_id}] Failed to delete OSS file (non-critical): {e}")
-
-            # Step 1: 如果是视频文件，提取音频
-            db.refresh(task)
-            if task.status == TaskStatus.FAILED:
-                logger.info(f"[{task_id}] Task cancelled before audio extraction")
+            if not await asyncio.to_thread(attempt.touch, TaskStatus.PROCESSING):
                 return
-            db.commit()
+        except Exception:
+            logger.exception("[%s] 第 %s 轮心跳失败", attempt.task_id, attempt.number)
 
-            file_path = task.file_path
-            audio_filename = sanitize_filename(Path(task.original_filename).stem) + ".wav"
-            audio_path = str(settings.storage.dated_audio_dir / task_id / audio_filename)
-            Path(audio_path).parent.mkdir(parents=True, exist_ok=True)
-            if Path(audio_path).exists():
-                logger.info(f"[{task_id}] 音频文件已存在，跳过提取: {audio_path}")
-            else:
-                await extract_audio(file_path, audio_path)
-            task.audio_path = audio_path
-            db.commit()
 
-            duration = await get_media_duration(task.audio_path)
-            task.duration = duration
-            db.commit()
-            logger.info(f"[{task_id}] 音频提取完成, duration={duration:.0f}s")
+async def _prepare_source(attempt: Attempt, task: TranscribeTask) -> str:
+    """复用已发布的输入文件。未完成的下载仅本轮可见。"""
+    path = Path(task.file_path)
+    from_url = task.task_type == TaskType.URL and task.source_url
+    from_oss = task.oss_key and "_uploading" in task.file_path
+    if from_url and await asyncio.to_thread(lambda: path.is_file() and path.stat().st_size > 0):
+        return str(path)
+    if not from_url and not from_oss:
+        return str(path)
 
-            # 时长限制检查（游客 & 未绑定手机号的用户）
-            # y2w ASR (sensevoice) 对游客不限制时长
-            if settings.guest_limits.enabled and task.asr_model != "sensevoice":
-                user = db.query(SysUser).filter(SysUser.user_no == task.user_no).first()
-                is_guest = user and user.user_type == UserType.GUEST
-                need_phone = user and user.user_type != UserType.TOP and not (user.phone and user.phone_verified)
-                if is_guest or need_phone:
-                    max_dur = settings.guest_limits.max_duration_seconds
-                    if duration > max_dur:
-                        max_min = max_dur // 60
-                        if is_guest:
-                            hint = f"{max_min}分钟，请注册正式账号解锁更长时长，或使用 y2w ASR（不限时长）"
-                        else:
-                            hint = f"{max_min}分钟，请认证手机号解锁正式权益，或使用 y2w ASR（不限时长）"
-                        raise BusinessException(
-                            f"当前时长{duration / 60:.1f}分钟，"
-                            f"豆包ASR单次最大可处理{hint}"
-                        )
-
-            # 月度配额检查（所有非 TOP 用户）
-            if task.user_no:
-                check_user_quota_for_duration(db, task.user_no, duration, task.asr_model or "doubao_v2")
-
-            # 取消检测：ASR 转写前
-            db.refresh(task)
-            if task.status == TaskStatus.FAILED:
-                logger.info(f"[{task_id}] Task cancelled before ASR transcription")
-                return
-            db.commit()
-
-            # Step 2: ASR 语音识别
-            logger.info(f"[{task_id}] Starting ASR transcription with model={task.asr_model}...")
-            asr_service = get_asr_service(task.asr_model or "doubao_v2")
-
-            if task.duration > CHUNK_DURATION:
-                chunk_dir = str(Path(task.audio_path).parent / "chunks")
-                logger.info(f"[{task_id}] 音频时长 {task.duration:.0f}s 超过 {CHUNK_DURATION}s，分段处理")
-                chunk_paths = await split_audio(task.audio_path, chunk_dir, task.duration)
-                asr_result = await asr_service.transcribe_chunks(chunk_paths)
-            else:
-                asr_result = await asr_service.transcribe_local_file(task.audio_path)
-
-            logger.info(f"[{task_id}] ASR转写完成, text_len={len(asr_result.text)}, utterances={len(asr_result.utterances)}")
-
-            # Step 3: 生成智能标题（非关键步骤）
-            try:
-                logger.info(f"[{task_id}] Generating smart title...")
-                llm_service = LLMTextService()
-                smart_title = await llm_service.generate_title(asr_result.text)
-                if smart_title:
-                    task.smart_title = smart_title
-                    db.commit()
-            except Exception as e:
-                logger.warning(f"[{task_id}] Smart title generation failed (non-critical): {e}")
-
-            # Step 4: LLM 文本优化（可选）
-            optimized_text = None
-            try:
-                logger.info(f"[{task_id}] Starting text optimization...")
-                llm_service = LLMTextService()
-                optimized_text = await llm_service.optimize_text(asr_result.text)
-            except Exception as e:
-                logger.warning(f"[{task_id}] Text optimization failed (non-critical): {e}")
-
-            # 取消检测：保存结果前
-            db.refresh(task)
-            if task.status == TaskStatus.FAILED:
-                logger.info(f"[{task_id}] Task cancelled before saving results")
-                return
-
-            # Step 5: 保存结果文件
-            result_dir = save_result_files(
-                task_id=task_id,
-                text=asr_result.text,
-                utterances=asr_result.utterances,
-                optimized_text=optimized_text,
+    await attempt.checkpoint()
+    folder = settings.storage.dated_upload_dir / task.task_id / f"attempt-{attempt.number}"
+    await asyncio.to_thread(folder.mkdir, parents=True, exist_ok=False)
+    try:
+        if from_url:
+            downloaded, title = await extract_video_from_url(
+                url=task.source_url, output_dir=str(folder),
+                video_id=extract_video_id(task.source_url) or task.task_id, prefer_audio=True,
             )
-            task.result_path = result_dir
-            task.status = TaskStatus.COMPLETED
-            db.commit()
-            sync_search_task(db, task_id)
+            path = Path(downloaded)
+            task.original_filename = sanitize_filename(title or path.name)
+        else:
+            path = folder / f"{task.task_id}{Path(task.original_filename).suffix}"
+            await asyncio.to_thread(download_to_local, task.oss_key, str(path))
+        size = (await asyncio.to_thread(path.stat)).st_size
+        if from_oss and size != task.file_size:
+            raise BusinessException("OSS 文件下载不完整，请重新上传")
+    except Exception:
+        await asyncio.to_thread(shutil.rmtree, folder, ignore_errors=True)
+        raise
+    try:
+        await attempt.checkpoint(file_path=str(path), original_filename=task.original_filename, file_size=size)
+    except AttemptStopped:
+        await asyncio.to_thread(shutil.rmtree, folder, ignore_errors=True)
+        raise
+    if from_oss:
+        await asyncio.to_thread(cleanup_oss_file, task.task_id, task.oss_key)
+    return str(path)
 
-            # 扣减配额（根据 ASR 模型倍率计算）
-            if task.user_no and task.duration:
-                try:
-                    consume_quota(db, task.user_no, task.duration, task.asr_model or "doubao_v2")
-                except Exception as e:
-                    logger.error(f"[{task_id}] Failed to consume quota (non-critical): {e}")
 
-            logger.info(f"[{task_id}] 任务处理完成, title={task.smart_title or '-'}, text_len={len(asr_result.text)}, duration={task.duration:.0f}s")
+async def _transcribe(attempt: Attempt, task: TranscribeTask, source: str, folder: Path):
+    await attempt.checkpoint()
+    partial = folder / "audio.part.wav"
+    audio = folder / "audio.wav"
+    await extract_audio(source, str(partial))
+    duration = await get_media_duration(str(partial))
+    await asyncio.to_thread(attempt.reserve, duration)
+    await asyncio.to_thread(partial.replace, audio)
+    service = get_asr_service(task.asr_model or "doubao_v2")
+    service.checkpoint = attempt.checkpoint
+    await attempt.checkpoint()
+    if duration > CHUNK_DURATION:
+        # 即使 FFmpeg 只写完一部分就失败，也清理本轮切片。
+        chunks = await asyncio.to_thread(TemporaryDirectory, dir=folder, prefix="chunks-", ignore_cleanup_errors=True)
+        try:
+            paths = await split_audio(str(audio), chunks.name, duration)
+            result = await service.transcribe_chunks(paths)
+        finally:
+            await asyncio.to_thread(chunks.cleanup)
+    else:
+        result = await service.transcribe_local_file(str(audio))
+    return audio, result
 
-        except BusinessException as e:
-            logger.warning(f"[{task_id}] Business error: {e.message}")
-            try:
-                existing = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
-                if not existing:
-                    logger.info(f"[{task_id}] Task already deleted, skipping error update")
-                    return
-                if existing.status == TaskStatus.FAILED:
-                    logger.info(f"[{task_id}] Task already cancelled, not overwriting")
-                    return
-                existing.status = TaskStatus.FAILED
-                existing.error_message = e.message
-                db.commit()
-            except Exception as inner_e:
-                logger.error(f"[{task_id}] Failed to update task status after business error: {inner_e}")
-                db.rollback()
-        except Exception as e:
-            logger.error(f"[{task_id}] Task failed: {type(e).__name__}: {e}", exc_info=True)
-            try:
-                existing = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
-                if not existing:
-                    logger.info(f"[{task_id}] Task already deleted, skipping error update")
-                    return
-                if existing.status == TaskStatus.FAILED:
-                    logger.info(f"[{task_id}] Task already cancelled, not overwriting")
-                    return
-                existing.status = TaskStatus.FAILED
-                # 带上异常类名与一小段原因：用户和 agent 都能据此判断方向，
-                # 完整堆栈仍然只进日志（safe_error_hint 内部已做脱敏）
-                existing.error_message = safe_error_hint(e)
-                db.commit()
-            except Exception as inner_e:
-                logger.error(f"[{task_id}] Failed to update task status after error: {inner_e}")
-                db.rollback()
 
-    except Exception as e:
-        logger.error(f"[{task_id}] Unexpected error in task processing: {type(e).__name__}: {e}", exc_info=True)
+async def _enhance(attempt: Attempt, text: str) -> str | None:
+    await attempt.checkpoint()
+    try:
+        llm = LLMTextService()
+        llm.checkpoint = attempt.checkpoint
+        title = await llm.generate_title(text)
+    except AttemptStopped:
+        raise
+    except Exception:
+        logger.warning("[%s] 生成标题失败，保留原始转写", attempt.task_id, exc_info=True)
+        title = None
+    await attempt.checkpoint(**({"smart_title": title} if title else {}))
+    try:
+        llm = LLMTextService()
+        llm.checkpoint = attempt.checkpoint
+        return await llm.optimize_text(text)
+    except AttemptStopped:
+        raise
+    except Exception:
+        logger.warning("[%s] 正文优化失败，保留原始转写", attempt.task_id, exc_info=True)
+        return None
+
+
+async def _process_media(attempt: Attempt, task: TranscribeTask):
+    source = await _prepare_source(attempt, task)
+    folder = f"attempt-{attempt.number}"
+    audio_dir = settings.storage.dated_audio_dir / task.task_id / folder
+    result_dir = settings.storage.dated_result_dir / task.task_id / folder
+    await asyncio.to_thread(audio_dir.mkdir, parents=True, exist_ok=False)
+    created_results = False
+    keep_files = False
+    try:
+        audio, result = await _transcribe(attempt, task, source, audio_dir)
+        optimized = await _enhance(attempt, result.text)
+        await attempt.checkpoint()
+        await asyncio.to_thread(result_dir.mkdir, parents=True, exist_ok=False)
+        created_results = True
         await asyncio.to_thread(
-            _mark_dispatch_failed, task_id, safe_error_hint(e, prefix="任务处理异常")
+            save_result_files, task.task_id, result.text, result.utterances, optimized, result_dir=result_dir,
         )
+        # 提交结果不确定（如断线）时保留文件待核对，绝不误删已发布内容。
+        keep_files = True
+        try:
+            await asyncio.to_thread(attempt.complete, str(audio), str(result_dir))
+        except AttemptStopped:
+            keep_files = False
+            raise
     finally:
-        if heartbeat_guardian:
-            heartbeat_guardian.cancel()
-            try:
-                await heartbeat_guardian
-            except asyncio.CancelledError:
-                pass
-        db.close()
+        if not keep_files:
+            await asyncio.to_thread(shutil.rmtree, audio_dir, ignore_errors=True)
+            if created_results:
+                await asyncio.to_thread(shutil.rmtree, result_dir, ignore_errors=True)
+
+
+async def process_transcribe_task(attempt: Attempt):
+    """只有取得本轮执行权的协程能运行流水线。每一步仅使用脱离会话的输入快照。"""
+    task = await _claim(attempt, attempt.start, TaskStatus.PROCESSING)
+    if task is None:
+        return
+    if task.user_no:
+        user_no_var.set(str(task.user_no))
+    heartbeat = asyncio.create_task(_heartbeat_guardian(attempt))
+    logger.info("[%s] 第 %s 轮开始处理，模型 %s", task.task_id, attempt.number, task.asr_model)
+    try:
+        await _process_media(attempt, task)
+    except AttemptStopped:
+        logger.info("[%s] 第 %s 轮已失效，停止处理", task.task_id, attempt.number)
+        return
+    except asyncio.CancelledError:
+        await asyncio.to_thread(attempt.abort, TaskStatus.PROCESSING, "任务处理中断，请重试")
+        raise
+    except Exception as exc:
+        if isinstance(exc, BusinessException):
+            message = exc.message
+            logger.warning("[%s] 业务错误: %s", task.task_id, message)
+        else:
+            message = safe_error_hint(exc)
+            logger.exception("[%s] 第 %s 轮处理失败", task.task_id, attempt.number)
+        await asyncio.to_thread(attempt.abort, TaskStatus.PROCESSING, message)
+        return
+    finally:
+        heartbeat.cancel()
+        with suppress(asyncio.CancelledError):
+            await heartbeat
+    logger.info("[%s] 第 %s 轮完成", task.task_id, attempt.number)

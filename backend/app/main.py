@@ -178,9 +178,9 @@ async def lifespan(app: FastAPI):
     try:
         init_db()
         logger.info("数据库初始化完成")
-    except Exception as e:
-        logger.error(f"数据库初始化失败: {e}")
-        logger.warning("请检查数据库连接配置")
+    except Exception:
+        logger.exception("数据库初始化失败，停止启动以免在不完整的表结构上处理任务")
+        raise
 
     logger.info(f"ASR 模型: 豆包录音文件识别模型2.0 (resource_id={settings.asr.resource_id})")
     logger.info(f"默认 LLM 服务: {settings.llm.default_provider}")

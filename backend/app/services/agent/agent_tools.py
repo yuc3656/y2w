@@ -6,7 +6,6 @@ agent 不可能绕过。
 """
 
 import logging
-import threading
 from datetime import datetime, timedelta
 from typing import Literal, Optional
 
@@ -189,25 +188,12 @@ def _submit_handler(ctx: ToolContext, args: SubmitUrlArgs) -> ToolResult:
             )
             task_id = task.task_id
             task_status = task.status.value
+            attempt_no = task.attempt_no
     except Exception as exc:  # noqa: BLE001
         logger.error("[agent] 创建 URL 任务失败: %s", exc, exc_info=True)
         return ToolResult(ok=False, summary="创建任务失败，请让用户稍后重试。")
 
-    # 后台派发：工具跑在线程池里，没有运行中的事件循环，
-    # 必须把协程投递回引擎所在的事件循环（run_coroutine_threadsafe）。
-    import asyncio
-    from app.services.task_service import run_transcribe_task
-
-    try:
-        loop = ctx.loop
-        if loop is not None and loop.is_running():
-            asyncio.run_coroutine_threadsafe(run_transcribe_task(task_id), loop)
-        else:  # 极端兜底：没有循环可用时另起一个
-            threading.Thread(
-                target=lambda: asyncio.run(run_transcribe_task(task_id)), daemon=True
-            ).start()
-    except Exception as exc:  # noqa: BLE001
-        logger.error("[agent] 派发后台任务失败 %s: %s", task_id, exc)
+    if not _dispatch_background(ctx, task_id, attempt_no):
         return ToolResult(ok=False, summary="任务已创建但后台派发失败，请让用户到任务列表重试。")
     logger.info("[agent] 已为用户 %s 创建 URL 任务 %s", ctx.user.user_no, task_id)
 
@@ -606,27 +592,26 @@ REQUEST_UPLOAD_TOOL = register(ToolSpec(
 # ---------------------------------------------------------------- 后台派发（公共）
 
 
-def _dispatch_background(ctx: ToolContext, task_id: str) -> bool:
+def _dispatch_background(ctx: ToolContext, task_id: str, attempt_no: int) -> bool:
     """把 `run_transcribe_task` 投递到引擎所在的事件循环。
 
-    工具跑在线程池里，线程内没有运行中的事件循环，`ensure_future` 会直接失败；
-    必须 `run_coroutine_threadsafe` 投回主循环。
+    工具线程通过 call_soon_threadsafe 回到主循环，所有任务共用同一个并发信号量。
     """
     import asyncio
 
+    from app.services.task_execution import Attempt
     from app.services.task_service import run_transcribe_task
 
     try:
-        loop = ctx.loop
-        if loop is not None and loop.is_running():
-            asyncio.run_coroutine_threadsafe(run_transcribe_task(task_id), loop)
-        else:  # 极端兜底：没有循环可用时另起一个
-            threading.Thread(
-                target=lambda: asyncio.run(run_transcribe_task(task_id)), daemon=True
-            ).start()
+        if ctx.loop is None or not ctx.loop.is_running():
+            raise RuntimeError("助手主事件循环不可用")
+        ctx.loop.call_soon_threadsafe(
+            lambda: asyncio.create_task(run_transcribe_task(task_id, attempt_no))
+        )
         return True
-    except Exception as exc:  # noqa: BLE001
-        logger.error("[agent] 派发后台任务失败 %s: %s", task_id, exc, exc_info=True)
+    except Exception:
+        logger.exception("[agent] 派发后台任务失败 %s: %s", task_id, attempt_no)
+        Attempt(task_id, attempt_no).abort(TaskStatus.PENDING, "任务调度异常，请稍后重试")
         return False
 
 
@@ -743,11 +728,11 @@ def _retry_task_handler(ctx: ToolContext, args: RetryTaskArgs) -> ToolResult:
                 summary=f"这个任务当前状态是 {task.status.value}，只有失败的任务能重试。",
             )
         try:
-            reset_task_for_retry(db, task.task_id)
+            attempt_no = reset_task_for_retry(db, task)
         except ValueError as exc:
             return ToolResult(ok=False, summary=f"无法重试：{exc}")
 
-    if not _dispatch_background(ctx, args.task_id.strip()):
+    if not _dispatch_background(ctx, args.task_id.strip(), attempt_no):
         return ToolResult(ok=False, summary="任务已重置但后台派发失败，请让用户到任务列表里手动重试。")
 
     ctx.clear_choice()
@@ -792,15 +777,17 @@ def _quota_handler(ctx: ToolContext, args: QuotaArgs) -> ToolResult:
         remaining = int(info.get("remaining_seconds") or 0)
         total = int(info.get("total_seconds") or 0)
         used = int(info.get("used_seconds") or 0)
+        reserved = int(info.get("reserved_seconds") or 0)
         summary = (
             f"本月额度：共 {total // 3600} 小时，已用 {used // 60} 分钟，"
-            f"剩余 {remaining // 60} 分钟。额度每月 1 日刷新。"
+            f"预占 {reserved} 秒，剩余 {remaining // 60} 分钟。额度每月 1 日刷新。"
         )
         card = {
             "type": "quota",
             "unlimited": False,
             "total_seconds": total,
             "used_seconds": used,
+            "reserved_seconds": reserved,
             "remaining_seconds": remaining,
             "text": f"剩余 {remaining // 60} 分钟 / 共 {total // 3600} 小时",
         }
@@ -1274,11 +1261,9 @@ def _feedback_query_handler(ctx: ToolContext, args: QueryFeedbackArgs) -> ToolRe
 
         result = feedback_service.list_feedback_for_user(
             db, ctx.user, page=1, page_size=min(args.limit, 20),
-            category=args.category, keyword=args.keyword,
+            category=args.category, keyword=args.keyword, unread_only=args.unread_only,
         )
         items = result.get("items") or []
-        if args.unread_only:
-            items = [item for item in items if item.get("unread_count")]
         unread_total = feedback_service.total_unread_count(db, ctx.user)
 
     if not items:

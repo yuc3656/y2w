@@ -709,7 +709,7 @@ async def extract_video_from_url(
     # 先归一化链接：/pt/video/BVxxx、/zh-Hans/video/BVxxx、短链等写法
     # yt-dlp 的 BiliBili 提取器认不出，会退化成 generic 提取器并以
     # "unsafe file extension: 'html'" 失败
-    target_url = normalize_bilibili_url(url)
+    target_url = await asyncio.to_thread(normalize_bilibili_url, url)
     if target_url != url:
         logger.info(f"Normalized video URL: {url} -> {target_url}")
 
@@ -718,7 +718,7 @@ async def extract_video_from_url(
     # 文件名兜底：避免把非法字符（? : / 等）写进路径
     video_id = re.sub(r'[<>:"/\\|?*\s]+', "_", str(video_id)).strip("._") or "video"
 
-    Path(output_dir).mkdir(parents=True, exist_ok=True)
+    await asyncio.to_thread(Path(output_dir).mkdir, parents=True, exist_ok=True)
 
     output_template = str(Path(output_dir) / video_id)
 

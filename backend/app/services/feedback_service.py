@@ -1,5 +1,6 @@
 """用户反馈业务逻辑。"""
 
+import asyncio
 import io
 import logging
 import secrets
@@ -10,7 +11,7 @@ from uuid import uuid4
 import aiofiles
 from fastapi import HTTPException, UploadFile
 from PIL import Image, UnidentifiedImageError
-from sqlalchemy import and_, func
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -185,7 +186,7 @@ async def create_feedback_entry(
         db.refresh(message)
     except Exception:
         db.rollback()
-        cleanup_paths(saved_paths)
+        await asyncio.to_thread(cleanup_paths, saved_paths)
         raise
 
     logger.info(
@@ -216,6 +217,7 @@ def list_feedback_for_user(
     status: str | None = None,
     category: str | None = None,
     keyword: str | None = None,
+    unread_only: bool = False,
 ) -> dict:
     """分页查询反馈。**路由与站内助手共用**：普通用户只看自己的，staff 看全部。
 
@@ -239,21 +241,37 @@ def list_feedback_for_user(
             filters.append(UserFeedback.user_no == int(value))
         query = query.filter(or_(*filters))
 
+    if unread_only:
+        unread_ids = _unread_messages(db, user).with_entities(FeedbackMessage.feedback_id)
+        query = query.filter(UserFeedback.id.in_(unread_ids))
     total = query.count()
     priority = case((UserFeedback.status == FeedbackStatus.WAITING_ADMIN.value, 0), else_=1)
     items = (
-        query.order_by(priority, UserFeedback.last_message_at.desc())
+        query.order_by(priority, UserFeedback.last_message_at.desc(), UserFeedback.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()
     )
+    # 一次统计本页全部会话，避免序列化时逐条查已读位置和消息数。
+    counts = {}
+    if items:
+        counts = dict(
+            _unread_messages(db, user)
+            .filter(FeedbackMessage.feedback_id.in_([item.id for item in items]))
+            .with_entities(FeedbackMessage.feedback_id, func.count(FeedbackMessage.id))
+            .group_by(FeedbackMessage.feedback_id)
+            .all()
+        )
     creator_map: dict[int, SysUser] = {}
     if is_staff(user):
         user_nos = {item.user_no for item in items}
         creators = db.query(SysUser).filter(SysUser.user_no.in_(user_nos)).all() if user_nos else []
         creator_map = {creator.user_no: creator for creator in creators}
     return {
-        "items": [serialize_feedback(db, item, user, creator_map.get(item.user_no)) for item in items],
+        "items": [
+            serialize_feedback(db, item, user, creator_map.get(item.user_no), unread=counts.get(item.id, 0))
+            for item in items
+        ],
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -287,22 +305,9 @@ def mark_read(db: Session, feedback: UserFeedback, user_no: int, message_id: int
     return state.last_read_message_id
 
 
-def unread_count(db: Session, feedback: UserFeedback, user: SysUser) -> int:
-    state = get_read_state(db, feedback.id, user.user_no)
-    last_read = state.last_read_message_id if state else 0
-    query = db.query(FeedbackMessage).filter(
-        FeedbackMessage.feedback_id == feedback.id,
-        FeedbackMessage.id > last_read,
-    )
-    if is_staff(user):
-        query = query.filter(FeedbackMessage.sender_user_no != user.user_no)
-    else:
-        query = query.filter(FeedbackMessage.sender_type == FeedbackSenderType.ADMIN.value)
-    return query.count()
-
-
-def total_unread_count(db: Session, user: SysUser) -> int:
-    query = db.query(func.count(FeedbackMessage.id)).join(
+def _unread_messages(db: Session, user: SysUser):
+    """列表、详情、未读筛选和页眉角标共用同一套阅读者规则。"""
+    query = db.query(FeedbackMessage).join(
         UserFeedback, UserFeedback.id == FeedbackMessage.feedback_id
     ).outerjoin(
         FeedbackReadState,
@@ -320,10 +325,21 @@ def total_unread_count(db: Session, user: SysUser) -> int:
             UserFeedback.user_no == user.user_no,
             FeedbackMessage.sender_type == FeedbackSenderType.ADMIN.value,
         )
-    return int(query.scalar() or 0)
+    return query
 
 
-def serialize_feedback(db: Session, feedback: UserFeedback, user: SysUser, creator: SysUser | None = None) -> dict:
+def unread_count(db: Session, feedback: UserFeedback, user: SysUser) -> int:
+    return _unread_messages(db, user).filter(FeedbackMessage.feedback_id == feedback.id).count()
+
+
+def total_unread_count(db: Session, user: SysUser) -> int:
+    return _unread_messages(db, user).with_entities(func.count(FeedbackMessage.id)).scalar()
+
+
+def serialize_feedback(
+    db: Session, feedback: UserFeedback, user: SysUser, creator: SysUser | None = None,
+    *, unread: int | None = None,
+) -> dict:
     result = {
         "feedback_no": feedback.feedback_no,
         "user_no": feedback.user_no,
@@ -337,7 +353,7 @@ def serialize_feedback(db: Session, feedback: UserFeedback, user: SysUser, creat
         "last_message_at": feedback.last_message_at.isoformat() if feedback.last_message_at else None,
         "created_at": feedback.created_at.isoformat() if feedback.created_at else None,
         "updated_at": feedback.updated_at.isoformat() if feedback.updated_at else None,
-        "unread_count": unread_count(db, feedback, user),
+        "unread_count": unread if unread is not None else unread_count(db, feedback, user),
         "is_owner": feedback.user_no == user.user_no,
         "can_manage": is_staff(user),
     }
@@ -377,6 +393,22 @@ def serialize_messages(db: Session, messages: list[FeedbackMessage], feedback_no
     } for message in messages]
 
 
+def _validate_image(data: bytes) -> tuple[str, str]:
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            image_format = (image.format or "").upper()
+            width, height = image.size
+            image.verify()
+        if image_format not in IMAGE_FORMATS:
+            raise HTTPException(status_code=400, detail="截图仅支持 JPEG、PNG、WebP")
+        if width * height > 40_000_000:
+            raise HTTPException(status_code=400, detail="截图像素尺寸过大")
+    except (UnidentifiedImageError, OSError) as exc:
+        raise HTTPException(status_code=400, detail="无法识别截图内容") from exc
+
+    return IMAGE_FORMATS[image_format]
+
+
 async def save_attachments(
     db: Session,
     files: list[UploadFile],
@@ -392,7 +424,7 @@ async def save_attachments(
     max_bytes = settings.feedback.max_attachment_mb * 1024 * 1024
     now = date.today()
     directory = settings.storage.feedback_dir / str(now.year) / f"{now.month:02d}" / f"{now.day:02d}" / feedback_no
-    directory.mkdir(parents=True, exist_ok=True)
+    await asyncio.to_thread(directory.mkdir, parents=True, exist_ok=True)
     written: list[Path] = []
 
     try:
@@ -402,23 +434,11 @@ async def save_attachments(
                 raise HTTPException(status_code=400, detail="截图文件为空")
             if len(data) > max_bytes:
                 raise HTTPException(status_code=413, detail=f"单张截图不能超过{settings.feedback.max_attachment_mb} MiB")
-            try:
-                with Image.open(io.BytesIO(data)) as image:
-                    image_format = (image.format or "").upper()
-                    width, height = image.size
-                    image.verify()
-                if image_format not in IMAGE_FORMATS:
-                    raise HTTPException(status_code=400, detail="截图仅支持 JPEG、PNG、WebP")
-                if width * height > 40_000_000:
-                    raise HTTPException(status_code=400, detail="截图像素尺寸过大")
-            except (UnidentifiedImageError, OSError) as exc:
-                raise HTTPException(status_code=400, detail="无法识别截图内容") from exc
-
-            mime_type, extension = IMAGE_FORMATS[image_format]
+            mime_type, extension = await asyncio.to_thread(_validate_image, data)
             destination = directory / f"{uuid4().hex}{extension}"
+            written.append(destination)
             async with aiofiles.open(destination, "wb") as output:
                 await output.write(data)
-            written.append(destination)
 
             original_name = Path(upload.filename or "image").name.replace("\x00", "")[:255] or "image"
             db.add(FeedbackAttachment(
@@ -430,8 +450,7 @@ async def save_attachments(
             ))
         return written
     except Exception:
-        for path in written:
-            path.unlink(missing_ok=True)
+        await asyncio.to_thread(cleanup_paths, written)
         raise
 
 

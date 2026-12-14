@@ -2,7 +2,7 @@
 
 支持多种 ASR 引擎：
 - 豆包 (Volcengine) ASR：火山引擎大模型录音文件识别 API v3
-- 小米 MIMO ASR：云端 API（OpenAI SDK 兼容）
+- SenseVoice ASR：本地推理
 """
 
 import asyncio
@@ -16,6 +16,7 @@ from pathlib import Path
 import httpx
 
 from app.config import settings
+from app.services.audio_service import CHUNK_DURATION
 
 logger = logging.getLogger(__name__)
 
@@ -27,8 +28,9 @@ POLL_TIMEOUT = 3600  # 1小时
 MAX_RETRIES = 3
 RETRY_BASE_DELAY = 1  # 秒
 
-# 音频切片时长（秒），与 audio_service.CHUNK_DURATION 保持一致
-CHUNK_DURATION_SEC = 50 * 60
+def _encode_audio(path: Path) -> tuple[int, str]:
+    data = path.read_bytes()
+    return len(data), base64.b64encode(data).decode("ascii")
 
 
 class ASRResult:
@@ -53,10 +55,27 @@ class BaseASRService(ABC):
         """识别本地音频文件"""
         pass
 
-    @abstractmethod
+    checkpoint = None
+
     async def transcribe_chunks(self, chunk_paths: list) -> ASRResult:
-        """多段音频识别并合并"""
-        pass
+        """两种引擎共用切片起点。空片也占时长，不能用上一片尾句计算下一片偏移。"""
+        results = []
+        for path in chunk_paths:
+            if self.checkpoint:
+                await self.checkpoint()
+            results.append(await self.transcribe_local_file(path))
+        return self._merge_chunk_results(results)
+
+    @staticmethod
+    def _merge_chunk_results(results: list[ASRResult]) -> ASRResult:
+        utterances = []
+        for i, result in enumerate(results):
+            offset = i * CHUNK_DURATION * 1000
+            for utt in result.utterances:
+                utterances.append({
+                    **utt, "start_time": utt["start_time"] + offset, "end_time": utt["end_time"] + offset,
+                })
+        return ASRResult("\n\n".join(r.text for r in results if r.text), utterances)
 
 
 class VolcengineASRService(BaseASRService):
@@ -81,9 +100,13 @@ class VolcengineASRService(BaseASRService):
         """带连接重试的 HTTP POST 请求"""
         last_error = None
         for attempt in range(MAX_RETRIES):
+            if self.checkpoint:
+                await self.checkpoint()
             try:
                 async with httpx.AsyncClient(timeout=timeout, proxy=None) as client:
-                    response = await client.post(url, json=json_data, headers=headers)
+                    # 整片 Base64 的 JSON 编码也会占用事件循环，交给工作线程构造请求。
+                    request = await asyncio.to_thread(client.build_request, "POST", url, json=json_data, headers=headers)
+                    response = await client.send(request)
                     response.raise_for_status()
                     return response
             except (httpx.ConnectError, httpx.ConnectTimeout, httpx.RemoteProtocolError) as e:
@@ -188,8 +211,7 @@ class VolcengineASRService(BaseASRService):
 
     async def transcribe_local_file(self, file_path: str) -> ASRResult:
         """识别本地音频文件（通过 base64 编码提交）"""
-        file_data = Path(file_path).read_bytes()
-        audio_base64 = base64.b64encode(file_data).decode("utf-8")
+        file_size, audio_base64 = await asyncio.to_thread(_encode_audio, Path(file_path))
         request_id = str(uuid.uuid4())
 
         ext = Path(file_path).suffix.lower().lstrip(".")
@@ -207,7 +229,7 @@ class VolcengineASRService(BaseASRService):
         }
 
         headers = self._build_headers_submit(request_id)
-        logger.info(f"Submitting local file: {file_path}, size={len(file_data)} bytes, format={audio_format}")
+        logger.info(f"Submitting local file: {file_path}, size={file_size} bytes, format={audio_format}")
 
         response = await self._retry_post(self.SUBMIT_URL, json_data=payload, headers=headers, timeout=120)
         task_id = self._parse_submit_response(response, request_id)
@@ -222,42 +244,6 @@ class VolcengineASRService(BaseASRService):
             await asyncio.sleep(POLL_INTERVAL)
 
         raise TimeoutError(f"ASR task {task_id} timed out after {POLL_TIMEOUT}s")
-
-    async def transcribe_chunks(self, chunk_paths: list) -> ASRResult:
-        """顺序处理多段音频并合并识别结果"""
-        results = []
-        for i, chunk_path in enumerate(chunk_paths):
-            logger.info(f"ASR chunk {i + 1}/{len(chunk_paths)}: {chunk_path}")
-            result = await self.transcribe_local_file(chunk_path)
-            results.append(result)
-            logger.info(f"ASR chunk {i + 1}/{len(chunk_paths)} completed, text length={len(result.text)}")
-
-        return self._merge_chunk_results(results)
-
-    def _merge_chunk_results(self, chunk_results: list) -> ASRResult:
-        """合并多段 ASR 结果：拼接文本 + 调整时间戳偏移"""
-        merged_text_parts = []
-        merged_utterances = []
-        cumulative_offset_ms = 0
-
-        for result in chunk_results:
-            if result.text:
-                merged_text_parts.append(result.text)
-
-            for utt in result.utterances:
-                offset_utt = dict(utt)
-                offset_utt["start_time"] = utt["start_time"] + cumulative_offset_ms
-                offset_utt["end_time"] = utt["end_time"] + cumulative_offset_ms
-                merged_utterances.append(offset_utt)
-
-            cumulative_offset_ms += CHUNK_DURATION_SEC * 1000
-
-        merged_text = "\n\n".join(merged_text_parts)
-        logger.info(
-            f"ASR merge complete: {len(chunk_results)} chunks, "
-            f"total text={len(merged_text)} chars, utterances={len(merged_utterances)}"
-        )
-        return ASRResult(text=merged_text, utterances=merged_utterances)
 
 
 def get_asr_service(model: str = "doubao_v2") -> BaseASRService:

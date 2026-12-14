@@ -166,6 +166,7 @@
                 <template v-else>
                   <div class="quota-row"><span>总额度</span><span>{{ formatDuration(quotaInfo.total_seconds) }}</span></div>
                   <div class="quota-row"><span>已消耗</span><span>{{ formatDuration(quotaInfo.used_seconds || 0) }}</span></div>
+                  <div v-if="quotaInfo.reserved_seconds" class="quota-row"><span>任务预占</span><span>{{ quotaInfo.reserved_seconds }} 秒</span></div>
                   <div class="quota-row quota-remaining"><span>剩余额度</span><span>{{ formatDuration(quotaInfo.remaining_seconds) }}</span></div>
                 </template>
                 <div class="quota-rules-link" @click="openQuotaRules">查看额度规则</div>
@@ -311,7 +312,10 @@ let popoverTimer = null
 function onBatteryEnter() {
   if (showQuotaRules.value) return
   clearTimeout(popoverTimer)
-  popoverTimer = setTimeout(() => { popoverVisible.value = true }, 200)
+  popoverTimer = setTimeout(() => {
+    popoverVisible.value = true
+    loadQuota()
+  }, 200)
 }
 
 function onBatteryLeave() {
@@ -330,8 +334,8 @@ function openQuotaRules() {
 const quotaPercent = computed(() => {
   if (!quotaInfo.value) return 0
   if (quotaInfo.value.unlimited) return 100
-  if (!quotaInfo.value.total_seconds || quotaInfo.value.total_seconds <= 0) return 100
-  const remaining = quotaInfo.value.total_seconds - (quotaInfo.value.used_seconds || 0)
+  if (!quotaInfo.value.total_seconds || quotaInfo.value.total_seconds <= 0) return 0
+  const remaining = quotaInfo.value.remaining_seconds ?? quotaInfo.value.total_seconds - (quotaInfo.value.used_seconds || 0)
   return Math.max(0, Math.min(100, Math.floor((remaining / quotaInfo.value.total_seconds) * 100)))
 })
 
@@ -344,13 +348,15 @@ function formatDuration(seconds) {
   return Math.round(seconds / 60) + '分钟'
 }
 
+let quotaRequest = 0
 async function loadQuota() {
+  const request = ++quotaRequest
+  const userNo = authState.user?.user_no
   try {
     const data = await api.get('/user/quota')
-    quotaInfo.value = data
+    if (request === quotaRequest && userNo === authState.user?.user_no) quotaInfo.value = data
   } catch (e) {
     console.error('Failed to load quota:', e)
-    quotaInfo.value = null
   }
 }
 
@@ -513,6 +519,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  clearTimeout(popoverTimer)
   document.removeEventListener('click', onDocumentClick)
   clearInterval(feedbackTimer)
   window.removeEventListener('auth:unauthorized', onUnauthorized)
@@ -521,7 +528,8 @@ onUnmounted(() => {
 })
 
 // 用户登录后自动加载额度（App.vue 不会因路由切换而重新挂载）
-watch(() => authState.user, (newUser) => {
+watch(() => authState.user, (newUser, oldUser) => {
+  if (newUser?.user_no !== oldUser?.user_no) quotaInfo.value = null
   if (newUser) {
     loadQuota()
     startFeedbackPolling()

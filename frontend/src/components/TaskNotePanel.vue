@@ -307,7 +307,7 @@ async function loadNotes() {
 
 // --- 切换笔记 ---
 async function switchNote(noteId) {
-  if (noteId === activeNoteId.value) return
+  if (saving.value || noteId === activeNoteId.value) return
   if (isEditing.value && dirty.value) {
     const ok = await confirmDiscard()
     if (!ok) return
@@ -320,7 +320,7 @@ async function switchNote(noteId) {
 
 // --- 创建空白笔记（不自动保存，进入编辑态等用户操作） ---
 function createBlankNote() {
-  if (!canCreate.value || notes.value.length >= maxNotes.value) return
+  if (saving.value || !canCreate.value || notes.value.length >= maxNotes.value) return
   // 如果当前正在编辑且有未保存内容，先确认放弃
   if (isEditing.value && dirty.value) {
     // 同步执行会跳过确认，这里用 setTimeout 延迟执行
@@ -355,6 +355,10 @@ function startEditing() {
  * 见 cancelEditing()。别指望这个函数替你做。
  */
 async function confirmDiscard() {
+  if (saving.value) {
+    ElMessage.info('笔记正在保存，请稍后再切换')
+    return false
+  }
   if (!dirty.value) return true
   try {
     await ElMessageBox.confirm('当前笔记有未保存的修改，确定放弃吗？', '未保存的笔记', {
@@ -411,30 +415,33 @@ async function saveActiveNote() {
     ElMessage.warning('笔记内容不能超过 1 MiB')
     return
   }
+  // Ctrl+S 后编辑器仍有键盘焦点。返回的版本只对应提交时的快照。
+  const submitted = draft.value
+  const creating = creatingNew.value
+  const noteId = activeNoteId.value
   saving.value = true
   try {
-    if (creatingNew.value) {
-      // 新建笔记：POST 创建
-      const note = await api.post(`/tasks/${props.taskId}/note`, { content: draft.value })
+    const url = `/tasks/${props.taskId}/note`
+    const note = creating
+      ? await api.post(url, { content: submitted })
+      : await api.put(`${url}/${noteId}`, { content: submitted, version: activeNote.value.version })
+    if (creating) {
       notes.value.push(note)
       activeNoteId.value = note.note_id
       creatingNew.value = false
-      editingNoteId.value = null
-      draft.value = ''
-      ElMessage.success('笔记已创建')
     } else {
-      // 更新已有笔记：PUT
-      const noteId = activeNote.value.note_id
-      const updated = await api.put(`/tasks/${props.taskId}/note/${noteId}`, {
-        content: draft.value,
-        version: activeNote.value.version,
-      })
       const idx = notes.value.findIndex(n => n.note_id === noteId)
-      if (idx !== -1) notes.value[idx] = updated
-      draft.value = updated.content ?? ''
-      editingNoteId.value = null
-      ElMessage.success('笔记已保存')
+      if (idx !== -1) notes.value[idx] = note
     }
+    if (draft.value !== submitted) {
+      // 新建成功后改用正式编号，下一次保存沿用刚收到的版本号。
+      editingNoteId.value = note.note_id
+      ElMessage.info('上次提交已保存，后续修改仍需保存')
+      return
+    }
+    editingNoteId.value = null
+    draft.value = ''
+    ElMessage.success(creating ? '笔记已创建' : '笔记已保存')
   } catch (error) {
     if (error.code === 'NOTE_VERSION_CONFLICT') {
       try {
@@ -688,7 +695,7 @@ function formatBytes(value) {
 }
 
 function handleBeforeUnload(event) {
-  if (!dirty.value) return
+  if (!dirty.value && !saving.value) return
   event.preventDefault()
   event.returnValue = ''
 }

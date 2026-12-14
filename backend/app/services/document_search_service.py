@@ -4,6 +4,7 @@ import hashlib
 import logging
 import threading
 import time
+from itertools import islice
 from pathlib import Path
 from typing import Optional
 
@@ -24,7 +25,7 @@ HIGHLIGHT_END = "\ue001"
 _client = None
 _client_failed_at = 0.0
 _index_ready = False
-_client_lock = threading.Lock()
+_client_lock = threading.RLock()
 
 
 class SearchUnavailableError(RuntimeError):
@@ -58,13 +59,13 @@ def _wait_task(client, task_info):
     else:  # meilisearch>=0.4x 返回 Task 对象
         status = getattr(task, "status", None)
         error = getattr(task, "error", None) or {}
-    if status == "failed":
+    if status != "succeeded":
         code = error.get("code") if isinstance(error, dict) else getattr(error, "code", None)
         message = (
             error.get("message") if isinstance(error, dict) else getattr(error, "message", "")
         )
         raise SearchUnavailableError(
-            f"Meilisearch 任务失败（{code}）: {str(message)[:400]}"
+            f"Meilisearch 任务未成功（{status}, {code}）: {str(message)[:400]}"
         )
     return task
 
@@ -171,40 +172,50 @@ def get_search_client(required: bool = False):
             raise SearchUnavailableError("全文搜索服务未启用")
         return None
 
-    now = time.monotonic()
-    if _client is None and now - _client_failed_at < 10:
-        if required:
-            raise SearchUnavailableError("全文搜索服务暂不可用")
-        return None
-
+    client = None
     try:
-        if _client is None:
-            import meilisearch
-            _client = meilisearch.Client(
-                settings.search.url,
-                settings.search.api_key or None,
-                timeout=settings.search.timeout_seconds,
-            )
-        _client.health()
-        _configure_index(_client)
-        return _client
+        with _client_lock:
+            if _client is None:
+                if time.monotonic() - _client_failed_at < 10:
+                    if required:
+                        raise SearchUnavailableError("全文搜索服务暂不可用")
+                    return None
+                import meilisearch
+                _client = meilisearch.Client(
+                    settings.search.url,
+                    settings.search.api_key or None,
+                    timeout=settings.search.timeout_seconds,
+                )
+            client = _client
+        # 常规请求不在锁内访问网络。多个调用同时失败时，只能重置各自使用的实例。
+        client.health()
+        _configure_index(client)
+        return client
+    except SearchUnavailableError:
+        if required:
+            raise
+        return None
     except Exception as exc:
         logger.warning("Meilisearch connection/configuration failed: %s", exc)
-        _client = None
-        _index_ready = False
-        _client_failed_at = now
+        with _client_lock:
+            if _client is None or _client is client:
+                _client = None
+                _index_ready = False
+                _client_failed_at = time.monotonic()
         if required:
             raise SearchUnavailableError("全文搜索服务暂不可用") from exc
         return None
 
 
-def _read_text(path: Path) -> str:
-    if not path.exists():
-        return ""
+def _read_text(path: Path, *, strict: bool) -> str:
     try:
         return path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return ""
     except (OSError, UnicodeError) as exc:
-        logger.warning("Failed to read search source %s: %s", path, exc)
+        if strict:
+            raise
+        logger.warning("读取搜索正文失败 %s: %s", path, exc)
         return ""
 
 
@@ -273,12 +284,12 @@ def _apply_vectors(documents: list[dict]) -> int:
     return attached
 
 
-def _load_body_sources(task: TranscribeTask) -> list[tuple[str, str]]:
+def _load_body_sources(task: TranscribeTask, *, strict: bool = False) -> list[tuple[str, str]]:
     if not task.result_path:
         return []
     result_dir = Path(task.result_path)
-    optimized = _read_text(result_dir / "optimized.txt")
-    raw = _read_text(result_dir / "transcript.txt")
+    optimized = _read_text(result_dir / "optimized.txt", strict=strict)
+    raw = _read_text(result_dir / "transcript.txt", strict=strict)
     sources = []
     if optimized:
         sources.append(("optimized", optimized))
@@ -287,7 +298,7 @@ def _load_body_sources(task: TranscribeTask) -> list[tuple[str, str]]:
     return sources
 
 
-def _build_documents(item: DocItem, library: DocLibrary, task: TranscribeTask) -> list[dict]:
+def _build_documents(item: DocItem, library: DocLibrary, task: TranscribeTask, *, strict: bool = False) -> list[dict]:
     created_at = int(item.created_at.timestamp()) if item.created_at else 0
     timestamps = [value for value in (item.updated_at, library.updated_at) if value]
     updated_at = int(max(timestamps).timestamp()) if timestamps else created_at
@@ -308,7 +319,7 @@ def _build_documents(item: DocItem, library: DocLibrary, task: TranscribeTask) -
     }
 
     documents = []
-    for source, text in _load_body_sources(task):
+    for source, text in _load_body_sources(task, strict=strict):
         for chunk_no, chunk in enumerate(_split_text(text)):
             document = {
                 **base,
@@ -330,7 +341,7 @@ def _build_documents(item: DocItem, library: DocLibrary, task: TranscribeTask) -
     return documents
 
 
-def _build_task_documents(task: TranscribeTask) -> list[dict]:
+def _build_task_documents(task: TranscribeTask, *, strict: bool = False) -> list[dict]:
     """为没有加入任何文档库的已完成转写构建独立搜索结果。"""
     created_at = int(task.created_at.timestamp()) if task.created_at else 0
     updated_at = int(task.updated_at.timestamp()) if task.updated_at else created_at
@@ -352,7 +363,7 @@ def _build_task_documents(task: TranscribeTask) -> list[dict]:
     }
 
     documents = []
-    for source, text in _load_body_sources(task):
+    for source, text in _load_body_sources(task, strict=strict):
         for chunk_no, chunk in enumerate(_split_text(text)):
             documents.append({
                 **base,
@@ -383,24 +394,58 @@ def _load_item_context(db: Session, item_id: int):
     )
 
 
-def sync_search_item(db: Session, item_id: int) -> bool:
-    """用数据库与结果文件中的最新内容替换一个文档条目的索引。"""
+def _scope_documents(db: Session, kind: str, target):
+    """一次 JOIN 读取本次更新的元数据。关闭快照连接后再读文件、向量化和写索引。"""
+    column = {"item": DocItem.id, "task": DocItem.task_id, "library": DocItem.library_id}[kind]
+    with Session(bind=db.get_bind()) as snapshot:
+        contexts = (
+            snapshot.query(DocItem, DocLibrary, TranscribeTask)
+            .join(DocLibrary, DocLibrary.id == DocItem.library_id)
+            .join(TranscribeTask, TranscribeTask.task_id == DocItem.task_id)
+            .filter(column == target)
+            .all()
+        )
+        standalone = None
+        if kind == "task" and not contexts:
+            standalone = snapshot.query(TranscribeTask).filter_by(
+                task_id=target, status=TaskStatus.COMPLETED,
+            ).first()
+    if standalone:
+        yield from _build_task_documents(standalone, strict=True)
+    for context in contexts:
+        yield from _build_documents(*context, strict=True)
+
+
+def _batches(rows, size):
+    iterator = iter(rows)
+    while batch := list(islice(iterator, size)):
+        yield batch
+
+
+def _sync_scope(db: Session, kind: str, target) -> bool:
     client = get_search_client()
     if not client:
         return False
     try:
         index = client.index(settings.search.index_name)
-        index.delete_documents(filter=f"item_id = {int(item_id)}")
-        context = _load_item_context(db, item_id)
-        if context:
-            item, library, task = context
-            documents = _build_documents(item, library, task)
+        scope = f"task_id = {_filter_string(target)}" if kind == "task" else f"{kind}_id = {int(target)}"
+        stale = _existing_document_ids(client, index, scope)
+        size = settings.search.index_batch_size
+        # 新旧分块使用稳定 ID。先覆盖现存块，全部写成功后才移除不再需要的尾块。
+        for documents in _batches(_scope_documents(db, kind, target), size):
             _apply_vectors(documents)
-            index.add_documents(documents)
+            _wait_task(client, index.add_documents(documents))
+            stale.difference_update(doc["id"] for doc in documents)
+        for batch in _batches(sorted(stale), size):
+            _wait_task(client, index.delete_documents(batch))
         return True
-    except Exception as exc:
-        logger.warning("Failed to sync search item %s: %s", item_id, exc)
+    except Exception:
+        logger.warning("索引更新失败 %s/%s", kind, target, exc_info=True)
         return False
+
+
+def sync_search_item(db: Session, item_id: int) -> bool:
+    return _sync_scope(db, "item", item_id)
 
 
 def delete_search_item(item_id: int) -> bool:
@@ -408,9 +453,9 @@ def delete_search_item(item_id: int) -> bool:
     if not client:
         return False
     try:
-        client.index(settings.search.index_name).delete_documents(
+        _wait_task(client, client.index(settings.search.index_name).delete_documents(
             filter=f"item_id = {int(item_id)}"
-        )
+        ))
         return True
     except Exception as exc:
         logger.warning("Failed to delete search item %s: %s", item_id, exc)
@@ -438,85 +483,27 @@ def delete_search_task(task_id: str) -> bool:
 
 
 def sync_search_library(db: Session, library_id: int) -> bool:
-    """重建一个文档集的全部条目，用于公开/审核/删除状态变化。"""
-    client = get_search_client()
-    if not client:
-        return False
-    try:
-        index = client.index(settings.search.index_name)
-        index.delete_documents(filter=f"library_id = {int(library_id)}")
-        item_ids = [row[0] for row in db.query(DocItem.id).filter(
-            DocItem.library_id == library_id
-        ).all()]
-        batch = []
-        for item_id in item_ids:
-            context = _load_item_context(db, item_id)
-            if not context:
-                continue
-            batch.extend(_build_documents(*context))
-            if len(batch) >= settings.search.index_batch_size:
-                _apply_vectors(batch)
-                index.add_documents(batch)
-                batch = []
-        if batch:
-            _apply_vectors(batch)
-            index.add_documents(batch)
-        return True
-    except Exception as exc:
-        logger.warning("Failed to sync search library %s: %s", library_id, exc)
-        return False
+    return _sync_scope(db, "library", library_id)
 
 
 def sync_search_task(db: Session, task_id: str) -> bool:
-    """重建任务索引；已归档时只保留文档条目，否则保留独立转写结果。"""
-    client = get_search_client()
-    if not client:
-        return False
-    try:
-        index = client.index(settings.search.index_name)
-        _wait_task(
-            client,
-            index.delete_documents(filter=f"task_id = {_filter_string(task_id)}"),
-        )
-
-        contexts = (
-            db.query(DocItem, DocLibrary, TranscribeTask)
-            .join(DocLibrary, DocLibrary.id == DocItem.library_id)
-            .join(TranscribeTask, TranscribeTask.task_id == DocItem.task_id)
-            .filter(DocItem.task_id == task_id)
-            .all()
-        )
-        documents = []
-        if contexts:
-            for context in contexts:
-                documents.extend(_build_documents(*context))
-        else:
-            task = db.query(TranscribeTask).filter(
-                TranscribeTask.task_id == task_id,
-                TranscribeTask.status == TaskStatus.COMPLETED,
-            ).first()
-            if task:
-                documents = _build_task_documents(task)
-
-        for start in range(0, len(documents), settings.search.index_batch_size):
-            chunk = documents[start:start + settings.search.index_batch_size]
-            _apply_vectors(chunk)
-            _wait_task(client, index.add_documents(chunk))
-        return True
-    except Exception as exc:
-        logger.warning("Failed to sync search task %s: %s", task_id, exc)
-        return False
+    return _sync_scope(db, "task", task_id)
 
 
-def _existing_document_ids(client, index) -> set:
+def _existing_document_ids(client, index, scope: str | None = None) -> set:
     """读出索引里已有的文档 id，用于断点续跑时跳过已完成的分块。"""
     ids: set = set()
     limit = 1000
     offset = 0
     while True:
         try:
-            response = index.get_documents({"limit": limit, "offset": offset, "fields": ["id"]})
+            params = {"limit": limit, "offset": offset, "fields": ["id"]}
+            if scope:
+                params["filter"] = scope
+            response = index.get_documents(params)
         except Exception as exc:  # noqa: BLE001 - 读不到就当作空索引，退化为全量
+            if scope:
+                raise
             logger.warning("读取索引已有文档失败，按全量重建处理: %s", exc)
             return set()
         results = getattr(response, "results", None)
@@ -742,9 +729,8 @@ def search_documents(
             # 向量近邻永远有 top-K 结果，totalHits 会退化成"全库命中"。
             # 因此自己取一批候选，稍后按相关度分数截断再分页。
             search_params["page"] = 1
-            search_params["hitsPerPage"] = max(
-                page_size * page, settings.search.hybrid_candidates
-            )
+            # 各页在相同候选范围内切片，翻页不能扩大总数。
+            search_params["hitsPerPage"] = settings.search.hybrid_candidates
             search_params["showRankingScore"] = True
 
         search_result = index.search(keyword, search_params)

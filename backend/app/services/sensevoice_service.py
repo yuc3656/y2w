@@ -7,7 +7,6 @@ import asyncio
 import logging
 import re
 import threading
-from pathlib import Path
 
 from app.config import settings
 from app.services.asr_service import BaseASRService, ASRResult
@@ -108,31 +107,3 @@ class SenseVoiceASRService(BaseASRService):
 
         logger.info(f"SenseVoice completed, text length={len(text)}, utterances={len(utterances)}")
         return ASRResult(text=text, utterances=utterances)
-
-    async def transcribe_chunks(self, chunk_paths: list) -> ASRResult:
-        """顺序处理多段音频并合并识别结果"""
-        results = []
-        for i, chunk_path in enumerate(chunk_paths):
-            logger.info(f"SenseVoice chunk {i + 1}/{len(chunk_paths)}: {chunk_path}")
-            result = await self.transcribe_local_file(chunk_path)
-            results.append(result)
-            logger.info(f"SenseVoice chunk {i + 1}/{len(chunk_paths)} completed, text length={len(result.text)}")
-
-        return self._merge_chunk_results(results)
-
-    def _merge_chunk_results(self, chunk_results: list) -> ASRResult:
-        """合并多段 ASR 结果"""
-        merged_text_parts = []
-        merged_utterances = []
-
-        for result in chunk_results:
-            if result.text:
-                merged_text_parts.append(result.text)
-            merged_utterances.extend(result.utterances)
-
-        merged_text = "\n\n".join(merged_text_parts)
-        logger.info(
-            f"SenseVoice merge complete: {len(chunk_results)} chunks, "
-            f"total text={len(merged_text)} chars, utterances={len(merged_utterances)}"
-        )
-        return ASRResult(text=merged_text, utterances=merged_utterances)

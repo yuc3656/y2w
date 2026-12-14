@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Integer, func
+from sqlalchemy import BigInteger, Boolean, DateTime, Index, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.task import Base
@@ -31,3 +31,18 @@ class UserQuota(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间"
     )
+
+
+class TaskQuota(Base):
+    """每轮只允许一条预占。删除任务后保留已结算记录，跨月按预占月归属。"""
+
+    __tablename__ = "task_quota"
+    __table_args__ = (Index("ix_task_quota_user_period_state", "user_no", "period", "state"),)
+
+    task_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    attempt_no: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_no: Mapped[int] = mapped_column(Integer)
+    period: Mapped[int] = mapped_column(Integer, comment="预占月份 YYYYMM")
+    seconds: Mapped[int] = mapped_column(Integer)
+    state: Mapped[str] = mapped_column(String(16), comment="reserved / settled / released")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())

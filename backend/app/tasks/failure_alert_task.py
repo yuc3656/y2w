@@ -6,7 +6,6 @@
 import logging
 from datetime import datetime, timedelta
 
-from app.config import settings
 from app.database import SessionLocal
 from app.models.task import TranscribeTask, TaskStatus
 from app.services.diagnosis_service import EXCLUDE_KEYWORDS
@@ -27,6 +26,12 @@ def _is_excluded(error_message: str | None) -> bool:
     return any(kw in error_message for kw in EXCLUDE_KEYWORDS)
 
 
+def _mark_alerted(db, task):
+    db.query(TranscribeTask).filter_by(
+        task_id=task.task_id, attempt_no=task.attempt_no, status=TaskStatus.FAILED,
+    ).update({"alerted": True, "updated_at": TranscribeTask.updated_at}, synchronize_session=False)
+
+
 async def check_and_alert():
     """检查最近失败的任务并发送预警邮件"""
     db = SessionLocal()
@@ -36,7 +41,7 @@ async def check_and_alert():
         failed_tasks = db.query(TranscribeTask).filter(
             TranscribeTask.status == TaskStatus.FAILED,
             TranscribeTask.alerted == False,
-            TranscribeTask.created_at >= cutoff,
+            TranscribeTask.updated_at >= cutoff,
         ).all()
 
         if not failed_tasks:
@@ -51,7 +56,7 @@ async def check_and_alert():
         for task in failed_tasks:
             if _is_excluded(task.error_message):
                 # 标记为已预警（虽然是跳过的，避免下次重复检查）
-                task.alerted = True
+                _mark_alerted(db, task)
                 skipped += 1
                 continue
             to_alert.append(task)
@@ -61,7 +66,7 @@ async def check_and_alert():
 
         if not to_alert:
             db.commit()
-            logger.info(f"[失败预警] 所有失败任务均为用户原因，无需预警")
+            logger.info("[失败预警] 所有失败任务均为用户原因，无需预警")
             return
 
         # 构建邮件内容
@@ -76,13 +81,16 @@ async def check_and_alert():
                 "user_no": task.user_no,
             })
 
-        # 发送预警邮件
+        # 保留候选的原轮次，发送邮件期间不持有已跳过任务的行锁或连接。
+        for task in to_alert:
+            db.expunge(task)
+        db.commit()
         logger.info(f"[失败预警] 正在发送预警邮件，包含 {len(to_alert)} 个任务...")
         send_failure_alert(task_dicts)
 
         # 标记为已预警
         for task in to_alert:
-            task.alerted = True
+            _mark_alerted(db, task)
         db.commit()
 
         logger.info(f"[失败预警] 预警邮件已发送，任务ID: {[t.task_id for t in to_alert]}")

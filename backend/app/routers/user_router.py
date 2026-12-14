@@ -372,13 +372,17 @@ async def reset_user_quota(
         raise HTTPException(status_code=403, detail="无权限")
 
     from app.models.quota import UserQuota
-    quota = db.query(UserQuota).filter(UserQuota.user_no == body.user_no).first()
+    from app.services.quota_service import reserved_seconds
+    quota = db.query(UserQuota).filter(UserQuota.user_no == body.user_no).with_for_update().first()
     if not quota:
         raise HTTPException(status_code=404, detail="该用户暂无配额记录")
     if body.monthly_limit_seconds < 0:
         raise HTTPException(status_code=400, detail="总额度不能为负数")
     if body.used_seconds < 0:
         raise HTTPException(status_code=400, detail="已使用额度不能为负数")
+    reserved = reserved_seconds(db, quota, lock=True)
+    if reserved and body.used_seconds + reserved > body.monthly_limit_seconds:
+        raise HTTPException(status_code=409, detail=f"进行中的任务已预占 {reserved} 秒，请保留足够额度")
     quota.monthly_limit_seconds = body.monthly_limit_seconds
     quota.used_seconds = body.used_seconds
     quota.limit_manually_set = True

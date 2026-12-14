@@ -19,11 +19,7 @@ from app.models.document import (
 from app.models.task import TranscribeTask, TaskStatus
 from app.models.user import SysUser, UserType
 from app.exceptions import BusinessException
-from app.services.document_search_service import (
-    sync_search_item,
-    sync_search_library,
-    sync_search_task,
-)
+from app.services.search_jobs import enqueue_search
 
 logger = logging.getLogger(__name__)
 
@@ -155,20 +151,20 @@ def update_library(db: Session, lib_id: int, user_no: int, **kwargs) -> DocLibra
         lib.cover_path = _save_cover(
             kwargs["cover_data"], kwargs.get("cover_ext", ""), f"lib_{lib.id}"
         )
+    enqueue_search(db, "library", lib.id)
     db.commit()
     db.refresh(lib)
 
     if changed_to_public:
         _request_ai_review(db, lib)
-    sync_search_library(db, lib.id)
     return lib
 
 
 def soft_delete_library(db: Session, lib_id: int, user_no: int) -> DocLibrary:
     lib = _get_library(db, lib_id, user_no)
     lib.is_deleted = True
+    enqueue_search(db, "library", lib.id)
     db.commit()
-    sync_search_library(db, lib.id)
     return lib
 
 
@@ -293,9 +289,9 @@ def add_item(db: Session, library_id: int, user_no: int, task_id: str,
         item.cover_path = _save_cover(cover_data, cover_ext, f"item_{item.id}")
 
     lib.doc_count = (lib.doc_count or 0) + 1
+    enqueue_search(db, "task", item.task_id)
     db.commit()
     db.refresh(item)
-    sync_search_task(db, item.task_id)
     return item
 
 
@@ -400,9 +396,9 @@ def update_item(db: Session, item_id: int, user_no: int, **kwargs) -> DocItem:
         item.cover_path = _save_cover(
             kwargs["cover_data"], kwargs.get("cover_ext", ""), f"item_{item.id}"
         )
+    enqueue_search(db, "task", item.task_id)
     db.commit()
     db.refresh(item)
-    sync_search_item(db, item.id)
     return item
 
 
@@ -422,8 +418,8 @@ def delete_item(db: Session, item_id: int, user_no: int) -> dict:
     lib = db.query(DocLibrary).filter(DocLibrary.id == lib_id).first()
     if lib:
         lib.doc_count = max(0, (lib.doc_count or 1) - 1)
+    enqueue_search(db, "task", task_id)
     db.commit()
-    sync_search_task(db, task_id)
     return {"deleted": True, "item_id": item_id}
 
 
@@ -504,6 +500,7 @@ def _request_ai_review(db: Session, lib: DocLibrary):
         review_type=ReviewType.AI, status=ReviewStatus.PENDING,
     )
     db.add(review)
+    title, description = lib.title, lib.description
     db.commit()
 
     try:
@@ -522,7 +519,7 @@ def _request_ai_review(db: Session, lib: DocLibrary):
                     "请审核以下文档库内容是否包含违规信息"
                     "（政治敏感、色情、暴力、违法、广告/垃圾信息）。\n"
                     "返回JSON格式：{\"approved\": true/false, \"reason\": \"不通过原因（通过时为空）\"}\n\n"
-                    f"标题：{lib.title}\n描述：{lib.description or '（无）'}"
+                    f"标题：{title}\n描述：{description or '（无）'}"
                 )},
             ],
             "temperature": 0.1,
@@ -564,16 +561,16 @@ def _request_ai_review(db: Session, lib: DocLibrary):
             review.status = ReviewStatus.REJECTED
             review.reason = reason
             review.review_type = ReviewType.AI
+        enqueue_search(db, "library", lib.id)
         db.commit()
-        sync_search_library(db, lib.id)
     except Exception as e:
         logger.error(f"AI review failed for library {lib.id}: {e}")
         # AI 异常则保持 pending，管理员手动处理
         lib.review_status = ReviewStatus.PENDING
         review.status = ReviewStatus.PENDING
         review.reason = f"AI审核异常：{str(e)[:200]}"
+        enqueue_search(db, "library", lib.id)
         db.commit()
-        sync_search_library(db, lib.id)
 
 
 def list_my_reviews(db: Session, user_no: int, page: int = 1, page_size: int = 20) -> dict:
@@ -623,9 +620,8 @@ def approve_review(db: Session, review_id: int, reviewer_no: int) -> DocReview:
     if lib:
         lib.review_status = ReviewStatus.APPROVED
         lib.review_reason = None
+        enqueue_search(db, "library", lib.id)
     db.commit()
-    if lib:
-        sync_search_library(db, lib.id)
     return review
 
 
@@ -642,9 +638,8 @@ def reject_review(db: Session, review_id: int, reviewer_no: int, reason: str) ->
     if lib:
         lib.review_status = ReviewStatus.REJECTED
         lib.review_reason = reason
+        enqueue_search(db, "library", lib.id)
     db.commit()
-    if lib:
-        sync_search_library(db, lib.id)
     return review
 
 

@@ -1,5 +1,6 @@
 ﻿"""用户反馈中心 API。"""
 
+import asyncio
 import logging
 from datetime import datetime
 from pathlib import Path
@@ -204,7 +205,7 @@ async def reply_feedback(
         db.refresh(message)
     except Exception:
         db.rollback()
-        cleanup_paths(saved_paths)
+        await asyncio.to_thread(cleanup_paths, saved_paths)
         raise
 
     logger.info("回复反馈: feedback_no=%s, user_no=%s, sender_type=%s", feedback_no, user.user_no, sender_type)
@@ -243,7 +244,7 @@ async def update_feedback_status(
 
 
 @router.get("/{feedback_no}/attachments/{attachment_id}", summary="查看反馈截图")
-async def get_feedback_attachment(
+def get_feedback_attachment(
     feedback_no: str,
     attachment_id: int,
     user: SysUser = Depends(get_current_user_dep),

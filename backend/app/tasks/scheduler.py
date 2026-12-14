@@ -7,6 +7,8 @@ import asyncio
 import logging
 from typing import Callable, Awaitable
 
+from app.config import settings
+
 logger = logging.getLogger(__name__)
 
 # ── 任务注册表 ──────────────────────────────────────────────
@@ -26,7 +28,7 @@ def _load_tasks():
     TASK_REGISTRY[1] = ("failure_alert", 600, check_and_alert)
 
 
-async def _run_task_loop(name: str, interval: int, handler: Callable[[], Awaitable[None]]):
+async def _run_task_loop(name: str, interval: float, handler: Callable[[], Awaitable[None]]):
     """单个定时任务的循环执行（启动时立即执行一次）"""
     logger.info(f"[定时任务] {name} 已启动 (间隔{interval}s)")
     # 启动时立即执行一次
@@ -46,6 +48,13 @@ async def _run_task_loop(name: str, interval: int, handler: Callable[[], Awaitab
             logger.error(f"[定时任务] {name} 异常: {type(e).__name__}: {e}", exc_info=True)
 
 
+async def _sync_search_jobs():
+    from app.services.search_jobs import process_next
+
+    while await asyncio.to_thread(process_next):
+        pass
+
+
 async def start_scheduler():
     """启动所有定时任务"""
     _load_tasks()
@@ -58,5 +67,9 @@ async def start_scheduler():
         task = asyncio.create_task(_run_task_loop(name, interval, handler))
         tasks.append(task)
 
+    if settings.search.enabled:
+        tasks.append(asyncio.create_task(
+            _run_task_loop("search_sync", settings.search.index_poll_seconds, _sync_search_jobs)
+        ))
     logger.info(f"[定时任务] 调度器已启动，共 {len(tasks)} 个任务")
     return tasks

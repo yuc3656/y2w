@@ -38,7 +38,7 @@ router = APIRouter(prefix="/api/documents", tags=["文档库"])
 
 
 @router.get("/search", summary="搜索可访问的文档")
-async def search_documents_endpoint(
+def search_documents_endpoint(
     keyword: str = Query(..., min_length=1, max_length=100, description="搜索关键词"),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=50),
@@ -47,6 +47,8 @@ async def search_documents_endpoint(
 ):
     """搜索可访问文档和未归档转写；管理员可搜索全部内容。"""
     viewer_no = user.user_no if user else None
+    # 当前用户字段已加载。归还鉴权连接，搜索返回后用新事务复核数据库可见性。
+    db.close()
     logger.info(
         "搜索文档: keyword_length=%s, page=%s, viewer=%s",
         len(keyword.strip()), page, viewer_no or "anonymous",
@@ -84,7 +86,7 @@ def _is_staff(user: Optional[SysUser]) -> bool:
 # ---------- Cover OSS Upload ----------
 
 @router.post("/cover/oss-upload-url", summary="获取封面预签名上传URL")
-async def get_cover_oss_upload_url(
+def get_cover_oss_upload_url(
     filename: str = Form(...),
     user: SysUser = Depends(get_current_user_dep),
 ):
@@ -102,7 +104,7 @@ async def get_cover_oss_upload_url(
 # ---------- Library ----------
 
 @router.post("/libraries", summary="创建文档库")
-async def create_library_endpoint(
+def create_library_endpoint(
     title: str = Form(...),
     description: str = Form(""),
     is_public: bool = Form(False),
@@ -119,7 +121,7 @@ async def create_library_endpoint(
     if oss_cover_key:
         cover_data, ext = download_cover_from_oss(oss_cover_key)
     elif cover:
-        cover_data = await cover.read()
+        cover_data = cover.file.read()
         ext = Path(cover.filename).suffix if cover.filename else ""
     else:
         cover_data, ext = None, ""
@@ -135,7 +137,7 @@ async def create_library_endpoint(
 
 
 @router.put("/libraries/{lib_id}", summary="编辑文档库")
-async def update_library_endpoint(
+def update_library_endpoint(
     lib_id: int,
     title: str | None = Form(None),
     description: str | None = Form(None),
@@ -159,7 +161,7 @@ async def update_library_endpoint(
     if oss_cover_key:
         kwargs["cover_data"], kwargs["cover_ext"] = download_cover_from_oss(oss_cover_key)
     elif cover:
-        kwargs["cover_data"] = await cover.read()
+        kwargs["cover_data"] = cover.file.read()
         kwargs["cover_ext"] = Path(cover.filename).suffix if cover.filename else ""
     lib = update_library(db, lib_id, user.user_no, **kwargs)
     logger.info(f"文档库已更新: lib_id={lib_id}")
@@ -167,7 +169,7 @@ async def update_library_endpoint(
 
 
 @router.get("/libraries", summary="我的文档库列表")
-async def my_libraries(
+def my_libraries(
     page: int = 1, page_size: int = 20,
     sort_by: str = Query("created", description="created/title/doc_count/custom"),
     user: SysUser = Depends(get_current_user_dep),
@@ -178,7 +180,7 @@ async def my_libraries(
 
 
 @router.get("/libraries/shared", summary="共享文档库列表")
-async def shared_libraries(
+def shared_libraries(
     page: int = 1, page_size: int = 20,
     sort_by: str = Query("created", description="created/title/doc_count"),
     db: Session = Depends(get_db),
@@ -188,7 +190,7 @@ async def shared_libraries(
 
 
 @router.get("/libraries/search", summary="搜索共享文档库")
-async def search_shared(
+def search_shared(
     keyword: str = Query(..., description="搜索关键词"),
     page: int = 1, page_size: int = 20,
     db: Session = Depends(get_db),
@@ -198,7 +200,7 @@ async def search_shared(
 
 
 @router.get("/libraries/{lib_id}", summary="文档库详情")
-async def library_detail(
+def library_detail(
     lib_id: int,
     user: Optional[SysUser] = Depends(get_optional_user_dep),
     db: Session = Depends(get_db),
@@ -210,7 +212,7 @@ async def library_detail(
 
 
 @router.delete("/libraries/{lib_id}", summary="删除文档库")
-async def delete_library(
+def delete_library(
     lib_id: int,
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
@@ -222,7 +224,7 @@ async def delete_library(
 
 
 @router.post("/libraries/{lib_id}/pin", summary="置顶/取消置顶文档库")
-async def pin_library_endpoint(
+def pin_library_endpoint(
     lib_id: int,
     pinned: bool = Query(True),
     user: SysUser = Depends(get_current_user_dep),
@@ -234,7 +236,7 @@ async def pin_library_endpoint(
 
 
 @router.put("/libraries/{lib_id}/sort", summary="更新文档库排序")
-async def sort_library(
+def sort_library(
     lib_id: int,
     sort_order: int = Query(...),
     user: SysUser = Depends(get_current_user_dep),
@@ -248,7 +250,7 @@ async def sort_library(
 # ---------- Item ----------
 
 @router.post("/libraries/{lib_id}/items", summary="从转写任务添加文档")
-async def add_item_endpoint(
+def add_item_endpoint(
     lib_id: int,
     task_id: str = Form(...),
     title_type: str = Form("smart"),
@@ -267,7 +269,7 @@ async def add_item_endpoint(
     if oss_cover_key:
         cover_data, ext = download_cover_from_oss(oss_cover_key)
     elif cover:
-        cover_data = await cover.read()
+        cover_data = cover.file.read()
         ext = Path(cover.filename).suffix if cover.filename else ""
     else:
         cover_data, ext = None, ""
@@ -277,7 +279,7 @@ async def add_item_endpoint(
 
 
 @router.get("/libraries/{lib_id}/items", summary="文档库内文档列表")
-async def item_list(
+def item_list(
     lib_id: int,
     page: int = 1, page_size: int = 50,
     sort_by: str = Query("created", description="created/title/custom"),
@@ -297,7 +299,7 @@ async def item_list(
 
 
 @router.get("/libraries/{lib_id}/reader-items", summary="连续阅读轻量目录")
-async def reader_item_list(
+def reader_item_list(
     lib_id: int,
     sort_by: str = Query("title", description="created/title/custom"),
     user: Optional[SysUser] = Depends(get_optional_user_dep),
@@ -314,7 +316,7 @@ async def reader_item_list(
 
 
 @router.put("/items/{item_id}", summary="编辑文档元数据")
-async def edit_item(
+def edit_item(
     item_id: int,
     title: str | None = Form(None),
     title_type: str | None = Form(None),
@@ -342,7 +344,7 @@ async def edit_item(
     if oss_cover_key:
         kwargs["cover_data"], kwargs["cover_ext"] = download_cover_from_oss(oss_cover_key)
     elif cover:
-        kwargs["cover_data"] = await cover.read()
+        kwargs["cover_data"] = cover.file.read()
         kwargs["cover_ext"] = Path(cover.filename).suffix if cover.filename else ""
     item = update_item(db, item_id, user.user_no, **kwargs)
     logger.info(f"文档已更新: item_id={item_id}")
@@ -350,7 +352,7 @@ async def edit_item(
 
 
 @router.delete("/items/{item_id}", summary="从文档库移除文档")
-async def remove_item(
+def remove_item(
     item_id: int,
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
@@ -363,7 +365,7 @@ async def remove_item(
 
 
 @router.post("/items/{item_id}/pin", summary="置顶/取消置顶文档")
-async def pin_item_endpoint(
+def pin_item_endpoint(
     item_id: int,
     pinned: bool = Query(True),
     user: SysUser = Depends(get_current_user_dep),
@@ -375,7 +377,7 @@ async def pin_item_endpoint(
 
 
 @router.put("/items/{item_id}/sort", summary="更新文档排序")
-async def sort_item(
+def sort_item(
     item_id: int,
     sort_order: int = Query(...),
     user: SysUser = Depends(get_current_user_dep),
@@ -389,7 +391,7 @@ async def sort_item(
 # ---------- Bookmark ----------
 
 @router.post("/libraries/{lib_id}/bookmark", summary="收藏文档库")
-async def add_bookmark(
+def add_bookmark(
     lib_id: int,
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
@@ -402,7 +404,7 @@ async def add_bookmark(
 
 
 @router.delete("/libraries/{lib_id}/bookmark", summary="取消收藏")
-async def del_bookmark(
+def del_bookmark(
     lib_id: int,
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
@@ -414,7 +416,7 @@ async def del_bookmark(
 
 
 @router.get("/bookmarks", summary="我的收藏列表")
-async def my_bookmarks(
+def my_bookmarks(
     page: int = 1, page_size: int = 20,
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
@@ -426,7 +428,7 @@ async def my_bookmarks(
 # ---------- Review ----------
 
 @router.get("/reviews/my", summary="我发起的审核")
-async def my_reviews(
+def my_reviews(
     page: int = 1, page_size: int = 20,
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
@@ -436,7 +438,7 @@ async def my_reviews(
 
 
 @router.get("/reviews/pending", summary="待我审批（管理员）")
-async def pending_reviews(
+def pending_reviews(
     page: int = 1, page_size: int = 20,
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
@@ -447,7 +449,7 @@ async def pending_reviews(
 
 
 @router.post("/reviews/{review_id}/approve", summary="审核通过")
-async def do_approve(
+def do_approve(
     review_id: int,
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
@@ -460,7 +462,7 @@ async def do_approve(
 
 
 @router.post("/reviews/{review_id}/reject", summary="审核驳回")
-async def do_reject(
+def do_reject(
     review_id: int,
     reason: str = Query(..., description="驳回原因"),
     user: SysUser = Depends(get_current_user_dep),
@@ -476,7 +478,7 @@ async def do_reject(
 # ---------- Task search ----------
 
 @router.get("/tasks/search", summary="搜索已完成转写任务")
-async def search_tasks(
+def search_tasks(
     keyword: str = Query(""),
     date_from: str = Query(""),
     date_to: str = Query(""),

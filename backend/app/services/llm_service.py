@@ -90,6 +90,8 @@ MAX_REQUESTS_PER_SEGMENT = 12
 class LLMTextService:
     """LLM 文本优化服务"""
 
+    checkpoint = None
+
     def __init__(self, provider_key: Optional[str] = None):
         provider_config = settings.llm.get_provider_config(provider_key)
         self.api_base = provider_config.api_base.rstrip("/")
@@ -118,6 +120,8 @@ class LLMTextService:
         Returns:
             LLM 回复及终止原因、token 用量
         """
+        if self.checkpoint:
+            await self.checkpoint()
         url = f"{self.api_base}/chat/completions"
         headers = {
             "Content-Type": "application/json",

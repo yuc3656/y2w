@@ -10,7 +10,8 @@
     "themes:gen": "node scripts/gen-themes.mjs --write",
     "themes:dry": "node scripts/gen-themes.mjs",
     "themes:audit": "node scripts/audit-themes.mjs",
-    "verify:ui": "node scripts/verify-agent-ui.mjs"
+    "verify:ui": "node scripts/verify-agent-ui.mjs",
+    "verify:races": "vite build --outDir .verify/races && node --test scripts/verify-races.mjs"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",

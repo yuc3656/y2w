@@ -199,6 +199,8 @@ class SearchConfig(BaseModel):
     chunk_size_chars: int = Field(default=3000, ge=500, le=20000)
     chunk_overlap_chars: int = Field(default=200, ge=0, le=2000)
     index_batch_size: int = Field(default=200, ge=10, le=1000)
+    index_poll_seconds: float = Field(default=1, ge=0.1, le=60)
+    index_retry_max_seconds: int = Field(default=300, ge=1, le=3600)
     # 语义检索通道：与关键词通道在 Meili 内加权融合
     hybrid_enabled: bool = False
     semantic_ratio: float = Field(default=0.7, ge=0.0, le=1.0)

@@ -101,6 +101,10 @@
             <span class="quota-label">已使用</span>
             <span class="quota-val">{{ formatDuration(quotaInfo?.used_seconds || 0) }}</span>
           </div>
+          <div v-if="quotaInfo?.reserved_seconds" class="quota-item">
+            <span class="quota-label">任务预占</span>
+            <span class="quota-val">{{ quotaInfo.reserved_seconds }} 秒</span>
+          </div>
           <div class="quota-item">
             <span class="quota-label">剩余</span>
             <span class="quota-val" style="color: var(--y2w-green)">{{ formatDuration(quotaInfo?.remaining_seconds || 0) }}</span>

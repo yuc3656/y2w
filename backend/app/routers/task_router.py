@@ -4,16 +4,21 @@ import asyncio
 import json
 import logging
 import re
+import shutil
+import threading
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryFile
+from time import monotonic
 from typing import Optional
 from urllib.parse import quote
 from uuid import uuid4
 
+import anyio
+from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -21,9 +26,12 @@ from app.database import get_db
 from app.models.task import TranscribeTask, TaskStatus, TaskType
 from app.models.user import SysUser, UserType
 from app.routers.auth_router import get_current_user_dep, get_optional_user_dep
+from app.services.task_execution import Attempt
+from app.services.search_jobs import enqueue_search
+from app.services.quota_service import release_quota
 from app.services.task_service import (
     create_task, run_transcribe_task, init_upload_task,
-    finalize_upload, finalize_oss_upload, fail_upload_task,
+    finalize_upload, cleanup_oss_file,
     reset_task_for_retry, check_guest_daily_limit, _generate_docx,
     format_transcript,
 )
@@ -73,12 +81,22 @@ def _task_upload_paths(task: TranscribeTask) -> tuple[Path, Path, Path]:
 def _cleanup_partial_upload(task: TranscribeTask) -> None:
     """清理尚未完成的分片文件和空任务目录。"""
     task_dir, partial_path, final_path = _task_upload_paths(task)
-    partial_path.unlink(missing_ok=True)
-    final_path.unlink(missing_ok=True)
+    for path in (partial_path, final_path):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            logger.warning("[%s] 无法清理上传文件 %s", task.task_id, path, exc_info=True)
     try:
         task_dir.rmdir()
     except OSError:
         pass
+
+
+def _record_upload_progress(db: Session, task: TranscribeTask, size: int) -> None:
+    if not Attempt(task.task_id, task.attempt_no).update(db, TaskStatus.UPLOADING, upload_received_bytes=size):
+        db.rollback()
+        raise HTTPException(status_code=409, detail="上传已结束，请刷新任务列表")
+    db.commit()
 
 
 def _enforce_task_limits(db: Session, user: SysUser, asr_model: str = "doubao_v2") -> None:
@@ -176,6 +194,26 @@ async def upload_init(
     }
 
 
+def _append_chunk(bind, attempt: Attempt, incoming, chunk_offset: int, expected_end: int):
+    # 将锁定、追加文件和进度提交放在同一个工作线程中，避免主循环等待被占用的行锁。
+    with _result_lock(attempt.task_id), Session(bind=bind) as db:
+        task = attempt.rows(db, TaskStatus.UPLOADING).with_for_update().one_or_none()
+        if task is None:
+            raise HTTPException(status_code=409, detail="上传已结束，请刷新任务列表")
+        task_dir, partial_path, _ = _task_upload_paths(task)
+        task_dir.mkdir(parents=True, exist_ok=True)
+        current_size = partial_path.stat().st_size if partial_path.exists() else 0
+        if not chunk_offset <= current_size <= expected_end:
+            raise HTTPException(status_code=409, detail=f"分片顺序不正确，服务端已接收 {current_size} 字节")
+        # 响应丢失时重复确认。若上次进程写到一半中断，只回退本片。
+        if current_size < expected_end:
+            incoming.seek(0)
+            with partial_path.open("ab") as output:
+                output.truncate(chunk_offset)
+                shutil.copyfileobj(incoming, output)
+        _record_upload_progress(db, task, expected_end)
+
+
 @router.post("/upload/{task_id}/chunk", summary="上传文件分片")
 async def upload_file_chunk(
     task_id: str,
@@ -203,60 +241,30 @@ async def upload_file_chunk(
     if chunk_size > configured_chunk_size or chunk_offset + chunk_size > total_size:
         raise HTTPException(status_code=400, detail="分片超出文件范围")
 
-    task_dir, partial_path, _ = _task_upload_paths(task)
-    task_dir.mkdir(parents=True, exist_ok=True)
-    current_size = partial_path.stat().st_size if partial_path.exists() else 0
+    # 重试请求可能在上一次传输结束前到达。每个请求独立接收，网络等待期间不持有行锁。
+    attempt = Attempt(task_id, task.attempt_no)
+    db.rollback()
     expected_end = chunk_offset + chunk_size
-
-    # 上一次响应丢失时，同一分片可能已经落盘；读完重试请求后直接确认。
-    if current_size == expected_end:
+    async with anyio.wrap_file(await run_in_threadpool(TemporaryFile)) as incoming:
         received = 0
+        last_progress = monotonic()
         async for data in request.stream():
+            if not data:
+                continue
             received += len(data)
-        if received != chunk_size:
-            raise HTTPException(status_code=400, detail="重试分片大小不正确")
-        task.upload_received_bytes = current_size
-        task.updated_at = datetime.now()
-        db.commit()
-        return {
-            "task_id": task_id,
-            "chunk_index": chunk_index,
-            "received_size": current_size,
-            "total_size": total_size,
-        }
-
-    if current_size < chunk_offset or current_size > expected_end:
-        raise HTTPException(
-            status_code=409,
-            detail=f"分片顺序不正确，服务端已接收 {current_size} 字节",
-        )
-
-    # 上一次传输若在当前分片中途断开，先回退到该分片起点再重传。
-    if current_size > chunk_offset:
-        with open(partial_path, "r+b") as f:
-            f.truncate(chunk_offset)
-
-    received = 0
-    try:
-        with open(partial_path, "ab") as f:
-            async for data in request.stream():
-                if not data:
-                    continue
-                received += len(data)
-                if received > chunk_size:
-                    raise HTTPException(status_code=400, detail="分片大小超过声明值")
-                f.write(data)
+            if received > chunk_size:
+                raise HTTPException(status_code=400, detail="分片超出声明大小")
+            await incoming.write(data)
+            if monotonic() - last_progress > settings.storage.upload_stale_timeout_seconds / 3:
+                if not await asyncio.to_thread(attempt.touch, TaskStatus.UPLOADING):
+                    raise HTTPException(status_code=409, detail="上传已结束，请刷新任务列表")
+                last_progress = monotonic()
         if received != chunk_size:
             raise HTTPException(status_code=400, detail="分片上传不完整")
-    except Exception:
-        if partial_path.exists():
-            with open(partial_path, "r+b") as f:
-                f.truncate(chunk_offset)
-        raise
 
-    task.upload_received_bytes = expected_end
-    task.updated_at = datetime.now()
-    db.commit()
+        await run_in_threadpool(
+            _append_chunk, db.get_bind(), attempt, incoming.wrapped, chunk_offset, expected_end,
+        )
     logger.info(
         f"分片上传完成: task_id={task_id}, chunk={chunk_index}, "
         f"received={expected_end}/{total_size}"
@@ -270,14 +278,14 @@ async def upload_file_chunk(
 
 
 @router.post("/upload/{task_id}/complete", summary="完成分片上传")
-async def complete_chunked_upload(
+def complete_chunked_upload(
     background_tasks: BackgroundTasks,
     task_id: str,
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
     """校验已落盘文件大小，原子完成上传并启动转写。"""
-    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).with_for_update().first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
     _check_task_ownership(task, user)
@@ -301,10 +309,10 @@ async def complete_chunked_upload(
             detail=f"文件尚未上传完整，期望 {task.file_size} 字节，实际 {actual_size} 字节",
         )
 
-    if source_path == partial_path:
-        partial_path.replace(final_path)
-    finalize_upload(db, task_id, str(final_path), actual_size)
-    background_tasks.add_task(run_transcribe_task, task_id)
+    number = finalize_upload(
+        db, task, str(final_path), actual_size, partial_path if source_path == partial_path else None,
+    )
+    background_tasks.add_task(run_transcribe_task, task_id, number)
     logger.info(f"分片上传完成: task_id={task_id}, size={actual_size}, status=PENDING")
     return {"task_id": task_id, "status": "pending", "message": "文件上传成功，转写任务已创建"}
 
@@ -332,35 +340,43 @@ async def upload_file_content(
     _check_task_ownership(task, user)
     logger.info(f"上传文件: task_id={task_id}, filename={task.original_filename}")
 
-    settings.storage.ensure_dirs()
     task_upload_dir, _, file_path = _task_upload_paths(task)
-    task_upload_dir.mkdir(parents=True, exist_ok=True)
+    expected_size = task.file_size
+    db.expunge(task)
+    db.rollback()
     max_size = settings.storage.max_file_size_mb * 1024 * 1024
 
+    attempt = Attempt(task_id, task.attempt_no)
+    partial = task_upload_dir / f"{uuid4().hex}.part"
     try:
-        # 直接将请求体流式写入最终文件，避免 multipart 先落临时文件后再复制一次。
+        await run_in_threadpool(task_upload_dir.mkdir, parents=True, exist_ok=True)
         actual_size = 0
-        with open(file_path, "wb") as f:
+        last_progress = monotonic()
+        async with await anyio.open_file(partial, "xb") as f:
             async for chunk in request.stream():
                 if not chunk:
                     continue
                 actual_size += len(chunk)
                 if actual_size > max_size:
                     raise HTTPException(status_code=400, detail="文件大小超过限制")
-                f.write(chunk)
+                await f.write(chunk)
+                if monotonic() - last_progress > settings.storage.upload_stale_timeout_seconds / 3:
+                    if not await asyncio.to_thread(attempt.touch, TaskStatus.UPLOADING):
+                        raise HTTPException(status_code=409, detail="上传已结束，请刷新任务列表")
+                    last_progress = monotonic()
 
-        if actual_size != task.file_size:
+        if actual_size != expected_size:
             raise HTTPException(
                 status_code=400,
-                detail=f"上传文件不完整，期望 {task.file_size} 字节，实际 {actual_size} 字节，请重新上传",
+                detail=f"上传文件不完整，期望 {expected_size} 字节，实际 {actual_size} 字节，请重新上传",
             )
 
         # 上传完成，更新任务为 PENDING
-        finalize_upload(db, task_id, str(file_path), actual_size)
+        number = await run_in_threadpool(finalize_upload, db, task, str(file_path), actual_size, partial)
         logger.info(f"文件上传完成: task_id={task_id}, size={actual_size}")
 
         # 提交后台转写任务
-        background_tasks.add_task(run_transcribe_task, task_id)
+        background_tasks.add_task(run_transcribe_task, task_id, number)
 
         return {
             "task_id": task_id,
@@ -368,26 +384,17 @@ async def upload_file_content(
             "message": "文件上传成功，转写任务已创建",
         }
 
-    except HTTPException as e:
-        if file_path.exists():
-            file_path.unlink(missing_ok=True)
-        try:
-            task_upload_dir.rmdir()
-        except OSError:
-            pass
-        if task.status == TaskStatus.UPLOADING:
-            fail_upload_task(db, task_id, e.detail)
-        raise
-    except Exception as e:
-        logger.error(f"Upload failed for task {task_id}: {type(e).__name__}: {e}", exc_info=True)
-        if file_path.exists():
-            file_path.unlink(missing_ok=True)
-        try:
-            task_upload_dir.rmdir()
-        except OSError:
-            pass
-        fail_upload_task(db, task_id, "上传失败，请稍后重试")
-        raise BusinessException("上传失败，请稍后重试")
+    except Exception as exc:
+        db.rollback()
+        message = exc.detail if isinstance(exc, HTTPException) else "上传失败，请稍后重试"
+        attempt.fail(db, TaskStatus.UPLOADING, message)
+        db.commit()
+        if isinstance(exc, HTTPException):
+            raise
+        logger.exception("Upload failed for task %s", task_id)
+        raise BusinessException(message) from exc
+    finally:
+        await run_in_threadpool(partial.unlink, missing_ok=True)
 
 
 @router.post("/upload/{task_id}/finalize-oss", summary="OSS 直传完成后最终确认")
@@ -415,6 +422,7 @@ async def finalize_oss(
         logger.warning(f"OSS key mismatch for task {task_id}: expected={task.oss_key}, got={oss_key}")
         raise HTTPException(status_code=400, detail="oss_key 不匹配")
 
+    db.close()
     try:
         oss_size = await asyncio.to_thread(oss_service.get_object_size, task.oss_key)
     except Exception as e:
@@ -430,10 +438,10 @@ async def finalize_oss(
         )
 
     logger.info(f"OSS finalize: {task_id}, oss_key={oss_key}, file={task.original_filename}, size={task.file_size}")
-    finalize_oss_upload(db, task_id)
+    number = finalize_upload(db, task, task.file_path, oss_size)
 
     # 提交后台转写任务
-    background_tasks.add_task(run_transcribe_task, task_id)
+    background_tasks.add_task(run_transcribe_task, task_id, number)
 
     return {
         "task_id": task_id,
@@ -457,7 +465,7 @@ async def cancel_task(
     - 转写中 (processing): 取消转写（后台任务会检测到并停止）
     """
     logger.info(f"取消任务: task_id={task_id}")
-    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).with_for_update().first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
     cancellable_statuses = {TaskStatus.UPLOADING, TaskStatus.PENDING, TaskStatus.QUEUED, TaskStatus.PROCESSING}
@@ -473,10 +481,18 @@ async def cancel_task(
         TaskStatus.PROCESSING: "用户取消转写",
     }
     reason = cancel_reasons.get(task.status, "用户取消任务")
-    if task.status == TaskStatus.UPLOADING:
-        _cleanup_partial_upload(task)
-    logger.info(f"Task cancelled: {task_id}, status={task.status.value}, reason={reason}, user={user.username}")
-    fail_upload_task(db, task_id, reason)
+    status, oss_key = task.status, task.oss_key
+    attempt = Attempt(task_id, task.attempt_no)
+    if not attempt.fail(db, status, reason):
+        db.rollback()
+        raise HTTPException(status_code=409, detail="任务状态已变更，请刷新任务列表")
+    db.expunge(task)
+    db.commit()
+    if status == TaskStatus.UPLOADING:
+        await run_in_threadpool(_cleanup_partial_upload, task)
+    if oss_key:
+        await asyncio.to_thread(cleanup_oss_file, task_id, oss_key)
+    logger.info("Task cancelled: %s attempt=%s reason=%s", task_id, attempt.number, reason)
 
     return {
         "task_id": task_id,
@@ -486,7 +502,7 @@ async def cancel_task(
 
 
 @router.post("/{task_id}/heartbeat", summary="任务心跳")
-async def task_heartbeat(
+def task_heartbeat(
     task_id: str,
     payload: UploadHeartbeatRequest | None = None,
     user: SysUser = Depends(get_current_user_dep),
@@ -514,9 +530,7 @@ async def task_heartbeat(
         progress_changed = observed_bytes != previous_bytes
 
     if progress_changed:
-        task.upload_received_bytes = observed_bytes
-        task.updated_at = datetime.now()
-        db.commit()
+        _record_upload_progress(db, task, observed_bytes)
         logger.debug(
             f"上传进度更新: task_id={task_id}, bytes={observed_bytes}/{task.file_size}, oss={task.use_oss}"
         )
@@ -554,13 +568,13 @@ async def retry_task(
     _check_task_ownership(task, user)
 
     try:
-        reset_task_for_retry(db, task_id)
+        number = reset_task_for_retry(db, task)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    background_tasks.add_task(run_transcribe_task, task_id)
+    background_tasks.add_task(run_transcribe_task, task_id, number)
 
-    logger.info(f"Task retry submitted: {task_id}, type={task.task_type.value}, user={user.username}")
+    logger.info("Task retry submitted: %s attempt=%s", task_id, number)
 
     return {
         "task_id": task_id,
@@ -595,7 +609,7 @@ async def submit_url(
     if not is_supported_url(url):
         raise HTTPException(
             status_code=400,
-            detail=f"暂不支持该视频网站，目前支持: Bilibili (bilibili.com, b23.tv)",
+            detail="暂不支持该视频网站，目前支持: Bilibili (bilibili.com, b23.tv)",
         )
 
     _enforce_task_limits(db, user, asr_model=asr_model)
@@ -614,7 +628,7 @@ async def submit_url(
     )
 
     # 提交后台任务处理
-    background_tasks.add_task(run_transcribe_task, task.task_id)
+    background_tasks.add_task(run_transcribe_task, task.task_id, task.attempt_no)
     logger.info(f"URL任务创建完成: task_id={task.task_id}")
 
     return {
@@ -648,7 +662,12 @@ async def list_tasks(
             raise HTTPException(status_code=400, detail=f"无效的状态值: {status}")
 
     total = query.count()
-    tasks = query.order_by(TranscribeTask.created_at.desc()).offset((page - 1) * page_size).limit(page_size).all()
+    tasks = (
+        query.order_by(TranscribeTask.created_at.desc(), TranscribeTask.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
 
     # 管理员查看所有任务时，附带用户信息
     is_admin = user.user_type in (UserType.ADMIN, UserType.TOP)
@@ -676,7 +695,7 @@ async def list_tasks(
 
 
 @router.get("/{task_id}", summary="获取转写任务详情")
-async def get_task(
+def get_task(
     task_id: str,
     lib_id: Optional[int] = Query(None, description="文档库ID（从公共库访问时传入）"),
     user: Optional[SysUser] = Depends(get_optional_user_dep),
@@ -695,6 +714,8 @@ async def get_task(
 
     has_notes = db.query(TaskNote.id).filter(TaskNote.task_id == task_id).first() is not None
 
+    # 已取得完整快照。在读取大文件和编码 JSON 之前归还连接。
+    db.close()
     # 如果任务完成，读取转写文本内容
     if task.status == TaskStatus.COMPLETED and task.result_path:
         result_dir = Path(task.result_path)
@@ -736,7 +757,7 @@ async def get_task(
         "processing" if task_id in _running_optimization_tasks else "idle"
     )
 
-    return result
+    return JSONResponse(result)
 
 
 def _build_note_download(task: TranscribeTask, db: Session) -> Response:
@@ -769,8 +790,37 @@ def _build_note_download(task: TranscribeTask, db: Session) -> Response:
     )
 
 
+# 同一任务的导出和优化缓存失效串行，分散到固定数量的锁，避免按历史任务数增长。
+_result_locks = tuple(threading.Lock() for _ in range(64))
+
+
+def _result_lock(task_id: str):
+    return _result_locks[hash(task_id) % len(_result_locks)]
+
+
+def _ensure_docx(task: TranscribeTask, folder: Path, target: Path, kind: str):
+    source = folder / ("transcript_formatted.txt" if kind == "txt" else "optimized.txt")
+    tmp = folder / f"{uuid4().hex}.tmp"
+    try:
+        if kind == "txt" and not source.exists() and (folder / "transcript.txt").exists():
+            utterances = folder / "utterances.json"
+            formatted = format_transcript(
+                (folder / "transcript.txt").read_text(encoding="utf-8"),
+                json.loads(utterances.read_text(encoding="utf-8")) if utterances.exists() else [],
+            )
+            tmp.write_text(formatted, encoding="utf-8")
+            tmp.replace(source)
+        if not source.exists() or (target.exists() and target.stat().st_mtime_ns >= source.stat().st_mtime_ns):
+            return
+        title = task.smart_title or Path(task.original_filename).stem
+        _generate_docx(source.read_text(encoding="utf-8"), str(tmp), title=title)
+        tmp.replace(target)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 @router.get("/{task_id}/download/{format}", summary="下载转写结果")
-async def download_result(
+def download_result(
     task_id: str,
     format: str,
     lib_id: Optional[int] = Query(None, description="文档库ID（从公共库访问时传入）"),
@@ -796,6 +846,7 @@ async def download_result(
     if format == "note":
         return _build_note_download(task, db)
 
+    db.close()
     result_dir = Path(task.result_path)
 
     format_map = {
@@ -815,39 +866,9 @@ async def download_result(
     filename, media_type = format_map[format]
     file_path = result_dir / filename
 
-    # 原始转写文档始终按当前规则生成，旧任务也能获得逐句、自然分段的排版。
-    if format == "txt":
-        raw_file = result_dir / "transcript.txt"
-        if raw_file.exists():
-            formatted_file = result_dir / "transcript_formatted.txt"
-            if formatted_file.exists():
-                document_text = formatted_file.read_text(encoding="utf-8")
-            else:
-                utterances = []
-                json_file = result_dir / "utterances.json"
-                if json_file.exists():
-                    utterances = json.loads(json_file.read_text(encoding="utf-8"))
-                document_text = format_transcript(
-                    raw_file.read_text(encoding="utf-8"), utterances
-                )
-                formatted_file.write_text(document_text, encoding="utf-8")
-
-            needs_generation = (
-                not file_path.exists()
-                or formatted_file.stat().st_mtime_ns > file_path.stat().st_mtime_ns
-            )
-            if needs_generation:
-                title = task.smart_title or Path(task.original_filename).stem
-                _generate_docx(document_text, str(file_path), title=title)
-                logger.info(f"Generated formatted transcript document for task {task_id}")
-
-    # 兼容旧任务：如果没有优化文本 docx，现场转换并存储。
-    if not file_path.exists() and format == "optimized":
-        legacy_txt = result_dir / "optimized.txt"
-        if legacy_txt.exists():
-            title = task.smart_title or Path(task.original_filename).stem
-            _generate_docx(legacy_txt.read_text(encoding="utf-8"), str(file_path), title=title)
-            logger.info(f"Migrated optimized.txt to {filename} for task {task_id}")
+    if format in ("txt", "optimized"):
+        with _result_lock(task_id):
+            _ensure_docx(task, result_dir, file_path, format)
 
     if not file_path.exists():
         raise HTTPException(status_code=404, detail=f"文件不存在: {filename}")
@@ -866,6 +887,35 @@ async def download_result(
         media_type=media_type,
         filename=download_name,
     )
+
+
+def _publish_optimization(task_id: str, folder: Path, transcript: str, optimized: str):
+    from app.database import SessionLocal
+
+    formatted = folder / "transcript_formatted.txt"
+    if formatted.exists():
+        body = formatted.read_text(encoding="utf-8")
+    else:
+        timeline = folder / "utterances.json"
+        body = format_transcript(transcript, json.loads(timeline.read_text(encoding="utf-8")) if timeline.exists() else [])
+    markdown = f"# 转写结果\n\n## 原始转写\n\n{body}\n\n## 优化后文本\n\n{optimized}\n"
+    suffix = uuid4().hex
+    text_tmp, md_tmp = folder / f"{suffix}.txt.tmp", folder / f"{suffix}.md.tmp"
+    try:
+        text_tmp.write_text(optimized, encoding="utf-8")
+        md_tmp.write_text(markdown, encoding="utf-8")
+        with _result_lock(task_id), SessionLocal.begin() as db:
+            enqueue_search(db, "task", task_id)
+            text_tmp.replace(folder / "optimized.txt")
+            md_tmp.replace(folder / "transcript.md")
+            try:
+                (folder / "optimized.docx").unlink(missing_ok=True)
+            except OSError:
+                # Windows 上下载可能仍占用旧文件。下次导出也会比对正文修改时间。
+                logger.warning("[%s] 优化文档缓存正在使用", task_id, exc_info=True)
+    finally:
+        text_tmp.unlink(missing_ok=True)
+        md_tmp.unlink(missing_ok=True)
 
 
 @router.post("/{task_id}/retry-optimization", summary="重试生成优化文本")
@@ -897,7 +947,8 @@ async def retry_optimization(
 
     result_dir = Path(task.result_path)
     transcript_file = result_dir / "transcript.txt"
-    if not transcript_file.exists():
+    db.close()
+    if not await run_in_threadpool(transcript_file.exists):
         raise HTTPException(status_code=400, detail="原始转写文本不存在，无法重试")
 
     if task_id in _running_optimization_tasks:
@@ -909,11 +960,8 @@ async def retry_optimization(
     async def _do_optimize():
         from app.services.llm_service import LLMTextService
 
-        temp_suffix = uuid4().hex
-        temp_opt_path = result_dir / f"optimized.{temp_suffix}.tmp"
-        temp_md_path = result_dir / f"transcript.{temp_suffix}.tmp"
         try:
-            transcript = transcript_file.read_text(encoding="utf-8")
+            transcript = await run_in_threadpool(transcript_file.read_text, encoding="utf-8")
             if not transcript.strip():
                 logger.warning(f"[{task_id}] Transcript is empty, skip optimization")
                 return
@@ -924,48 +972,13 @@ async def retry_optimization(
             optimized_text = await llm_service.optimize_text(transcript)
 
             if optimized_text and optimized_text.strip():
-                # 先写临时文件再原子替换，生成失败时不会破坏旧结果。
-                temp_opt_path.write_text(optimized_text, encoding="utf-8")
-                temp_opt_path.replace(optimized_file)
-
-                # Markdown 与优化文本同步更新，避免重新生成后导出旧内容。
-                md_path = result_dir / "transcript.md"
-                formatted_file = result_dir / "transcript_formatted.txt"
-                if formatted_file.exists():
-                    markdown_transcript = formatted_file.read_text(encoding="utf-8")
-                else:
-                    utterances = []
-                    json_file = result_dir / "utterances.json"
-                    if json_file.exists():
-                        utterances = json.loads(json_file.read_text(encoding="utf-8"))
-                    markdown_transcript = format_transcript(transcript, utterances)
-                md_content = (
-                    f"# 转写结果\n\n## 原始转写\n\n{markdown_transcript}\n"
-                    f"\n## 优化后文本\n\n{optimized_text}\n"
-                )
-                temp_md_path.write_text(md_content, encoding="utf-8")
-                temp_md_path.replace(md_path)
-
-                # optimized.docx 是按需生成的缓存，重新生成后必须失效。
-                (result_dir / "optimized.docx").unlink(missing_ok=True)
-
-                # 正文变化后同步所有关联文档条目的全文索引。
-                from app.database import SessionLocal
-                from app.services.document_search_service import sync_search_task
-                search_db = SessionLocal()
-                try:
-                    sync_search_task(search_db, task_id)
-                finally:
-                    search_db.close()
-
+                await run_in_threadpool(_publish_optimization, task_id, result_dir, transcript, optimized_text)
                 logger.info(f"[{task_id}] Text optimization retry succeeded, saved to {optimized_file}")
             else:
                 logger.warning(f"[{task_id}] Text optimization returned empty result")
         except Exception as e:
             logger.error(f"[{task_id}] Text optimization retry failed: {type(e).__name__}: {e}", exc_info=True)
         finally:
-            temp_opt_path.unlink(missing_ok=True)
-            temp_md_path.unlink(missing_ok=True)
             _running_optimization_tasks.discard(task_id)
 
     background_tasks.add_task(_do_optimize)
@@ -975,6 +988,21 @@ async def retry_optimization(
         "optimization_status": "processing",
         "message": "优化文本重新生成中，请稍后刷新页面查看",
     }
+
+
+def _publish_title(attempt: Attempt, title: str):
+    from app.database import SessionLocal
+    from app.models.document import DocItem, TitleType
+
+    with SessionLocal.begin() as db:
+        task = attempt.rows(db, TaskStatus.COMPLETED).with_for_update().one_or_none()
+        if task is None or (task.smart_title or "").strip():
+            return
+        task.smart_title = title
+        db.query(DocItem).filter_by(task_id=attempt.task_id, title_type=TitleType.SMART).update(
+            {"title": title}, synchronize_session=False,
+        )
+        enqueue_search(db, "task", attempt.task_id)
 
 
 @router.post("/{task_id}/retry-smart-title", summary="重试生成智能标题")
@@ -1007,14 +1035,17 @@ async def retry_smart_title(
 
     result_dir = Path(task.result_path)
     transcript_file = result_dir / "transcript.txt"
-    if not transcript_file.exists():
+    db.close()
+    if not await run_in_threadpool(transcript_file.exists):
         raise HTTPException(status_code=400, detail="原始转写文本不存在，无法重试")
+
+    attempt = Attempt(task_id, task.attempt_no)
 
     async def _do_generate_title():
         from app.services.llm_service import LLMTextService
 
         try:
-            transcript = transcript_file.read_text(encoding="utf-8")
+            transcript = await run_in_threadpool(transcript_file.read_text, encoding="utf-8")
             if not transcript.strip():
                 logger.warning(f"[{task_id}] Transcript is empty, skip smart title generation")
                 return
@@ -1024,26 +1055,7 @@ async def retry_smart_title(
             smart_title = await llm_service.generate_title(transcript)
 
             if smart_title and smart_title.strip():
-                # 重新打开数据库会话更新
-                from app.database import SessionLocal
-                update_db = SessionLocal()
-                try:
-                    update_task = update_db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
-                    if update_task:
-                        update_task.smart_title = smart_title
-                        from app.models.document import DocItem, TitleType
-                        smart_items = update_db.query(DocItem).filter(
-                            DocItem.task_id == task_id,
-                            DocItem.title_type == TitleType.SMART,
-                        ).all()
-                        for smart_item in smart_items:
-                            smart_item.title = smart_title
-                        update_db.commit()
-                        from app.services.document_search_service import sync_search_task
-                        sync_search_task(update_db, task_id)
-                        logger.info(f"[{task_id}] Smart title retry succeeded: {smart_title}")
-                finally:
-                    update_db.close()
+                await run_in_threadpool(_publish_title, attempt, smart_title)
             else:
                 logger.warning(f"[{task_id}] Smart title generation returned empty result")
         except Exception as e:
@@ -1064,8 +1076,12 @@ async def delete_task(
     db: Session = Depends(get_db),
 ):
     """删除转写任务及其文件"""
+    return await run_in_threadpool(_delete_task, task_id, user, db)
+
+
+def _delete_task(task_id: str, user: SysUser, db: Session):
     logger.info(f"删除任务: task_id={task_id}")
-    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
+    task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).with_for_update().first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
 
@@ -1078,37 +1094,49 @@ async def delete_task(
     db.query(TaskNote).filter(TaskNote.task_id == task_id).delete(synchronize_session=False)
     db.query(ReadingHistory).filter(ReadingHistory.task_id == task_id).delete(synchronize_session=False)
     doc_items = db.query(DocItem).filter(DocItem.task_id == task_id).all()
+    covers = [Path(di.cover_path) for di in doc_items if di.cover_path]
     for di in doc_items:
-        # 清理封面文件
-        if di.cover_path:
-            import os as _os
-            if _os.path.exists(di.cover_path):
-                try:
-                    _os.remove(di.cover_path)
-                except OSError:
-                    pass
         # 更新文档库的 doc_count
         lib = db.query(DocLibrary).filter(DocLibrary.id == di.library_id).first()
         if lib:
             lib.doc_count = max(0, (lib.doc_count or 1) - 1)
         db.delete(di)
 
-    # 删除关联文件
-    for path_str in [task.file_path, task.audio_path, task.result_path]:
-        if path_str:
-            path = Path(path_str)
-            if path.is_file():
-                path.unlink(missing_ok=True)
-            elif path.is_dir():
-                import shutil
-                shutil.rmtree(path, ignore_errors=True)
-
-    # 删除数据库记录
+    release_quota(db, task.task_id, task.attempt_no)
     db.delete(task)
+    enqueue_search(db, "task", task_id)
     db.commit()
-    from app.services.document_search_service import delete_search_task
-    delete_search_task(task_id)
+
+    # 数据库提交成功后才删除文件，保留已结算的计费流水。
+    if task.status == TaskStatus.UPLOADING:
+        _cleanup_partial_upload(task)
+    if task.oss_key and "_uploading" in task.file_path:
+        cleanup_oss_file(task_id, task.oss_key)
+    _remove_task_files(task, covers)
     logger.info(f"任务已删除: task_id={task_id}")
 
     return {"message": f"任务 {task_id} 已删除"}
 
+
+def _remove_task_files(task: TranscribeTask, covers: list[Path]) -> None:
+    files = covers + [Path(p) for p in (task.file_path, task.audio_path) if p]
+    if task.audio_path:
+        # 仅处理明确归属本任务的旧版切片，绝不扫描或清空共享音频目录。
+        parent = Path(task.audio_path).parent.resolve()
+        chunks = parent / "chunks"
+        if (parent.name == task.task_id and parent.is_relative_to(settings.storage.audio_dir.resolve())
+                and chunks.is_dir() and chunks.resolve().parent == parent):
+            files.extend(p for p in chunks.glob("chunk_*.wav") if re.fullmatch(r"chunk_\d+\.wav", p.name))
+    for path in files:
+        try:
+            if path.is_file():
+                path.unlink()
+        except OSError:
+            logger.warning("[%s] 文件清理失败 %s", task.task_id, path, exc_info=True)
+    if task.result_path:
+        result = Path(task.result_path).resolve()
+        owned = result.name == task.task_id or (
+            result.parent.name == task.task_id and result.name == f"attempt-{task.attempt_no}"
+        )
+        if owned and result.is_dir() and settings.storage.result_dir.resolve() in result.parents:
+            shutil.rmtree(result, ignore_errors=True)

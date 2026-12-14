@@ -101,6 +101,8 @@ search:
   chunk_size_chars: ${Y2W_SEARCH_CHUNK_SIZE_CHARS:3000}
   chunk_overlap_chars: ${Y2W_SEARCH_CHUNK_OVERLAP_CHARS:200}
   index_batch_size: ${Y2W_SEARCH_INDEX_BATCH_SIZE:200}
+  index_poll_seconds: ${Y2W_SEARCH_INDEX_POLL_SECONDS:1}
+  index_retry_max_seconds: ${Y2W_SEARCH_INDEX_RETRY_MAX_SECONDS:300}
   # 语义检索通道：先在 Meili 里为索引配置 embedder，再打开 hybrid
   hybrid_enabled: ${Y2W_SEARCH_HYBRID_ENABLED:false}
   semantic_ratio: ${Y2W_SEARCH_SEMANTIC_RATIO:0.7}

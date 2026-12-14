@@ -34,6 +34,7 @@ class TranscribeTask(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_no: Mapped[int | None] = mapped_column(Integer, comment="客户编号，关联sys_user")
     task_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, comment="任务唯一标识")
+    attempt_no: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
     task_type: Mapped[TaskType] = mapped_column(
         Enum(TaskType), default=TaskType.UPLOAD, comment="任务类型: upload/url"
     )
