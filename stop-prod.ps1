@@ -2,6 +2,14 @@
 # Usage: .\stop-prod.ps1
 # Stops production backend (3000), dev environment untouched.
 
+$ErrorActionPreference = 'Stop'
+if (Get-Service -Name Y2WApp -ErrorAction SilentlyContinue) {
+    $version = (Get-Content "$PSScriptRoot\release\current.txt" -Raw).Trim()
+    & "$PSScriptRoot\native-services.ps1" -CheckOnly -RequireIdle -Backend "$PSScriptRoot\release\packages\$version\backend"
+    Stop-Service -Name Y2WApp -ErrorAction Stop
+    Write-Host "Y2WApp stopped. Database and proxy services were left running."
+    return
+}
 $ProdPort = 3000
 
 Write-Host "========================================" -ForegroundColor Cyan

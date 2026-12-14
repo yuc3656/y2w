@@ -1,6 +1,13 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 
+rem Avoid launching duplicate user-session proxies on a service-managed host.
+sc.exe query Y2WApp >nul 2>&1
+if not errorlevel 1 (
+    powershell.exe -NoProfile -File "%~dp0check-prod.ps1"
+    exit /b !errorlevel!
+)
+
 set "FRPC_HOST=8.154.36.10"
 set "FRPC_PORT=7000"
 
