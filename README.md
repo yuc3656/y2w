@@ -256,8 +256,10 @@ npm install
 
 开发环境由 Vite 将 `/api` 代理到 8001。后端未启用 `--reload`；修改 Python 代码后请再次运行 `restart-dev.ps1`，这可规避 Windows/Python 3.14 下子进程虚拟环境继承异常。
 
-本机通过 Windows 登录启动项调用本地 `start-services.bat` 和 `restart-prod.ps1`。MySQL 8.0.46 与 Meilisearch 1.50.0 由 `native-services.ps1` 以当前用户身份启动，分别监听 `127.0.0.1:3306` 和 `127.0.0.1:7700`，无需启动 WSL。注销用户会停止这些进程。原始文件和结果仍位于 `D:\d-work\data`。
+本机的 MySQL 8.0.46 和 Meilisearch 1.50.0 由 Windows 服务管理器在开机时启动，无需登录或启动 WSL。服务名分别为 `MySQLY2W`（`127.0.0.1:3306`）和 `Y2WMeili`（`127.0.0.1:7700`，使用 WinSW 2.15.0 托管）。两者以 LocalService 身份运行，使用各自的服务 SID 访问数据。故障重启延迟依次为 10 秒、30 秒、60 秒，故障计数在 24 小时无故障后重置。用户登录后仍由本地 `start-services.bat` 调用 `restart-prod.ps1` 启动 Y2W，然后启动 Nginx 和 FRPC。原始文件和结果仍位于 `D:\d-work\data`。
 
+- 用 `Get-Service MySQLY2W,Y2WMeili` 查看服务状态。发现已注册的服务后，`native-services.ps1` 等待其就绪，核对监听进程和服务的关系，不再启动用户级副本。若服务被手动停用，需先由管理员恢复服务。没有注册这两项服务的旧环境仍可使用原启动方式。
+- `D:\d-work\database\windows-services` 下的 WinSW 配置含搜索密钥，保留目录访问限制。轮换密钥时也要更新服务配置与应用配置。不要将此目录提交到版本库。
 - `D:\d-work\services` 保存原生程序。`D:\d-work\database` 下的 `my.ini`、`mysql`、`meilisearch\data.ms` 是生产配置与存储。启动器只接管已恢复的实例，缺少数据或端口归属异常时停止启动。先恢复数据库与搜索 dump，再启动应用。
 - `.\native-services.ps1 -CheckOnly` 验证监听进程、数据库目录及索引访问。要用当前生产配置检查，追加 `-Backend ".\release\packages\$((Get-Content release\current.txt -Raw).Trim())\backend"`。生产从冻结包的配置加载连接参数。
 - 开发和生产不要同时对同一个数据库运行索引消费者。迁移时先停写，再校验数据库备份及搜索 dump。切换后旧库不再更新。回退数据库前先备份 Windows 端并同步切换后的增量，避免丢失新数据。
