@@ -269,41 +269,18 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, User, SwitchButton, Search, Compass, Collection, ChatDotRound, Brush, Select, MoreFilled } from '@element-plus/icons-vue'
-import { authState, fetchCurrentUser, logout, requireLogin } from './utils/auth'
+import { ArrowDown, User, SwitchButton, Search, Compass, Collection, ChatDotRound, Brush, Select, MoreFilled, DocumentChecked } from '@element-plus/icons-vue'
+import { authState, logout, requireLogin } from './utils/auth'
 import { THEMES, themeState, setTheme } from './utils/theme'
 import { loadCaptchaConfig } from './utils/captcha'
-import api from './utils/api'
+import { useAccountSummary } from './composables/useAccountSummary'
 import ReadingHistoryPopover from './components/ReadingHistoryPopover.vue'
 import AgentAssistant from './components/AgentAssistant.vue'
 
 const router = useRouter()
 const route = useRoute()
 const globalSearch = ref('')
-const feedbackUnread = ref(0)
-let feedbackTimer = null
-
-async function loadFeedbackUnread() {
-  if (!authState.user || document.visibilityState === 'hidden') return
-  try {
-    const data = await api.get('/feedback/unread-count')
-    feedbackUnread.value = data.unread_count || 0
-  } catch (e) {
-    console.error('Failed to load feedback unread count:', e)
-  }
-}
-
-function startFeedbackPolling() {
-  clearInterval(feedbackTimer)
-  loadFeedbackUnread()
-  feedbackTimer = setInterval(loadFeedbackUnread, 30000)
-}
-
-function onFeedbackRead() { loadFeedbackUnread() }
-function onVisibilityChange() { if (document.visibilityState === 'visible') loadFeedbackUnread() }
-
-// 额度信息
-const quotaInfo = ref(null)
+const { feedbackUnread, quotaInfo, loadQuota } = useAccountSummary()
 const showQuotaRules = ref(false)
 const quotaPopoverRef = ref(null)
 const popoverVisible = ref(false)
@@ -346,18 +323,6 @@ function formatDuration(seconds) {
     return (seconds / 3600).toFixed(1) + '小时'
   }
   return Math.round(seconds / 60) + '分钟'
-}
-
-let quotaRequest = 0
-async function loadQuota() {
-  const request = ++quotaRequest
-  const userNo = authState.user?.user_no
-  try {
-    const data = await api.get('/user/quota')
-    if (request === quotaRequest && userNo === authState.user?.user_no) quotaInfo.value = data
-  } catch (e) {
-    console.error('Failed to load quota:', e)
-  }
 }
 
 function doGlobalSearch() {
@@ -489,31 +454,14 @@ async function handleCommand(cmd) {
 
 async function onUnauthorized(event) {
   authState.user = null
-  quotaInfo.value = null
-  feedbackUnread.value = 0
-  clearInterval(feedbackTimer)
   if (router.currentRoute.value.name === 'Login') return
   const action = event.detail === '登录已过期' ? '登录状态已失效，继续操作' : '继续操作'
   await requireLogin(router, action)
 }
 
 // 监听 401 事件
-onMounted(async () => {
+onMounted(() => {
   loadCaptchaConfig()
-
-  // 等待用户登录完成后再加载额度信息
-  if (!authState.loaded) {
-    await fetchCurrentUser()
-  }
-
-  if (authState.user) {
-    loadQuota()
-    startFeedbackPolling()
-  }
-
-  window.addEventListener('feedback:read', onFeedbackRead)
-  document.addEventListener('visibilitychange', onVisibilityChange)
-
   window.addEventListener('auth:unauthorized', onUnauthorized)
   document.addEventListener('click', onDocumentClick)
 })
@@ -521,23 +469,7 @@ onMounted(async () => {
 onUnmounted(() => {
   clearTimeout(popoverTimer)
   document.removeEventListener('click', onDocumentClick)
-  clearInterval(feedbackTimer)
   window.removeEventListener('auth:unauthorized', onUnauthorized)
-  window.removeEventListener('feedback:read', onFeedbackRead)
-  document.removeEventListener('visibilitychange', onVisibilityChange)
-})
-
-// 用户登录后自动加载额度（App.vue 不会因路由切换而重新挂载）
-watch(() => authState.user, (newUser, oldUser) => {
-  if (newUser?.user_no !== oldUser?.user_no) quotaInfo.value = null
-  if (newUser) {
-    loadQuota()
-    startFeedbackPolling()
-  } else {
-    quotaInfo.value = null
-    feedbackUnread.value = 0
-    clearInterval(feedbackTimer)
-  }
 })
 </script>
 

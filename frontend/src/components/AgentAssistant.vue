@@ -167,7 +167,7 @@ import {
 } from '@element-plus/icons-vue'
 import AgentCard from './agent/AgentCard.vue'
 import AgentUploadCard from './agent/AgentUploadCard.vue'
-import api from '../utils/api'
+import { readUserConfig, saveSetting } from '../utils/userConfig'
 import { streamChat, fetchAgentConfig, dropConversation } from '../utils/agentApi'
 
 const route = useRoute()
@@ -289,7 +289,7 @@ function storeLocal() {
   }
   try { localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(payload)) } catch { /* 忽略 */ }
   // 顺手同步到账号，换设备也能跟着走；失败不打扰用户（同 theme.js 的取舍）
-  api.put(`/user/config/${POS_CONFIG_KEY}`, { value: JSON.stringify(payload) }).catch(() => {})
+  saveSetting(POS_CONFIG_KEY, JSON.stringify(payload)).catch(() => {})
 }
 
 function onPointerDown(event) {
@@ -625,9 +625,9 @@ onMounted(() => {
   if (cached && Number.isFinite(cached.rx) && Number.isFinite(cached.ry)) {
     applyRatio(cached.rx, cached.ry)
   } else {
-    api
-      .get('/user/config')
+    readUserConfig()
       .then(config => {
+        if (!ballEl.value || ballPos.value || dragState) return
         const raw = config?.[POS_CONFIG_KEY]
         const remote = raw ? JSON.parse(raw) : null
         if (remote && Number.isFinite(remote.rx) && Number.isFinite(remote.ry)) {

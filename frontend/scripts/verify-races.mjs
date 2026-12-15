@@ -1,7 +1,10 @@
 // 离线浏览器回归。只访问构建产物，按指定次序返回接口响应。
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
+import { readFileSync, readdirSync } from 'node:fs'
+import { parse, compileScript, compileTemplate } from 'vue/compiler-sfc'
 import path from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { chromium } from 'playwright'
 
 const dist = path.resolve('.verify/races')
@@ -29,8 +32,11 @@ const fixtures = {
   '/api/tasks/NOTE/note': { notes: [note], can_create: true, max_notes: 5 },
 }
 
+// 从本地路由记录资源，使用虚拟时间的页面没有浏览器性能条目。
+const pageAssets = new WeakMap()
 async function openPage(t, routePath, respond) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  pageAssets.set(page, new Set())
   page.setDefaultTimeout(6000)
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
@@ -47,11 +53,20 @@ async function openPage(t, routePath, respond) {
       return route.fulfill(result ?? { json: fixtures[url.pathname] ?? {} })
     }
     const file = url.pathname.startsWith('/assets/') ? url.pathname : 'index.html'
+    if (/\.(js|css)$/.test(file)) pageAssets.get(page).add(file)
     return route.fulfill({ path: path.join(dist, file) })
   })
-  if (routePath === '/') await page.clock.install()
+  if (routePath === '/' || routePath === '/task/OPT') await page.clock.install()
   await page.goto('http://app.test' + routePath, { waitUntil: 'domcontentloaded' })
   return page
+}
+
+// 统计页面实际用到的本地资源，按 URL 去重。只报告体积，不对构建散列或机器性能设阈值。
+async function reportAssets(t, page, label) {
+  let bytes = 0
+  for (const file of pageAssets.get(page)) bytes += gzipSync(readFileSync(path.join(dist, file))).length
+  assert.ok(bytes > 0)
+  t.diagnostic(label + ' JS + CSS (gzip) ' + bytes + ' B')
 }
 
 // 主动放行迟到的请求，避免用固定延迟猜测响应顺序。
@@ -60,6 +75,261 @@ function gate() {
   const wait = new Promise(resolve => { release = resolve })
   return { wait, release }
 }
+
+test('已登录首页仅初始化一次，晚到的配置不能覆盖用户刚选的主题', async t => {
+  const counts = {}
+  const config = gate()
+  const page = await openPage(t, '/', async (url, req) => {
+    if (req.method() === 'GET') counts[url.pathname] = (counts[url.pathname] || 0) + 1
+    if (url.pathname === '/api/tasks/list') return { json: { total: 1, items: [task('DEMO')] } }
+    if (url.pathname === '/api/user/config') {
+      await config.wait
+      return { json: { theme: 'night', oss_accelerated: 'true' } }
+    }
+  })
+  await page.locator('.smart-title').first().waitFor()
+  await page.locator('.quota-battery').waitFor()
+  await reportAssets(t, page, '首页')
+  await page.locator('.theme-header-btn').click()
+  const saved = page.waitForResponse('**/user/config/theme')
+  await page.locator('.theme-option').filter({ hasText: '护眼' }).click()
+  await saved
+  const returning = page.waitForResponse('**/user/config')
+  config.release()
+  await (await returning).finished()
+  await page.clock.fastForward(100)
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'eyecare')
+  for (const path of ['auth/me', 'user/config', 'feedback/unread-count', 'user/quota']) {
+    assert.equal(counts['/api/' + path], 1, path)
+  }
+  assert.equal(await page.locator('.mode-btn .el-icon svg').count(), 2)
+  await page.locator('.mode-btn').nth(1).click()
+  await page.locator('.oss-accel-toggle .el-switch.is-checked').waitFor()
+})
+
+test('匿名首页不加载账号数据，也不因读取配置弹登录框', async t => {
+  const requests = []
+  const page = await openPage(t, '/', (url) => {
+    requests.push(url.pathname)
+    if (url.pathname === '/api/auth/me') return { status: 401, json: { detail: '未登录' } }
+  })
+  await page.locator('.home-view').waitFor()
+  assert.equal(requests.filter(x => x === '/api/auth/me').length, 1)
+  assert.deepEqual(requests.filter(x => x.startsWith('/api/user/') || x.includes('unread-count')), [])
+  assert.equal(await page.locator('.login-confirm-box').count(), 0)
+})
+
+test('所有页面的模板组件都已局部引入或在生产构建中注册', async t => {
+  const page = await openPage(t, '/task/NOTE', () => {})
+  await page.locator('.note-read-state').waitFor()
+  // 用真实注册表核对编译后的全局引用，也覆盖本次浏览器未打开的页面。
+  const registered = await page.locator('#app').evaluate(el => Object.keys(el.__vue_app__._context.components))
+  const missing = []
+  for (const filename of readdirSync('src', { recursive: true }).filter(f => f.endsWith('.vue'))) {
+    const { descriptor } = parse(readFileSync(path.join('src', filename), 'utf8'), { filename })
+    if (!descriptor.template) continue
+    const bindings = descriptor.scriptSetup ? compileScript(descriptor, { id: filename }).bindings : {}
+    const { code, errors } = compileTemplate({
+      source: descriptor.template.content, filename, id: filename, compilerOptions: { bindingMetadata: bindings },
+    })
+    assert.deepEqual(errors, [])
+    for (const [, name] of code.matchAll(/_resolveComponent\("([^"]+)"/g)) {
+      const pascal = name.replace(/(^|-)(\w)/g, (_, sep, c) => c.toUpperCase())
+      if (!registered.includes(pascal) && !registered.includes(name)) missing.push(filename + ' / ' + name)
+    }
+  }
+  assert.deepEqual(missing, [])
+})
+
+test('编辑器资源加载失败后可取消编辑并保留原文', async t => {
+  const page = await openPage(t, '/task/NOTE', () => {})
+  await page.route('**/assets/noteEditor-*.js', route => route.abort())
+  await page.locator('.note-read-state button', { hasText: '编辑' }).click()
+  await page.getByText(/编辑器加载失败/).waitFor()
+  await page.getByRole('button', { name: '取消', exact: true }).click()
+  await page.locator('.note-read-state').getByText('Original').first().waitFor()
+})
+
+test('普通笔记预览不加载编辑器和图表，打开编辑器后全屏观察器仍生效', async t => {
+  const page = await openPage(t, '/task/NOTE', () => {})
+  const edit = page.locator('.note-read-state button', { hasText: '编辑' })
+  await edit.waitFor()
+  await reportAssets(t, page, '笔记预览')
+  const assets = () => [...pageAssets.get(page)]
+  assert.ok(!assets().some(u => /\/(noteEditor|mermaid\.core)-/.test(u)))
+  await edit.click()
+  await page.locator('.cm-content[contenteditable]').first().waitFor()
+  assert.ok(assets().some(u => /\/noteEditor-/.test(u)))
+  const editor = page.locator('.note-md-editor').first()
+  await editor.evaluate(node => node.classList.add('md-editor-fullscreen'))
+  await page.locator('body.note-editor-is-fullscreen').waitFor()
+  await editor.evaluate(node => node.classList.remove('md-editor-fullscreen'))
+  await page.locator('body.note-editor-is-fullscreen').waitFor({ state: 'detached' })
+})
+
+test('含 Mermaid 的笔记按需绘图', async t => {
+  const page = await openPage(t, '/task/NOTE', url => {
+    if (!url.pathname.endsWith('/NOTE/note')) return
+    return { json: { notes: [{ ...note, content: '# 示例\n\n```mermaid\ngraph TD\n  A[开始] --> B[结束]\n```' }], can_create: true } }
+  })
+  await page.locator('.md-editor-mermaid svg').first().waitFor({ timeout: 12000 })
+  assert.match(await page.locator('.md-editor-mermaid').first().textContent(), /开始/)
+})
+
+const optimized = {
+  ...task('OPT'), transcript: '长正文'.repeat(10000),
+  optimized_text: '旧结果', optimized_updated_at: 'v1', optimization_status: 'idle',
+  content_availability: { optimized: true, raw: true },
+}
+
+test('重新生成只轮询状态，慢响应不叠加，临时错误后取一次新正文', async t => {
+  let full = 0, summaries = 0
+  const lag = gate()
+  const page = await openPage(t, '/task/OPT', async url => {
+    if (url.pathname !== '/api/tasks/OPT') return
+    if (!url.searchParams.has('summary_only')) {
+      full++
+      return { json: full === 1 ? optimized : { ...optimized, optimized_text: '新结果', optimized_updated_at: 'v2' } }
+    }
+    summaries++
+    if (summaries === 1) {
+      await lag.wait
+      return { json: { optimization_status: 'processing', status: 'completed' } }
+    }
+    if (summaries === 2) return { status: 503, json: { detail: '请稍后重试' } }
+    return { json: { optimization_status: 'idle', optimized_updated_at: 'v2', status: 'completed' } }
+  })
+  await page.locator('.text-content:visible').hover()
+  await reportAssets(t, page, '正文详情')
+  await page.locator('.retry-opt-btn').click()
+  await page.getByRole('button', { name: '继续生成' }).click()
+  await page.getByText('优化文本重新生成中，请稍候...').waitFor()
+  const first = page.waitForRequest('**/OPT?summary_only=true')
+  await page.clock.fastForward(3100)
+  await first
+  await page.clock.fastForward(9500)
+  assert.deepEqual([full, summaries], [1, 1])
+  const response = page.waitForResponse('**/OPT?summary_only=true')
+  lag.release()
+  await (await response).finished()
+  await page.waitForTimeout(80)
+  const temporaryError = page.waitForResponse('**/OPT?summary_only=true')
+  await page.clock.fastForward(3100)
+  assert.equal((await temporaryError).status(), 503)
+  await page.waitForTimeout(80)
+  await page.clock.fastForward(3100)
+  await page.locator('.text-content:visible pre').getByText('新结果').waitFor()
+  await page.clock.fastForward(6000)
+  assert.deepEqual([full, summaries], [2, 3])
+  assert.ok(await page.locator('.retry-opt-btn').isEnabled())
+})
+
+test('刷新后接续优化，版本未变化时保留原文并恢复按钮', async t => {
+  let full = 0
+  const page = await openPage(t, '/task/OPT', url => {
+    if (url.pathname !== '/api/tasks/OPT') return
+    if (url.searchParams.has('summary_only')) return { json: { status: 'completed', optimization_status: 'idle', optimized_updated_at: 'v1' } }
+    full++
+    return { json: { ...optimized, optimization_status: 'processing' } }
+  })
+  await page.locator('.retry-opt-btn:disabled').waitFor()
+  await page.clock.fastForward(3100)
+  await page.locator('.retry-opt-btn:enabled').waitFor()
+  assert.equal(await page.locator('.text-content:visible pre').innerText(), '旧结果')
+  assert.equal(full, 1)
+})
+
+test('退出后再登录，旧账号迟到的主题、额度、未读消息和 401 不影响新账号', async t => {
+  const delayed = gate()
+  const pending = new Set()
+  let nextUser = false
+  const page = await openPage(t, '/', async url => {
+    if (url.pathname === '/api/auth/guest') {
+      nextUser = true
+      return { json: { user: { user_no: 2, user_type: 'guest', display_name: '访客二' } } }
+    }
+    if (url.pathname === '/api/tasks/list') {
+      if (nextUser) return { json: { total: 0, items: [] } }
+      pending.add(url.pathname)
+      await delayed.wait
+      return { status: 401, json: { detail: '登录已过期' } }
+    }
+    const replies = {
+      '/api/user/config': [{ theme: 'night' }, { theme: 'read' }],
+      '/api/user/quota': [{ total_seconds: 100, remaining_seconds: 10 }, { total_seconds: 100, remaining_seconds: 70 }],
+      '/api/feedback/unread-count': [{ unread_count: 5 }, { unread_count: 2 }],
+    }
+    if (!replies[url.pathname]) return
+    if (nextUser) return { json: replies[url.pathname][1] }
+    pending.add(url.pathname)
+    await delayed.wait
+    return { json: replies[url.pathname][0] }
+  })
+  await page.locator('.user-trigger').click()
+  await page.getByText('退出登录', { exact: true }).click()
+  await page.locator('.logout-confirm-danger').click()
+  await page.locator('.login-trigger').click()
+  await page.locator('.guest-btn').click()
+  await page.locator('.home-view').waitFor()
+  await page.locator('html[data-theme="read"]').waitFor()
+  await page.getByText('70%', { exact: true }).first().waitFor()
+  assert.equal(pending.size, 4)
+  const responses = [...pending].map(key => page.waitForResponse(response => new URL(response.url()).pathname === key))
+  delayed.release()
+  await Promise.all(responses.map(async response => (await response).finished()))
+  await page.clock.fastForward(100)
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'read')
+  assert.equal(await page.locator('.battery-text').innerText(), '70%')
+  assert.equal(await page.locator('.feedback-header-badge').innerText(), '2')
+  assert.equal(await page.locator('.login-confirm-box').count(), 0)
+  // 当前会话真正过期时仍需退出并提示登录。
+  await page.route('**/api/feedback/unread-count', route => route.fulfill({ status: 401, json: { detail: '登录已过期' } }))
+  await page.clock.fastForward(31_000)
+  await page.locator('.login-trigger').waitFor()
+  await page.locator('.login-confirm-box').waitFor()
+})
+
+test('离开详情页后迟到的优化状态不会触发正文请求', async t => {
+  const lag = gate()
+  let full = 0
+  const page = await openPage(t, '/task/OPT', async url => {
+    if (url.pathname === '/api/tasks/list') return { json: { total: 0, items: [] } }
+    if (url.pathname !== '/api/tasks/OPT') return
+    if (!url.searchParams.has('summary_only')) {
+      full++
+      return { json: { ...optimized, optimization_status: 'processing' } }
+    }
+    await lag.wait
+    return { json: { status: 'completed', optimization_status: 'idle', optimized_updated_at: 'v2' } }
+  })
+  await page.locator('.retry-opt-btn:disabled').waitFor()
+  const started = page.waitForRequest('**/OPT?summary_only=true')
+  await page.clock.fastForward(3100)
+  await started
+  await page.locator('.logo').click()
+  await page.locator('.home-view').waitFor()
+  const late = page.waitForResponse('**/OPT?summary_only=true')
+  lag.release()
+  await (await late).finished()
+  await page.clock.fastForward(6100)
+  assert.equal(full, 1)
+})
+
+test('重新优化超时时停止轮询并允许再次操作', async t => {
+  let checks = 0
+  const page = await openPage(t, '/task/OPT', url => {
+    if (url.pathname !== '/api/tasks/OPT') return
+    if (url.searchParams.has('summary_only')) checks++
+    return { json: { ...optimized, optimization_status: 'processing' } }
+  })
+  await page.locator('.retry-opt-btn:disabled').waitFor()
+  await page.clock.fastForward(30 * 60 * 1000 + 100)
+  await page.locator('.retry-opt-btn:enabled').waitFor()
+  await page.getByText('生成时间较长，请稍后刷新页面查看').waitFor()
+  const count = checks
+  await page.clock.fastForward(6500)
+  assert.equal(checks, count)
+})
 
 test('查看额度时刷新预占，电量按可用额度计算', async t => {
   let reserved = 0

@@ -191,9 +191,9 @@
         <!-- 优化文本 -->
           <div v-show="viewMode === 'optimized'" class="text-content">
             <div class="hover-actions">
-              <button v-if="canManageTask && task.status === 'completed'" class="text-act-btn retry-opt-btn" @click="handleRetryOptimization" :disabled="retryingOpt || task.optimization_status === 'processing'" title="重新生成优化文本">
+              <button v-if="canManageTask && task.status === 'completed'" class="text-act-btn retry-opt-btn" @click="handleRetryOptimization" :disabled="retryingOpt" title="重新生成优化文本">
                 <el-icon :size="12"><RefreshRight /></el-icon>
-                {{ retryingOpt || task.optimization_status === 'processing' ? '生成中...' : (task.optimized_text ? '重新生成' : '重试') }}
+                {{ retryingOpt ? '生成中...' : (task.optimized_text ? '重新生成' : '重试') }}
               </button>
               <button class="text-act-btn" @click="copyText(task.optimized_text, '优化文本')" title="复制">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
@@ -311,15 +311,17 @@
 </template>
 
 <script setup>
+import { RefreshRight, ChatDotRound, Document, Notebook, Memo, Film, Coin } from '@element-plus/icons-vue'
 import { ref, computed, defineAsyncComponent, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
+import { useOptimizationPolling } from '../composables/useOptimizationPolling'
 import api from '../utils/api.js'
 import { authState, isAdmin } from '../utils/auth'
 import ReaderSidebar from '../components/ReaderSidebar.vue'
 import { useLibraryReaderContext } from '../composables/useLibraryReaderContext.js'
 /* 纯文本 → Markdown 的转换刻意不放在 utils/markdown.js：那边顶层就 import 了
-   md-editor-v3 + mermaid，从这个视图静态引进来会把整块体积压进主 chunk。 */
+   md-editor-v3，从这个视图静态引进来会把预览代码带进普通详情页。 */
 import { plainTextToMarkdown } from '../utils/plainText.js'
 
 const route = useRoute()
@@ -511,14 +513,12 @@ function getReadingCatalogContext() {
 }
 let keepReadingOnNextDocument = false
 let pollTimer = null
-let optimizationPollTimer = null
-let optimizationTimeoutTimer = null
 let taskRequestSequence = 0
 let preferredViewForNextTask = null
 let initializedViewTaskId = ''
 let recordedHistoryKey = ''
 const retrying = ref(false)
-const retryingOpt = ref(false)
+const { retryingOpt, handleRetryOptimization } = useOptimizationPolling({ task, taskId, libId, loadTask })
 
 async function changeViewMode(nextMode) {
   if (nextMode === viewMode.value) return
@@ -574,65 +574,6 @@ async function handleRetry() {
   }
 }
 
-async function handleRetryOptimization() {
-  const hasExistingText = Boolean(task.value?.optimized_text?.trim())
-  try {
-    await ElMessageBox.confirm(
-      hasExistingText
-        ? '重新生成成功后将替换当前优化文本，是否继续？'
-        : '将重新调用模型生成优化文本，是否继续？',
-      hasExistingText ? '确认重新生成' : '确认重试',
-      {
-        confirmButtonText: '继续生成',
-        cancelButtonText: '取消',
-        type: 'warning',
-        lockScroll: false,
-      },
-    )
-  } catch {
-    return
-  }
-
-  retryingOpt.value = true
-  const retryTaskId = taskId.value
-  const previousUpdatedAt = task.value?.optimized_updated_at || null
-  try {
-    await api.post(`/tasks/${retryTaskId}/retry-optimization`)
-    ElMessage.success('优化文本重新生成中，请稍候...')
-    // 轮询等待优化完成
-    stopOptimizationPolling()
-    optimizationPollTimer = setInterval(async () => {
-      if (taskId.value !== retryTaskId) {
-        stopOptimizationPolling()
-        retryingOpt.value = false
-        return
-      }
-      await loadTask()
-      if (task.value?.optimization_status === 'processing') return
-
-      const currentUpdatedAt = task.value?.optimized_updated_at || null
-      if (currentUpdatedAt && currentUpdatedAt !== previousUpdatedAt) {
-        stopOptimizationPolling()
-        retryingOpt.value = false
-        ElMessage.success('优化文本已重新生成')
-      } else {
-        stopOptimizationPolling()
-        retryingOpt.value = false
-        ElMessage.error('优化文本生成失败，已保留原结果')
-      }
-    }, 3000)
-    // 长文本会分块处理，最多等待 30 分钟。
-    optimizationTimeoutTimer = setTimeout(() => {
-      stopOptimizationPolling()
-      retryingOpt.value = false
-      ElMessage.warning('生成时间较长，请稍后刷新页面查看')
-    }, 30 * 60 * 1000)
-  } catch (e) {
-    ElMessage.error(e.message || '重试失败')
-    retryingOpt.value = false
-  }
-}
-
 function isViewAvailable(taskData, mode) {
   const availability = taskData?.content_availability || {}
   if (mode === 'note') return Boolean(availability.note)
@@ -680,9 +621,13 @@ async function loadTask() {
     } else {
       stopPolling()
     }
+    return data
   } catch (e) {
     if (currentRequest !== taskRequestSequence) return
     ElMessage.error(e.message || '加载任务详情失败')
+    if (['pending', 'queued', 'processing'].includes(task.value?.status) && ![401, 403, 404].includes(e.status)) {
+      startPolling()
+    }
   } finally {
     if (currentRequest === taskRequestSequence) loading.value = false
   }
@@ -710,24 +655,16 @@ async function recordCurrentReading() {
 
 function startPolling() {
   if (pollTimer) return
-  pollTimer = setInterval(loadTask, 5000)
+  pollTimer = setTimeout(() => {
+    pollTimer = null
+    loadTask()
+  }, 5000)
 }
 
 function stopPolling() {
   if (pollTimer) {
-    clearInterval(pollTimer)
+    clearTimeout(pollTimer)
     pollTimer = null
-  }
-}
-
-function stopOptimizationPolling() {
-  if (optimizationPollTimer) {
-    clearInterval(optimizationPollTimer)
-    optimizationPollTimer = null
-  }
-  if (optimizationTimeoutTimer) {
-    clearTimeout(optimizationTimeoutTimer)
-    optimizationTimeoutTimer = null
   }
 }
 
@@ -848,7 +785,6 @@ watch([taskId, libId], async ([newTaskId], oldValues = []) => {
   preferredViewForNextTask = oldTaskId && oldTaskId !== newTaskId ? viewMode.value : null
   taskRequestSequence += 1
   stopPolling()
-  stopOptimizationPolling()
   task.value = null
   notePanelOpened.value = false
   if (keepReadingOnNextDocument) keepReadingOnNextDocument = false
@@ -857,7 +793,6 @@ watch([taskId, libId], async ([newTaskId], oldValues = []) => {
   initializedViewTaskId = ''
   infoExpanded.value = false
   retrying.value = false
-  retryingOpt.value = false
   await loadTask()
   if (oldTaskId && oldTaskId !== newTaskId) {
     await nextTick()
@@ -901,8 +836,8 @@ onMounted(async () => {
   await syncCatalogTarget()
 })
 onUnmounted(() => {
+  taskRequestSequence++
   stopPolling()
-  stopOptimizationPolling()
 })
 </script>
 

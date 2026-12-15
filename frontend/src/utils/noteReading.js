@@ -9,11 +9,11 @@
  * 后端不需要任何改动：/user/config/{key} 是通用 KV 表（user_config），
  * 没有键白名单，也不需要建表或迁移。
  *
- * 拉取时机是**惰性**的：只有用户第一次打开阅读模式才发请求。主题在应用启动时
- * 就 GET /user/config，这里再跟一次会多一个请求，而多数人整个会话都不会进阅读模式。
+ * 阅读偏好在首次打开时应用，优先复用本次登录的配置请求。
  */
-import { reactive } from 'vue'
-import api from './api'
+import { reactive, watch } from 'vue'
+import { authState } from './auth'
+import { readUserConfig, rememberSetting, saveSetting } from './userConfig'
 
 const STORAGE_KEY = 'y2w-note-reading'
 
@@ -157,6 +157,11 @@ export function applyNoteReading() {
 
 let initPromise = null
 let initialized = false
+watch(() => authState.user?.user_no, () => {
+  initialized = false
+  initPromise = null
+  noteReadingState.loaded = false
+}, { flush: 'sync' })
 
 /**
  * 首次打开阅读模式时调用：先用缓存定住界面，再拉账号配置覆盖。
@@ -173,10 +178,10 @@ export function initNoteReading() {
     /* 注意这里不能把 initNoteReading 本身写成 async：它要同步应用完缓存
        再返回 promise，写成 async 会把 applyNoteReading 也推到一个微任务之后，
        首帧就会先按上一次的字号渲染再跳一次。 */
-    initPromise = (async () => {
+    const request = (async () => {
       let config = null
       try {
-        config = await api.get('/user/config')
+        config = await readUserConfig()
       } catch {
         // 未登录或接口异常：整段跳过，保留缓存值
         config = null
@@ -190,16 +195,18 @@ export function initNoteReading() {
             else missing.push(key)
           }
           writeCache()
-          await Promise.all(missing.map(key => api
-            .put(`/user/config/${PREFS[key].remote}`, { value: String(noteReadingState[key]) })
+          await Promise.all(missing.map(key => saveSetting(PREFS[key].remote, String(noteReadingState[key]))
             .catch(() => {})))
         }
       } finally {
-        initialized = true
-        noteReadingState.loaded = true
-        initPromise = null
+        if (initPromise === request) {
+          initialized = Boolean(config)
+          noteReadingState.loaded = true
+          initPromise = null
+        }
       }
     })()
+    initPromise = request
   }
   return initPromise
 }
@@ -215,8 +222,7 @@ export async function setNoteReading(patch) {
   if (changed.length === 0) return
   Object.assign(noteReadingState, next)
   writeCache()
-  await Promise.all(changed.map(key => api
-    .put(`/user/config/${PREFS[key].remote}`, { value: String(next[key]) })
+  await Promise.all(changed.map(key => saveSetting(PREFS[key].remote, String(next[key]))
     .catch(() => {})))
 }
 
@@ -229,6 +235,9 @@ export async function setNoteReading(patch) {
 export function applyRemoteNoteReading(patch) {
   if (!patch || typeof patch !== 'object') return noteReadingState
   const next = normalizeAll({ ...noteReadingState, ...patch })
+  for (const key of PREF_KEYS) {
+    if (key in patch) rememberSetting(PREFS[key].remote, String(next[key]))
+  }
   Object.assign(noteReadingState, next)
   writeCache()
   return next

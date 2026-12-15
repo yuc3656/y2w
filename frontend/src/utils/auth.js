@@ -2,7 +2,7 @@
  * 全局认证状态管理
  * 使用 Vue 3 reactive 简易状态管理（无需 Pinia/Vuex）
  */
-import { reactive } from 'vue'
+import { reactive, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import api from '../utils/api'
 
@@ -13,20 +13,22 @@ export const authState = reactive({
   loaded: false,     // 是否已尝试加载
 })
 
-/**
- * 获取当前用户信息
- */
-export async function fetchCurrentUser() {
-  try {
-    const data = await api.get('/auth/me', { skipAuthPrompt: true })
-    authState.user = data
-    authState.loaded = true
-    return data
-  } catch {
-    authState.user = null
-    authState.loaded = true
-    return null
-  }
+watch(() => authState.user?.user_no, () => { api.defaults.accountVersion++ }, { flush: 'sync' })
+
+// 首次路由和并行导航共享一次查询。刷新资料后仍可重新取值。
+let currentUserRequest = null
+export function fetchCurrentUser() {
+  if (currentUserRequest) return currentUserRequest
+  const previous = authState.user
+  currentUserRequest = api.get('/auth/me', AUTH_REQUEST_CONFIG)
+    .catch(() => null)
+    .then(user => {
+      if (authState.user === previous) authState.user = user
+      authState.loaded = true
+      return authState.user
+    })
+    .finally(() => { currentUserRequest = null })
+  return currentUserRequest
 }
 
 /**

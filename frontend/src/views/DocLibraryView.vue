@@ -173,7 +173,7 @@
 import { ref, reactive, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Search, Promotion } from '@element-plus/icons-vue'
+import { Search, Promotion, Plus, Edit, Delete } from '@element-plus/icons-vue'
 import api from '../utils/api.js'
 import { authState, requireLogin } from '../utils/auth.js'
 import { showCaptcha } from '../utils/captcha.js'

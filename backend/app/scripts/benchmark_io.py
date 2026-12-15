@@ -91,6 +91,22 @@ async def measure(call):
     }
 
 
+async def measure_poll_bytes(client, root):
+    """在同一任务上比较完整详情和重新生成期间的状态响应，不含 HTTP 头和压缩。"""
+    (root / "transcript.txt").write_text("这是模拟转写正文。" * 10000, encoding="utf-8")
+    (root / "optimized.txt").write_text("这是模拟优化结果。" * 10000, encoding="utf-8")
+    (root / "transcript_formatted.txt").unlink()  # 模拟尚未生成排版文件的旧任务
+    segments = [{"text": "一个时间片。", "start_time": i, "end_time": i + 1} for i in range(1000)]
+    (root / "utterances.json").write_text(json.dumps(segments, ensure_ascii=False), encoding="utf-8")
+    with patch.object(task_router, "_running_optimization_tasks", {"fixture0"}):
+        full = await client.get("/api/tasks/fixture0")
+        summary = await client.get("/api/tasks/fixture0?summary_only=true")
+    full.raise_for_status()
+    summary.raise_for_status()
+    assert full.json()["optimization_status"] == summary.json()["optimization_status"] == "processing"
+    return {"full": len(full.content), "summary": len(summary.content)}
+
+
 async def main():
     with ExitStack() as stack:
         root = Path(stack.enter_context(TemporaryDirectory()))
@@ -153,6 +169,7 @@ async def main():
             results["index_writes"] = index.writes
             with sessions() as db:
                 assert db.query(SearchJob).count() == 0 and index.writes == CONCURRENCY
+            results["poll_bytes"] = await measure_poll_bytes(client, root)
             print(json.dumps(results, indent=2))
 
 

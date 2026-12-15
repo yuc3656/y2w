@@ -168,6 +168,7 @@
 </template>
 
 <script setup>
+import { Select, Brush } from '@element-plus/icons-vue'
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { MdPreview } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'

@@ -700,14 +700,32 @@ def get_task(
     lib_id: Optional[int] = Query(None, description="文档库ID（从公共库访问时传入）"),
     user: Optional[SysUser] = Depends(get_optional_user_dep),
     db: Session = Depends(get_db),
+    summary_only: bool = False,
 ):
-    """获取指定任务的详细信息"""
+    """详情页首次读取正文，重新生成期间仅轮询状态及优化文件版本。"""
     logger.info(f"获取任务详情: task_id={task_id}")
     task = db.query(TranscribeTask).filter(TranscribeTask.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
 
     check_task_read_access(task, user, db, lib_id)
+
+    # 在读取文件前取状态快照。若此时仍在发布结果，前端下一轮会再次确认版本。
+    optimization_status = "processing" if task_id in _running_optimization_tasks else "idle"
+    if summary_only:
+        status, result_path = task.status, task.result_path
+        db.close()
+        updated_at = None
+        if status == TaskStatus.COMPLETED and result_path and optimization_status == "idle":
+            try:
+                mtime = (Path(result_path) / "optimized.txt").stat().st_mtime
+                updated_at = datetime.fromtimestamp(mtime).isoformat()
+            except FileNotFoundError:
+                pass  # 首次生成可能没有旧文件
+        return {
+            "task_id": task_id, "status": status.value,
+            "optimization_status": optimization_status, "optimized_updated_at": updated_at,
+        }
 
     result = task.to_dict()
     from app.models.note import TaskNote
@@ -753,9 +771,7 @@ def get_task(
         "raw": bool((result.get("transcript") or "").strip()),
         "utterances": bool(result.get("utterances")),
     }
-    result["optimization_status"] = (
-        "processing" if task_id in _running_optimization_tasks else "idle"
-    )
+    result["optimization_status"] = optimization_status
 
     return JSONResponse(result)
 

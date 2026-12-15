@@ -256,7 +256,7 @@
 import { ref, reactive, onMounted, computed, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Search, ArrowRight, Edit } from '@element-plus/icons-vue'
+import { Search, ArrowRight, Edit, Plus, Top, Delete } from '@element-plus/icons-vue'
 import api from '../utils/api.js'
 import { authState } from '../utils/auth.js'
 import { showCaptcha } from '../utils/captcha.js'

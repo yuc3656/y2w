@@ -245,6 +245,32 @@ class SearchIOTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(Document(io.BytesIO(response.content)).paragraphs[-1].text, "短句。")
         self.assertFalse(list(self.root.glob("*.tmp")))
 
+    async def test_summary_skips_text_and_checks_library_visibility(self):
+        path = "/api/tasks/fixture?summary_only=true&lib_id=1"
+        self.viewer = None
+        with patch.object(Path, "read_text", side_effect=AssertionError("正文不应被读取")):
+            before = (await self.http.get(path)).json()
+            self.assertEqual(before, {
+                "task_id": "fixture", "status": "completed",
+                "optimization_status": "idle", "optimized_updated_at": None,
+            })
+            with patch.object(task_router, "_running_optimization_tasks", {"fixture"}):
+                running = (await self.http.get(path)).json()
+                self.assertEqual(running["optimization_status"], "processing")
+            (self.root / "optimized.txt").write_text("新结果", encoding="utf-8")
+            done = (await self.http.get(path)).json()
+            self.assertTrue(done["optimized_updated_at"])
+        full = (await self.http.get("/api/tasks/fixture?lib_id=1")).json()
+        self.assertEqual(full["optimized_text"], "新结果")
+        self.assertEqual(done["optimized_updated_at"], full["optimized_updated_at"])
+        self.assertEqual((await self.http.get(path.replace("lib_id=1", "lib_id=2"))).status_code, 401)
+        with self.sessions.begin() as db:
+            db.query(DocLibrary).update({"is_public": False})
+        self.assertEqual((await self.http.get(path)).status_code, 401)
+        self.viewer = SimpleNamespace(user_no=2, user_type=UserType.USER)
+        self.assertEqual((await self.http.get(path)).status_code, 403)
+        self.assertEqual((await self.http.get("/api/tasks/missing?summary_only=true")).status_code, 404)
+
     async def test_optimization_refreshes_cache_and_enqueues(self):
         (self.root / "optimized.docx").write_bytes(b"old")
         llm = Mock(optimize_text=AsyncMock(return_value="新版正文"))

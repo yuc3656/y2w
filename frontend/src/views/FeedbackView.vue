@@ -195,6 +195,7 @@
 </template>
 
 <script setup>
+import { ChatLineRound, Plus, Search, ArrowLeft, Picture, ChatDotRound, UploadFilled } from '@element-plus/icons-vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'

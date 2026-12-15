@@ -381,17 +381,18 @@
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { WarningFilled } from '@element-plus/icons-vue'
+import { WarningFilled, Link, UploadFilled, InfoFilled, Refresh, RefreshRight, View, Close, ChatDotRound, Delete } from '@element-plus/icons-vue'
 import api from '../utils/api.js'
 import { isAdmin, authState, requireLogin } from '../utils/auth'
+import { useTaskList } from '../composables/useTaskList'
+import { readUserConfig, saveSetting } from '../utils/userConfig'
 import { useTaskUpload } from '../composables/useTaskUpload'
 
 const router = useRouter()
 const uploadRef = ref(null)
 const selectedFiles = ref([])
 const uploading = ref(false)
-const loading = ref(false)
-const tasks = ref([])
+const { loading, tasks, total, currentPage, pageSize, retryingTitles, loadTasks, handleRetryTask, handleRetrySmartTitle } = useTaskList()
 
 const getOperationButtonCount = (task) => {
   let count = 1 // 删除
@@ -419,9 +420,6 @@ const operationColumnWidth = computed(() => {
   const cellPadding = 16
   return maxButtonCount * buttonWidth + (maxButtonCount - 1) * buttonGap + cellPadding
 })
-const total = ref(0)
-const currentPage = ref(1)
-const pageSize = 20
 const inputMode = ref('url')
 const videoUrl = ref('')
 
@@ -447,18 +445,10 @@ const {
   onSettled: () => loadTasks(),
 })
 
-// 已弹出过失败提示的任务ID集合，避免轮询时重复弹窗
-const notifiedFailures = new Set()
-
 const modeOptions = [
-  { value: 'url', label: '网址提取', icon: 'Link' },
-  { value: 'upload', label: '上传文件', icon: 'UploadFilled' },
+  { value: 'url', label: '网址提取', icon: Link },
+  { value: 'upload', label: '上传文件', icon: UploadFilled },
 ]
-
-let pollTimer = null
-let listRequest = 0
-let listPending = false
-let disposed = false
 
 // 文件选择
 function handleFileChange(file, fileList) {
@@ -485,9 +475,6 @@ function isUploadConfirming(taskId) {
 // 进度/上传中交替显示
 const progressToggle = ref({})
 let progressToggleTimer = null
-
-// 智能标题重试中
-const retryingTitles = ref(new Map())
 
 function shouldShowProgress(taskId) {
   if (!uploadingTasks[taskId] || getUploadProgress(taskId) <= 0) return false
@@ -557,33 +544,6 @@ async function handleCancelTask(taskId, status) {
   }
 }
 
-// 重试失败的任务
-async function handleRetryTask(taskId) {
-  try {
-    await api.post(`/tasks/${taskId}/retry`)
-    ElMessage.success('任务已重新提交')
-    notifiedFailures.delete(taskId)
-    loadTasks()
-  } catch (e) {
-    ElMessage.error(e.message || '重试失败')
-  }
-}
-
-// 重试智能标题生成
-async function handleRetrySmartTitle(taskId) {
-  retryingTitles.value.set(taskId, null)
-  try {
-    await api.post(`/tasks/${taskId}/retry-smart-title`)
-    if (!retryingTitles.value.has(taskId)) return
-    ElMessage.success('智能标题重新生成中，请稍候...')
-    retryingTitles.value.set(taskId, setTimeout(() => retryingTitles.value.delete(taskId), 60000))
-    schedulePoll()
-  } catch (e) {
-    ElMessage.error(e.message || '重试失败')
-    retryingTitles.value.delete(taskId)
-  }
-}
-
 // 切换模式
 function switchMode(mode) {
   inputMode.value = mode
@@ -629,67 +589,6 @@ async function handleUrlSubmit() {
   }
 }
 
-// 加载任务列表
-async function loadTasks(options = {}) {
-  const { silent = false } = options
-  if (disposed || (silent && listPending)) return
-  clearTimeout(pollTimer)
-  const request = ++listRequest
-  const page = currentPage.value
-  const userNo = authState.user?.user_no
-  const isCurrent = () => request === listRequest && page === currentPage.value && userNo === authState.user?.user_no
-  if (!authState.user) {
-    loading.value = false
-    tasks.value = []
-    total.value = 0
-    return
-  }
-  listPending = true
-  if (!silent) loading.value = true
-  try {
-    const data = await api.get('/tasks/list', {
-      params: { page, page_size: pageSize },
-    })
-    if (!isCurrent()) return
-    if (silent) {
-      mergeTasks(data.items || [])
-    } else {
-      tasks.value = data.items || []
-    }
-    total.value = data.total || 0
-    for (const task of tasks.value) {
-      const timer = retryingTitles.value.get(task.task_id)
-      if (timer && task.smart_title) {
-        clearTimeout(timer)
-        retryingTitles.value.delete(task.task_id)
-        ElMessage.success('智能标题已生成')
-      }
-    }
-  } catch (e) {
-    if (isCurrent()) ElMessage.error('加载任务列表失败')
-  } finally {
-    if (isCurrent()) {
-      listPending = false
-      loading.value = false
-      schedulePoll()
-    }
-  }
-}
-
-// 静默合并任务数据，避免整体替换导致表格跳动
-function mergeTasks(newItems) {
-  const oldMap = new Map(tasks.value.map(t => [t.task_id, t]))
-  tasks.value = newItems.map(fresh => {
-    const task = oldMap.get(fresh.task_id)
-    if (!task) return fresh
-    if (task.status !== 'failed' && fresh.status === 'failed' && fresh.error_message && !notifiedFailures.has(fresh.task_id)) {
-      notifiedFailures.add(fresh.task_id)
-      ElMessage.error(fresh.error_message)
-    }
-    return Object.assign(task, fresh)
-  })
-}
-
 // 删除任务
 async function handleDelete(taskId) {
   try {
@@ -700,23 +599,6 @@ async function handleDelete(taskId) {
   } catch (e) {
     ElMessage.error('删除失败')
   }
-}
-
-// 标题和任务共用一个定时器。收到当前页响应之后再排下一次，慢请求不会叠加。
-function schedulePoll() {
-  clearTimeout(pollTimer)
-  if (disposed || listPending) return
-  const active = tasks.value.some(t => ['uploading', 'pending', 'queued', 'processing'].includes(t.status))
-  if (!active && !retryingTitles.value.size) return
-  pollTimer = setTimeout(() => loadTasks({ silent: true }), retryingTitles.value.size ? 3000 : 5000)
-}
-
-function stopPolling() {
-  listRequest++
-  listPending = false
-  clearTimeout(pollTimer)
-  for (const timer of retryingTitles.value.values()) clearTimeout(timer)
-  retryingTitles.value.clear()
 }
 
 // 格式化工具
@@ -777,17 +659,13 @@ function beforeUnloadHandler(e) {
 }
 
 watch(() => authState.user?.user_no, () => {
-  stopPolling()
-  tasks.value = []
-  total.value = 0
-  currentPage.value = 1
-  loadTasks()
-})
+  ossAccelerated.value = false
+  selectedAsrModel.value = authState.user?.default_asr_model || null
+  loadUserConfig()
+}, { immediate: true })
 
 onMounted(() => {
-  loadTasks()
   loadAsrModels()
-  loadUserConfig()
   window.addEventListener('beforeunload', beforeUnloadHandler)
 })
 
@@ -796,10 +674,6 @@ async function loadAsrModels() {
   try {
     const data = await api.get('/asr/models')
     asrModels.value = data || []
-    // 加载用户已保存的默认模型
-    if (authState.user?.default_asr_model) {
-      selectedAsrModel.value = authState.user.default_asr_model
-    }
   } catch (e) {
     console.error('加载 ASR 模型列表失败:', e)
   }
@@ -808,11 +682,12 @@ async function loadAsrModels() {
 // 用户切换模型时保存到后端
 async function onAsrModelChange(modelId) {
   if (!modelId) return
-  if (!authState.user) return
+  const user = authState.user
+  if (!user) return
   try {
     await api.put('/user/default-asr-model', { asr_model: modelId })
-    if (authState.user) {
-      authState.user.default_asr_model = modelId
+    if (authState.user === user && selectedAsrModel.value === modelId) {
+      user.default_asr_model = modelId
     }
   } catch (e) {
     console.error('保存默认模型失败:', e)
@@ -823,8 +698,8 @@ async function onAsrModelChange(modelId) {
 async function loadUserConfig() {
   if (!authState.user) return
   try {
-    const config = await api.get('/user/config')
-    if (config.oss_accelerated !== undefined) {
+    const config = await readUserConfig()
+    if (config?.oss_accelerated !== undefined) {
       ossAccelerated.value = config.oss_accelerated === 'true'
     }
   } catch (e) {
@@ -836,7 +711,7 @@ async function loadUserConfig() {
 async function onOssToggleChange(val) {
   if (!authState.user) return
   try {
-    await api.put('/user/config/oss_accelerated', { value: String(val) })
+    await saveSetting('oss_accelerated', String(val))
   } catch (e) {
     console.error('保存 OSS 加速配置失败:', e)
   }
@@ -851,8 +726,6 @@ function ensureAsrModelSelected() {
 }
 
 onUnmounted(() => {
-  disposed = true
-  stopPolling()
   clearInterval(progressToggleTimer)
   // 清理所有心跳定时器
   stopAllHeartbeats()

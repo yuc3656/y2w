@@ -349,6 +349,7 @@
 </template>
 
 <script setup>
+import { Select } from '@element-plus/icons-vue'
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../utils/api'

@@ -180,20 +180,25 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox, ElTooltip } from 'element-plus'
-import { MdCatalog, MdEditor, MdPreview } from 'md-editor-v3'
+import { MdCatalog, MdPreview } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 import draggable from 'vuedraggable'
 import api from '../utils/api.js'
 import { isDarkTheme } from '../utils/theme.js'
 import { notePreviewBindings, sanitizeMarkdownHtml } from '../utils/markdown.js'
 
-/* mermaid 与 Markdown 清洗已抽到 utils/markdown.js —— 全屏阅读模式
-   （NoteReadingMode.vue）要渲染同一份内容，两边必须共用同一套规则。
-   那边保留着完整的来龙去脉注释（为什么用 config({ mermaidConfig }) 而不是
-   mermaid.initialize）。这里 import 时即完成 mermaid 初始化。 */
+const MdEditor = defineAsyncComponent({
+  loader: () => import('./noteEditor.js'),
+  loadingComponent: () => h('div', { role: 'status' }, '正在加载编辑器…'),
+  errorComponent: () => h('div', { role: 'alert' }, '编辑器加载失败，请取消编辑，检查网络后刷新页面重试。'),
+  onError(error, retry, fail, attempts) {
+    if (attempts === 1) return retry()
+    fail()
+  },
+})
 const MAX_NOTE_BYTES = 1024 * 1024
 
 const props = defineProps({
@@ -706,9 +711,8 @@ function clearFullscreenObserver() {
   document.body.classList.remove('note-editor-is-fullscreen')
 }
 
-async function observeEditorFullscreen() {
+function observeEditorFullscreen() {
   clearFullscreenObserver()
-  await nextTick()
   const editorElement = mdEditorRef.value?.$el
   if (!(editorElement instanceof HTMLElement)) return
 
@@ -728,10 +732,8 @@ watch(() => props.active, (active) => {
   if (active && !loaded.value && !loading.value) loadNotes()
 }, { immediate: true })
 
-watch(isEditing, (editing) => {
-  if (editing) observeEditorFullscreen()
-  else clearFullscreenObserver()
-})
+// 首次编辑需等待异步组件挂载，切换编辑状态时 ref 可能仍为空。
+watch(mdEditorRef, observeEditorFullscreen, { flush: 'post' })
 
 watch(() => activeNote.value?.content, syncOverlayCatalog, { flush: 'post' })
 

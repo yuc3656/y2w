@@ -13,7 +13,7 @@
  * 所以 localStorage 是缓存不是存储，账号配置回来后如果对不上，以账号为准覆盖。
  */
 import { reactive } from 'vue'
-import api from './api'
+import { readUserConfig, rememberSetting, saveSetting } from './userConfig'
 
 const STORAGE_KEY = 'y2w-theme'
 const CONFIG_KEY = 'theme'
@@ -98,7 +98,7 @@ export async function setTheme(id) {
   applyTheme(next)
   writeCachedTheme(next)
   try {
-    await api.put(`/user/config/${CONFIG_KEY}`, { value: next })
+    await saveSetting(CONFIG_KEY, next)
   } catch {
     // 未登录 / 网络失败：本地生效即可，不打扰用户
   }
@@ -115,24 +115,26 @@ export function applyRemoteTheme(id) {
   const next = normalizeTheme(id)
   applyTheme(next)
   writeCachedTheme(next)
+  rememberSetting(CONFIG_KEY, next)
   return next
 }
 
-/**
- * 启动时调用：先用缓存把界面定下来，再拉账号配置覆盖。
- * 未登录时 /user/config 会失败，此时保留缓存值，静默结束。
- */
-export async function initTheme() {
+// 冷启动先应用本地主题，路由确认登录身份后再同步。
+export function initTheme() {
   applyTheme(readCachedTheme())
+}
+
+export async function syncAccountTheme() {
   try {
-    const config = await api.get('/user/config')
+    const config = await readUserConfig()
+    if (!config) return
     const remote = config?.[CONFIG_KEY]
     if (remote && VALID.has(remote)) {
       applyTheme(remote)
       writeCachedTheme(remote)
     } else if (remote === undefined || remote === null) {
       // 账号里还没存过主题：把当前缓存值写上去，让这次选择跨设备生效
-      await api.put(`/user/config/${CONFIG_KEY}`, { value: themeState.current })
+      await saveSetting(CONFIG_KEY, themeState.current)
     }
   } catch {
     // 未登录或接口异常，用缓存值

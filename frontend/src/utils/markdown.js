@@ -12,7 +12,6 @@
  * 那条注释解释了为什么不能继承、也不能提到全局样式表）。
  */
 import DOMPurify from 'dompurify'
-import mermaid from 'mermaid'
 import { config } from 'md-editor-v3'
 
 /* ---------------- Mermaid ----------------
@@ -86,8 +85,26 @@ const MERMAID_MERGE = (cfg) => ({
   themeVariables: { ...cfg.themeVariables, ...mermaidVars() },
 })
 
-// 模块级副作用：只跑一次，两个使用方共享同一个 mermaid 实例与合并策略。
-mermaid.initialize(MERMAID_MERGE({ startOnLoad: false }))
+// md-editor-v3 在每次主题变化时同步 initialize，真正遇到图表时才 await render。
+// 加载期间发生的主题切换也要生效，预览与阅读浮层共享同一个渲染器。
+let mermaidOptions = MERMAID_MERGE({ startOnLoad: false })
+let renderer
+const mermaid = {
+  initialize(options) {
+    mermaidOptions = options
+    renderer?.initialize(options)
+  },
+  async render(...args) {
+    if (!renderer) {
+      const { default: instance } = await import('mermaid')
+      if (!renderer) {
+        instance.initialize(mermaidOptions)
+        renderer = instance
+      }
+    }
+    return renderer.render(...args)
+  },
+}
 config({
   editorExtensions: {
     mermaid: { instance: mermaid },
