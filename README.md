@@ -1,8 +1,10 @@
 # Y2W — 音视频转文字平台
 
-Y2W 是一套基于 FastAPI 与 Vue 3 的音视频转写平台。它支持上传本地音视频或提交 Bilibili 链接，完成音频提取、ASR 转写、LLM 文本优化、智能标题生成，并提供语义检索、站内 AI 助手、任务管理、文档库、连续阅读、阅读历史、Markdown 笔记和用户反馈等能力。
+Y2W 将本地音视频和 Bilibili 视频转为可搜索、可编辑的文字。用户可以查看逐句时间轴、生成优化稿、编写 Markdown 笔记，把多篇转写结果整理成文档集并连续阅读。后端使用 FastAPI，前端使用 Vue 3。
 
-在线体验：[https://www.ai-y2w.com/landing.html](https://www.ai-y2w.com/landing.html)
+[在线体验](https://www.ai-y2w.com/landing.html) · [快速开始](#快速开始) · [运行回归测试](#验证与开发约定) · [Windows 自启动](#windows-生产环境自启动) · [发布与回滚](#生产发布与回滚) · [数据库迁移](#数据库初始化)
+
+首次本地运行请使用独立的开发数据库、搜索索引和文件目录。应用启动时会检查并升级所连接的数据库，还会清理中断的任务。开发端口和生产端口分开，数据是否隔离取决于配置。
 
 ## 核心能力
 
@@ -125,7 +127,7 @@ Y2W 是一套基于 FastAPI 与 Vue 3 的音视频转写平台。它支持上传
 | 层级 | 技术 |
 | --- | --- |
 | 前端 | Vue 3、Vite 6、Element Plus、Axios、md-editor-v3、DOMPurify |
-| 前端验证 | Playwright（`npm run verify:ui`，桌面/移动/横屏/任务页四段断言） |
+| 前端验证 | Playwright 覆盖账号切换、轮询、桌面与移动布局、笔记、助手及上传 |
 | 后端 | FastAPI、Uvicorn、Pydantic、SQLAlchemy |
 | 数据库 | MySQL 8.x |
 | 全文搜索 | Meilisearch 1.x（BM25 + 向量混合检索） |
@@ -168,12 +170,16 @@ agent-y2w-py/
 │  ├─ app/
 │  │  ├─ main.py                 # FastAPI 入口与生命周期
 │  │  ├─ config.py               # YAML、环境变量与配置模型
-│  │  ├─ database.py             # 建库、建表和增量迁移
+│  │  ├─ database.py             # 数据库连接、初始化与会话管理
+│  │  ├─ migrations/             # MySQL 版本化迁移、结构校验和迁移锁
+│  │  ├─ release_checks.py       # 存储与数据库就绪检查、上一版静态资源兼容
+│  │  ├─ scripts/               # 迁移核对、索引维护和性能测量
 │  │  ├─ models/                 # SQLAlchemy 模型
 │  │  ├─ routers/                # API 路由
 │  │  ├─ services/               # 转写、认证、配额、文档、向量化、站内助手等业务服务
 │  │  │  └─ agent/               # 助手引擎、工具注册表与权限门、配额、提示词
 │  │  └─ tasks/                  # 定时清理与失败告警
+│  ├─ tests/                    # 单元测试、MySQL 集成测试和离线浏览器环境
 │  ├─ config.yaml
 │  ├─ .env.example
 │  └─ requirements.txt
@@ -182,10 +188,14 @@ agent-y2w-py/
 │  │  ├─ views/
 │  │  ├─ components/
 │  │  ├─ styles/                 # 设计令牌 tokens.css 与五套主题
+│  │  ├─ composables/            # 上传、账号状态、任务列表和优化轮询
+│  │  ├─ ui.js                   # Element Plus 组件注册及样式
 │  │  └─ utils/
-│  │  ├─ composables/            # 跨组件复用逻辑（useTaskUpload 上传内核）
 │  ├─ scripts/                   # 主题派生 / 体检，以及 Playwright 验证与诊断脚本
 │  └─ package.json
+├─ scripts/                      # Windows 服务启动、资源打包和隔离测试
+├─ verify.ps1                    # 一键回归，可选独立 MySQL
+├─ check-prod.ps1                # 只读检查生产服务及访问链路
 ├─ release.ps1                   # 构建、冻结并重启生产环境
 ├─ restart-dev.ps1               # 重启开发前后端
 ├─ restart-prod.ps1              # 从冻结包重启生产环境
@@ -194,6 +204,8 @@ agent-y2w-py/
 ```
 
 ## 快速开始
+
+下列命令使用 Windows PowerShell，默认从仓库根目录执行。
 
 ### 1. 环境要求
 
@@ -209,7 +221,9 @@ agent-y2w-py/
 ### 2. 配置
 
 ```powershell
-Copy-Item backend/.env.example backend/.env
+if (!(Test-Path -LiteralPath .\backend\.env)) {
+    Copy-Item -LiteralPath .\backend\.env.example -Destination .\backend\.env
+}
 ```
 
 至少检查以下项目：
@@ -228,23 +242,36 @@ Copy-Item backend/.env.example backend/.env
 
 ### 3. 安装依赖
 
-```powershell
-Set-Location backend
-pip install -r requirements.txt
+项目脚本使用仓库根目录的 `.venv`。首次安装时执行以下命令。
 
-Set-Location ../frontend
-npm install
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r .\backend\requirements.txt
+Push-Location frontend
+npm ci
+Pop-Location
 ```
 
-本地 SenseVoice 还需要与运行设备匹配的 PyTorch、FunASR 和模型文件；仅使用豆包 ASR 时无需加载本地模型。
+应用启动后会在后台尝试预加载 SenseVoice。需要本地识别时，请安装与运行设备匹配的 PyTorch、FunASR 并配置模型路径。健康接口返回成功时，模型可能仍在加载。
 
 ### 4. 启动开发环境
 
-在项目根目录执行：
+在新机器上，先启动并配置 MySQL 和 Meilisearch，再从仓库根目录打开两个 PowerShell 窗口，分别运行后端和前端。
 
 ```powershell
-.\restart-dev.ps1
+Set-Location backend
+$env:Y2W_SERVER_PORT=8001
+..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8001
 ```
+
+```powershell
+Set-Location frontend
+$env:VITE_API_PORT=8001
+$env:VITE_DEV_PORT=3001
+npm run dev
+```
+
+已按下节配置原生服务的 Windows 主机，也可以用 `.\restart-dev.ps1` 检查依赖并重启开发前后端。该脚本会先运行 `native-services.ps1`，依赖本机特定的服务路径和数据目录。
 
 | 服务 | 地址 |
 | --- | --- |
@@ -256,9 +283,9 @@ npm install
 
 开发环境由 Vite 将 `/api` 代理到 8001。后端未启用 `--reload`；修改 Python 代码后请再次运行 `restart-dev.ps1`，这可规避 Windows/Python 3.14 下子进程虚拟环境继承异常。
 
-### Windows 生产环境自启动
+## Windows 生产环境自启动
 
-本机由 Windows 服务管理器在开机时启动以下五项服务，无需登录或启动 WSL。服务以 LocalService 身份运行，使用各自的服务 SID 访问资源。故障重启延迟依次为 10 秒、30 秒、60 秒，故障计数在 24 小时无故障后重置。
+以下是现有生产主机的部署方式。Windows 服务管理器在开机时启动以下五项服务，无需登录或启动 WSL。仓库中的发布脚本复用已注册的服务，首次部署需要单独准备服务、目录及权限。服务以 LocalService 身份运行，使用各自的服务 SID 访问资源。故障重启延迟依次为 10 秒、30 秒、60 秒，故障计数在 24 小时无故障后重置。
 
 | 服务名 | 职责 |
 | --- | --- |
@@ -278,26 +305,12 @@ npm install
 - `.\native-services.ps1 -CheckOnly` 验证监听进程、数据库目录及索引访问。要用当前生产配置检查，追加 `-Backend ".\release\packages\$((Get-Content release\current.txt -Raw).Trim())\backend"`。生产从冻结包的配置加载连接参数。
 - 开发和生产不要同时对同一个数据库运行索引消费者。迁移时先停写，再校验数据库备份及搜索 dump。切换后旧库不再更新。回退数据库前先备份 Windows 端并同步切换后的增量，避免丢失新数据。
 
-首次部署或需要修复索引时，在没有增量消费者运行的情况下执行：
+首次部署或需要修复索引时，先确认增量消费者已经停止，再执行以下命令。
 
 ```powershell
-Set-Location backend
-python -m app.scripts.rebuild_document_search_index
-```
-
-也可以手动启动：
-
-```powershell
-Set-Location backend
-$env:Y2W_SERVER_PORT=8001
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8001
-```
-
-```powershell
-Set-Location frontend
-$env:VITE_API_PORT=8001
-$env:VITE_DEV_PORT=3001
-npm run dev
+Push-Location backend
+..\.venv\Scripts\python.exe -m app.scripts.rebuild_document_search_index
+Pop-Location
 ```
 
 ## 配置体系
@@ -360,32 +373,74 @@ YAML 支持两种占位符：
 | 开发 | Vite `3001` | FastAPI `8001` | `y2w_token_8001` | `.\restart-dev.ps1` |
 | 生产 | FastAPI 静态托管 `3000` | FastAPI `3000` | `y2w_token_3000` | `.\restart-prod.ps1` |
 
-生产发布：
+## 生产发布与回滚
+
+### 准备发布
+
+1. 运行[完整回归](#验证与开发约定)，确认结果通过。记录 `release/current.txt` 中的版本号，保留对应冻结包。
+2. 备份 MySQL、业务文件和搜索数据。在隔离实例恢复数据库，核对表结构、行数及内容校验值，再演练迁移。发布脚本不会自动备份数据。
+3. 只构建候选包，核对输出的版本号、配置和静态资源。脚本把前端产物、后端源码、配置和 `.env` 复制到 `release/packages/<版本号>/`。运行时仍复用根目录的 `.venv`，因此升级依赖前也要确认上一版能在该环境中运行。
 
 ```powershell
-.\release.ps1
+Get-Content .\release\current.txt
+.\release.ps1 -PrepareOnly
 ```
 
-该脚本构建前端、冻结后端发布包并重启 3000 端口生产服务。使用 `.\release.ps1 -PrepareOnly` 可以只准备新包。确认没有在途任务后，用 `.\restart-prod.ps1 -Version <包目录名>` 启用指定版本。只有进程归属、健康接口和共享文档库查询均通过才更新 `release/current.txt`。失败时需检查 3000 端口实际进程和日志，指针只代表最后验证成功的版本。直接运行 `.\restart-prod.ps1` 重新启动指针指向的冻结包。
+### 切换与验收
+
+暂停新提交，等上传、排队、转写和文本重新生成完成。脚本会拦截仍在处理的转写任务。使用上一步生成的版本号执行切换，随后检查本机应用、Nginx 代理和公网入口。
+
+```powershell
+$version = Read-Host '输入已核对的候选包版本号'
+.\restart-prod.ps1 -Version $version
+.\check-prod.ps1 -PublicOrigin https://www.ai-y2w.com
+```
+
+只运行 `.\restart-prod.ps1` 会重启当前冻结包。直接运行 `.\release.ps1` 会连续执行打包和切换。仅验证构建时请用 `.\verify.ps1`。
+
+| 检查项 | 成功条件 |
+| --- | --- |
+| `GET /api/health` | 应用进程响应，返回 `running` |
+| `GET /api/ready` | 必要业务目录可访问，任务表和搜索队列表可查询，返回 `ready`。检查失败时返回 HTTP 503 |
+| `.\check-prod.ps1` | 五项服务运行且为自动启动，监听进程与冻结包匹配，数据库、索引、FRPC 连接、健康及共享文档库查询通过。传入 `-PublicOrigin` 后还会检查公网 |
+| 数据和页面 | 比对业务表结构、行数、内容及迁移记录。逐项解释切换期间的新写入，例如会话活跃时间。用浏览器打开首页和已有文档，确认正文、笔记和静态资源可用 |
+
+### 发布检查和失败恢复
+
+- 切换前核对当前包、数据库和搜索服务，检查在途任务。切换及恢复共用独占文件锁，第二个发布进程不能同时改动版本指针。预检不通过时保留原服务。
+- 检查进程归属、`/api/health` 和共享文档库查询。支持就绪检查的新包还要通过 `/api/ready` 和首页文件逐字节比对。存活接口保留原响应。新接口检查必要业务目录和数据库表，故障时返回 503。启动时会在各业务目录试写临时文件。
+- Windows 的 `Y2WApp` 切换到不同版本时，如新包未通过检查，脚本会尝试重新启动并验证上一次健康包。即使恢复成功，原发布仍返回失败。初次安装、原版本重启和未注册服务的手动进程不自动切换版本。检查失败时查看实际监听进程和日志，再运行 `.\check-prod.ps1 -PublicOrigin https://www.ai-y2w.com`。
+- `release/current.txt` 只在验证成功后更新。回滚仅恢复应用版本，数据库和用户文件保持现状。手动恢复使用 `.\restart-prod.ps1 -Version <上一个可用版本>`。遇到不兼容的结构变化须单独评估数据恢复，勿自动覆盖用户新增数据。
+- 新包只保留上一版中当前构建缺少的带哈希资源，让发布前已打开的标签页仍能加载详情和编辑器。应用为入口 HTML 设置 `no-cache`，带哈希资源可长期缓存。公网代理可能覆盖响应头。排查旧页面加载失败时，分别核对 3000 端口、本机 Nginx 和公网的缓存策略与资源文件名。
 
 ## 数据、文件与结果
 
 ### 数据库初始化
 
-后端启动时会依次：
+启动时确认数据库存在，在同一条 MySQL 连接上获取当前库的迁移锁，按 `backend/app/migrations/` 中的版本顺序执行。完成结构校验后才初始化 TOP 账号和分配历史无主任务。
 
-1. 创建不存在的数据库。
-2. 根据 SQLAlchemy 模型创建表。
-3. 执行缺失字段、枚举值和兼容数据的增量迁移。
-4. 初始化 TOP 管理账号（配置存在且账号缺失时）。
-5. 迁移历史任务与用户配置。
+| 版本 | 负责范围 |
+| --- | --- |
+| `001_legacy` | 建立业务表，兼容旧字段、任务枚举、收藏、笔记和旧 ASR 偏好 |
+| `002_execution` | 任务轮次、配额预占与 InnoDB 校验 |
+| `003_search` | 索引队列表、复合主键与事务引擎 |
 
-阅读历史表会随 SQLAlchemy 模型在首次启动新版后自动创建，无需手工执行建表脚本。
+已有第四阶段结构的库首次升级会新增 `y2w_schema_migration` 记录表，逐步校验后登记版本。后续启动跳过已登记步骤的升级操作，仍检查结构。发现未知版本、记录不连续或结构不兼容会停止启动。
+
+从仓库根目录执行以下命令，可在只读事务中核对当前配置所指数据库的结构及迁移记录。输出“结构兼容，尚未登记”表示该步校验已通过，记录会在新版应用正常启动时写入。检查前请核对 `Y2W_CONFIG` 和数据库相关环境变量，避免把开发库结果当作生产库结果。
+
+```powershell
+Push-Location backend
+..\.venv\Scripts\python.exe -m app.scripts.check_migrations
+Pop-Location
+```
+
+MySQL 的 DDL 会隐式提交。每个升级步骤必须可中断重跑，验证通过后再登记。新增结构需添加下一个版本的 `upgrade`、`validate` 并注册到 `STEPS`，同时补空库、旧库和重放验证。发布前备份业务库与文件，确保旧包兼容保留的结构。
 
 ### 任务轮次与月度配额升级
 
 1. 先停止新提交，等上传、排队和处理中任务结束，再停止共用数据库的旧进程。备份数据库及文件目录。请勿让开发环境和生产环境的新旧进程同时写同一库。
-2. 单实例启动时，`ensure_task_execution_schema` 为旧表追加 `transcribe_task.attempt_no INT NOT NULL DEFAULT 1`，并创建 `task_quota`。流水主键是任务编号和轮次。本次迁移不回填历史账单，不重算已用额度，也不搬动原文件。任务、用户、月额度及流水表都要使用 InnoDB。MySQL DDL 会隐式提交，建议在维护窗口内升级。结构检查失败时启动中止，核对后可以重跑。
+2. 单实例启动时，`002_execution` 为旧表追加 `transcribe_task.attempt_no INT NOT NULL DEFAULT 1`，并创建 `task_quota`。流水主键是任务编号和轮次。本次迁移不回填历史账单，不重算已用额度，也不搬动原文件。任务、用户、月额度及流水表都要使用 InnoDB。MySQL DDL 会隐式提交，建议在维护窗口内升级。结构检查失败时启动中止，核对后可以重跑。
 3. 核对升级前后的任务数量、各状态数量、历史结果下载和当月用量。进行一次小文件转写，核对完成任务的结果路径和对应的 `settled` 流水。确认取消或失败任务的预占已释放后恢复流量。
 4. 回退应用前同样先停止提交并等任务结束。以下查询应返回空集。若仍有预占，先用新版核查对应任务及超时回收情况。旧版可保留新增列和流水表，回退无需删表或恢复旧备份。
 
@@ -472,7 +527,7 @@ FROM search_job GROUP BY kind;
 
 ### API
 
-主要 API 分组：
+[存活和就绪检查](#切换与验收)用于运维。业务接口按以下路径分组。
 
 - `/api/tasks`：任务上传、URL 提交、查询、取消、重试和结果下载；发布在审核通过的公共文档库中的任务支持匿名只读访问。
 - `/api/auth`：游客、登录、注册、短信、验证码和密码重置。
@@ -487,31 +542,80 @@ FROM search_job GROUP BY kind;
 
 ## 验证与开发约定
 
-在仓库根目录使用已安装项目依赖的 Python 环境。默认回归使用临时 SQLite、模拟搜索和浏览器接口响应，无需登录或调用付费模型。真实音频转换用例需要 PATH 中有 FFmpeg 和 ffprobe。
+### 一键隔离回归
+
+先按[快速开始](#快速开始)安装依赖并配置 `backend/.env`。确认 FFmpeg 和 ffprobe 在 PATH 中，首次运行再安装 Ruff 和 Chromium。
 
 ```powershell
-python -m compileall -q backend/app backend/tests
-Push-Location backend
-python -m unittest discover -s tests -v   # 列表、任务轮次、配额、文件和恢复
-python -m app.scripts.benchmark_io        # 临时 SQLite 和 ASGI 应用，测量搜索、详情、编辑和索引追平
-python -m app.scripts.check_language
-Pop-Location
-
+.\.venv\Scripts\python.exe -m pip install ruff
 Push-Location frontend
-npx playwright install chromium      # 首次
-npm run themes:audit
-npm run verify:races                 # 构建到 .verify/races，验证预占显示、翻页、标题轮询、笔记保存与冲突处理
+npx playwright install chromium
 Pop-Location
 ```
 
-MySQL 并发测试默认跳过。在隔离实例中准备名为 `y2w_test_` 加 12 位小写十六进制字符的空库，将仅有该库权限的 SQLAlchemy 连接地址通过测试进程的 `Y2W_TEST_MYSQL_URL` 传入，再运行同一条 unittest 命令。用例会创建旧表、演练两次迁移并用独立连接竞争任务和额度。测试不清库，复跑请使用新的空库。禁止使用业务库。
-
-> **不要在这里用 `npm run build`。** 它等同 `vite build`，输出目录就是 `frontend/dist/`，而 3000 端口的生产服务是直接读这个目录的静态文件 —— 本地跑一次等于就地发布，且产物不在版本控制里，无法用 git 回滚。要确认能构建就换输出目录，或走 `release.ps1`。
-
-涉及前端共享逻辑、布局或悬浮控件时，还应跑浏览器级验证：
+在仓库根目录选择一种模式。若 Ruff 只装在虚拟环境里，先激活该环境，供脚本按名称调用。
 
 ```powershell
-$env:VERIFY_TOKEN="<y2w_token_3000 的 cookie 值>"   # 脚本不自己登录
+.\.venv\Scripts\Activate.ps1
+.\verify.ps1                       # 常规回归，跳过 MySQL 专项
+# 完整回归，按本机安装位置调整可执行文件路径
+.\verify.ps1 -MySqlD 'D:\d-work\services\mysql-8.0.46-winx64\bin\mysqld.exe'
+```
+
+完整模式使用临时数据目录和随机本机端口启动独立 MySQL，分别为并发、迁移和完整应用启动建立三个空库。退出时清理临时实例。助手的设置写入、笔记和上传使用临时 SQLite，模型回复由测试环境模拟。发布演练在临时目录模拟 Windows 服务控制和 HTTP 响应，不启停生产服务。
+
+2026-12-15 的完整回归共通过 275 项。下表记录当次范围，后续以脚本实际输出为准。
+
+| 范围 | 通过项数 | 重点 |
+| --- | ---: | --- |
+| 后端与 MySQL | 59 | 旧库升级、迁移中断恢复、并发锁、额度结算、连续启动及就绪检查 |
+| 语言与助手 | 65 + 54 | 文本语言一致性、工具选择约束、权限和设置写入 |
+| 浏览器专项与界面 | 17 + 74 | 切换账号、慢响应、长文轮询、笔记编辑、桌面及移动布局、分片上传 |
+| 发布演练 | 6 | 在途任务拦截、启动崩溃、存储故障、首页版本不符、进程不符、切换成功 |
+
+### 单独运行检查
+
+```powershell
+.\.venv\Scripts\python.exe -m compileall -q backend/app backend/tests
+Push-Location backend
+..\.venv\Scripts\python.exe -m unittest discover -s tests -v   # 列表、任务轮次、配额、文件和恢复
+..\.venv\Scripts\python.exe -m app.scripts.benchmark_io        # 临时 SQLite 和 ASGI 应用，测量搜索、详情、编辑、索引追平和轮询响应大小
+..\.venv\Scripts\python.exe -m app.scripts.check_language
+Pop-Location
+
+Push-Location frontend
+npm run themes:audit
+npm run verify:races                 # 构建到 .verify/races，验证账号切换、组件加载、翻页、轮询、笔记保存与冲突处理
+Pop-Location
+```
+
+单独执行 unittest 时，MySQL 测试默认跳过。建议使用上方的临时实例方式。手动测试需要分别设置 `Y2W_TEST_MYSQL_URL`、`Y2W_TEST_MIGRATION_URL`、`Y2W_TEST_STARTUP_URL`，每项使用独立的新建空库，库名为 `y2w_test_` 加 12 位小写十六进制字符，账号仅有该库权限。禁止使用业务库。
+
+> 本地验证使用 `npm run verify:races` 或 `npm run build -- --outDir .verify/races`，避免改动工作区的 `frontend/dist/`，该目录会影响开发后端的静态文件挂载。Windows 生产服务使用冻结包，发布流程见上文。
+
+### 第四阶段性能对比（2026-12-14）
+
+以冻结包 `20261214-170325` 为基线。Chromium 在独立浏览器上下文中使用模拟接口，按页面实际请求的本地 JS 和 CSS 去重，逐文件 gzip 后相加。结果可用 `verify:races` 中的体积输出跟踪。此处未测公网加载时间，编辑器和 Mermaid 的下载开销推迟到首次编辑或显示图表时。
+
+| 场景 | 基线 | 优化后 |
+| --- | ---: | ---: |
+| 已登录首页的身份、配置、额度、未读数请求合计 | 11 次 | 4 次 |
+| 首页 JS + CSS | 516,797 B | 326,795 B |
+| 正文详情 JS + CSS | 523,050 B | 333,195 B |
+| 无图表笔记预览 JS + CSS | 1,063,360 B | 510,845 B |
+
+重新生成优化文本时，前端每次收到状态响应后等待 3 秒再查，以免慢请求堆积。请求沿用详情接口和文档库鉴权，增加 `summary_only=true`。正常完成后仅在结果文件版本变化时重新读取一次全文。原有详情请求默认仍返回正文，无需数据库迁移。
+
+`benchmark_io` 的 `poll_bytes` 使用 9 万字原文、9 万字优化结果和 1,000 个时间片，对比同一任务处理中两种响应的未压缩正文。本次测量完整详情为 895,824 B，状态响应为 106 B。具体大小随任务编号和元数据长度变化。
+
+### 浏览器端到端验证
+
+日常回归优先使用上面的隔离环境。直接运行 `npm run verify:ui` 会访问目标服务，可能调用付费模型、创建笔记或上传测试文件。请使用专用测试账号和任务，并确认 `VERIFY_BASE` 指向预期环境。
+
+```powershell
+$env:VERIFY_BASE="http://127.0.0.1:3001"         # 开发前端，代理到测试后端 8001
+$env:VERIFY_COOKIE="y2w_token_8001"               # 与测试后端端口一致
+$env:VERIFY_TOKEN="<测试账号的会话值>"             # 脚本不自己登录
 $env:VERIFY_TASK="<一个已完成任务 ID>"               # 任务页/横屏段需要
 Set-Location frontend
 npx playwright install chromium      # 首次
