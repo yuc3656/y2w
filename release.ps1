@@ -11,6 +11,7 @@ try {
     & npm.cmd run build -- --outDir "$package\frontend\dist"
     if ($LASTEXITCODE -or !(Test-Path "$package\frontend\dist\index.html")) { throw "Frontend build failed" }
 } finally { Pop-Location }
+& "$PSScriptRoot\scripts\prepare-assets.ps1" -Package $package -ReleaseRoot "$PSScriptRoot\release"
 foreach ($file in @("config.yaml",".env","requirements.txt")) {
     Copy-Item -LiteralPath "$PSScriptRoot\backend\$file" -Destination $backend
 }

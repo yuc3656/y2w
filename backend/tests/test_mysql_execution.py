@@ -17,6 +17,7 @@ from sqlalchemy.schema import CreateTable
 
 from app.config import settings
 from app.database import ensure_search_job_schema, ensure_task_execution_schema
+from app.migrations import migrate
 from app.exceptions import BusinessException
 from app.models import SearchJob, SysUser, TaskQuota, TaskStatus, TranscribeTask, UserQuota, UserType
 from app.routers import user_router
@@ -73,8 +74,29 @@ class MySQLExecutionTests(unittest.TestCase):
             """))
             cls.old_tasks = conn.execute(text("SELECT * FROM transcribe_task ORDER BY id")).mappings().all()
             cls.old_quota = conn.execute(text("SELECT * FROM user_quota")).one()
-        ensure_task_execution_schema(engine)
-        ensure_search_job_schema(engine)
+        with engine.begin() as conn:
+            conn.exec_driver_sql("""
+                CREATE TABLE task_note (
+                    id BIGINT PRIMARY KEY, task_id VARCHAR(64) NOT NULL,
+                    content TEXT NOT NULL, version INT NOT NULL,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE KEY keep_this (id, task_id), UNIQUE KEY old_single_note (task_id)
+                ) ENGINE=InnoDB
+            """)
+            conn.exec_driver_sql("INSERT INTO task_note (id,task_id,content,version) VALUES (1,'note','历史正文',3)")
+        migrate(engine)
+
+    def test_replay_keeps_note_and_unrelated_unique_index(self):
+        migrate(self.engine)
+        inspector = inspect(self.engine)
+        indexes = {i["name"]: i for i in inspector.get_indexes("task_note")}
+        self.assertNotIn("old_single_note", indexes)
+        self.assertTrue(indexes["keep_this"]["unique"])
+        self.assertEqual(indexes["idx_task_note_task_id"]["column_names"], ["task_id"])
+        with self.engine.connect() as conn:
+            self.assertEqual(tuple(conn.exec_driver_sql(
+                "SELECT id,task_id,content,version,sort_order FROM task_note WHERE id=1"
+            ).one()), (1, "note", "历史正文", 3, 0))
 
     def test_replay_preserves_every_legacy_column(self):
         ensure_task_execution_schema(self.engine)

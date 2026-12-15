@@ -11,11 +11,11 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, PlainTextResponse, Response, JSONResponse
 
 from app.config import settings
-from app.database import init_db
+from app.database import engine, init_db
+from app.release_checks import ReleaseAssets, check_storage, is_ready
 from app.exceptions import BusinessException, safe_error_hint
 from app.routers.task_router import router as task_router
 from app.routers.auth_router import router as auth_router
@@ -172,6 +172,7 @@ async def lifespan(app: FastAPI):
 
     # 确保存储目录存在
     settings.storage.ensure_dirs()
+    check_storage(settings.storage, probe_write=True)
     logger.info(f"存储目录: {settings.storage.base_path}")
 
     # 初始化数据库
@@ -233,7 +234,7 @@ from app.logging_context import request_id_var, user_no_var
 async def access_log_middleware(request: Request, call_next):
     path = request.url.path
     # 跳过静态资源和健康检查，减少日志噪音
-    if path.startswith("/assets") or path == "/api/health":
+    if path.startswith("/assets") or path in ("/api/health", "/api/ready"):
         return await call_next(request)
 
     # 生成请求编号（8位短UUID）并写入上下文
@@ -331,6 +332,14 @@ async def health_check():
     }
 
 
+@app.get("/api/ready", tags=["健康检查"])
+def ready_check():
+    """检查应用访问数据库和业务目录的能力，不对外暴露故障细节。"""
+    if not is_ready(engine, settings.storage):
+        return JSONResponse({"status": "unavailable"}, status_code=503)
+    return {"status": "ready"}
+
+
 # —— 生产模式：挂载前端静态文件 ——
 # 开发模式由 vite dev server 提供，不需要此挂载
 _frontend_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
@@ -343,18 +352,7 @@ _CRAWLER_PATTERN = re.compile(
 
 if _frontend_dist.is_dir() and any(_frontend_dist.iterdir()):
 
-    # 带哈希的静态资源 — 长期缓存（文件名含哈希，更新后自动失效）
-    class _AssetsStaticFiles(StaticFiles):
-        async def __call__(self, scope, receive, send):
-            async def send_with_cache(message):
-                if message["type"] == "http.response.start":
-                    headers = dict(message.get("headers", []))
-                    headers[b"cache-control"] = b"public, max-age=31536000, immutable"
-                    message["headers"] = list(headers.items())
-                await send(message)
-            await super().__call__(scope, receive, send_with_cache)
-
-    app.mount("/assets", _AssetsStaticFiles(directory=str(_frontend_dist / "assets")), name="assets")
+    app.mount("/assets", ReleaseAssets(_frontend_dist), name="assets")
 
     @app.get("/{path:path}")
     async def serve_frontend(path: str, request: Request):
@@ -376,8 +374,8 @@ if _frontend_dist.is_dir() and any(_frontend_dist.iterdir()):
         else:
             resp = FileResponse(str(_frontend_dist / "index.html"))
 
-        # index.html 短缓存（5分钟），部署后 5 分钟内所有用户自动获得新版本
-        resp.headers["Cache-Control"] = "public, max-age=300"
+        # 页面入口每次重新验证，带哈希的资源仍可长期缓存。
+        resp.headers["Cache-Control"] = "no-cache" if resp.path == str(_frontend_dist / "index.html") else "public, max-age=300"
         return resp
 
     logger.info(f"生产模式：前端静态文件挂载于 {_frontend_dist}")

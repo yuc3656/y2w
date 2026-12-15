@@ -32,6 +32,10 @@ if ($PublicOrigin) {
 foreach ($origin in $origins) {
     $health = Invoke-RestMethod -Uri "$origin/api/health" -TimeoutSec 10
     if ($health.status -ne 'running') { throw "Health check failed at $origin" }
+    if (Test-Path -LiteralPath "$backend\app\release_checks.py") {
+        $ready = Invoke-RestMethod -Uri "$origin/api/ready" -TimeoutSec 10
+        if ($ready.status -ne 'ready') { throw "Readiness check failed at $origin" }
+    }
     $page = Invoke-RestMethod -Uri "$origin/api/documents/libraries/shared?page_size=1" -TimeoutSec 10
     if ($null -eq $page.total) { throw "Library check failed at $origin" }
     Write-Host "$origin OK (health and library)"
