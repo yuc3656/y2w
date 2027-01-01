@@ -34,7 +34,7 @@ defineProps({ bookId: { type: Number, required: true } })
 .edition-2 { --cloth:#284866; --cover:url('/river-voice.webp'); --crop:89% }
 .edition-7 { --cloth:#664540; --cover:url('/river-dawn.webp'); --crop:58% }
 .edition-4 { --cloth:#15364f; --crop:63% }
-.edition-5 { --cloth:#235340; --cover:url('/river-dawn.webp'); --crop:97% }
+.edition-5 { --cloth:#714032; --cover:url('/river-dawn.webp'); --crop:97% }
 .edition-6 { --cloth:var(--y2w-slate); --cover:url('/river-voice.webp'); --crop:68% }
 .edition-0 { --cloth:var(--y2w-ochre); --cover:url('/river-dawn.webp'); --crop:99% }
 :is(.volume,.library-card):is(:hover,:focus-visible) .binding { transform:perspective(350px) rotateY(-11deg) translateY(-4px) }

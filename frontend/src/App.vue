@@ -4,9 +4,7 @@
     <header v-if="showHeader" class="app-header">
       <div class="header-content">
         <div class="header-left">
-          <router-link class="logo ink-brand" to="/" aria-label="Y2W 首页">
-            <img src="/favicon.svg" width="36" height="36" alt="" />Y2W
-          </router-link>
+          <router-link class="logo ink-brand" to="/" aria-label="Y2W 首页" />
           <!-- 导航菜单 -->
           <nav class="header-nav">
             <router-link to="/" aria-label="转写" class="nav-link" active-class="nav-link--active">

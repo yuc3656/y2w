@@ -968,7 +968,7 @@ defineExpose({ confirmDiscard, getReadingNote })
 }
 
 /* 阅读模式入口：阅读态工具栏里唯一的主操作，给一点品牌色权重。
-   其余按钮都是中性描边，这里用绿色软底把它推出来。 */
+   其余按钮都是中性描边，这里用低饱和度的主题色背景突出操作。 */
 .note-btn-reading {
   display: inline-flex;
   align-items: center;

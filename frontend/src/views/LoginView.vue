@@ -1,7 +1,7 @@
 <template>
   <div class="login-page">
     <aside class="login-art">
-      <router-link class="ink-brand" to="/"><img src="/favicon.svg" width="40" height="40" alt="" />Y2W</router-link>
+      <router-link class="ink-brand" to="/" aria-label="Y2W 首页" />
       <h1>让声音落笔成文</h1>
     </aside>
     <div class="login-card anim-fade-up">

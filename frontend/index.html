@@ -16,8 +16,8 @@
     -->
     <script>
     (function () {
-      var BG  = { night: '#000000', graphite: '#1B1D20', read: '#F5F1E8', eyecare: '#E0EAE0', light: '#F7F8FA' };
-      var INK = { night: '#FFFFFF', graphite: '#EDF0F2', read: '#1F1B14', eyecare: '#1B241B', light: '#14181D' };
+      var BG  = { night: '#000000', graphite: '#1B1B1E', read: '#F5F1E8', eyecare: '#E8E5DE', light: '#F7F8FA' };
+      var INK = { night: '#FFFFFF', graphite: '#F6F1E9', read: '#1F1B14', eyecare: '#282420', light: '#14181D' };
       var id = 'read';
       try { id = localStorage.getItem('y2w-theme') || 'read' } catch (e) { /* 隐私模式 */ }
       if (!BG[id]) id = 'read';
@@ -39,7 +39,8 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://www.ai-y2w.com/" />
     <meta property="og:locale" content="zh_CN" />
-    <link rel="icon" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.svg?flight" />
+    <link rel="stylesheet" href="/signature.css" />
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -64,7 +65,7 @@
     </script>
     <style>
       #app-loader { position:fixed; inset:0; display:grid; place-content:center; justify-items:center; gap:8px; background:var(--y2w-boot-bg); color:var(--y2w-boot-ink) }
-      .loader-text { font:600 19px Georgia,serif; letter-spacing:.12em }
+      #app-loader .ink-pulse { transform:scale(.52); opacity:.8 }
       .ink-pulse, .el-loading-spinner::before {
         --ink:linear-gradient(currentColor,currentColor);
         --gold:linear-gradient(#c19249,#c19249);
@@ -87,8 +88,8 @@
     <div id="app">
       <!-- 初始加载动画，Vue 挂载后自动替换 -->
       <div id="app-loader">
+        <span class="ink-brand" role="img" aria-label="Y2W"></span>
         <span class="ink-pulse" role="status" aria-label="正在加载"></span>
-        <span class="loader-text">Y2W</span>
       </div>
     </div>
     <script type="module" src="/src/main.js"></script>

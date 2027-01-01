@@ -26,29 +26,29 @@
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" }
   }
   </script>
-  <link rel="icon" href="/favicon.svg">
+  <link rel="icon" href="/favicon.svg?flight">
+  <link rel="stylesheet" href="/signature.css">
   <style>
     @font-face{font-family:River;src:url('./river-serif.woff2') format('woff2');font-display:swap}
     *{box-sizing:border-box;margin:0}
     body{background:#f5f1e8;color:#252421;font:16px/1.8 system-ui,"Microsoft YaHei",sans-serif}
-    a{color:#185953;text-decoration:none}
+    a{color:#904a28;text-decoration:none}
     a:hover{text-decoration:underline}
     .wrapper{width:min(1160px,90%);margin:auto}
     .site-header{border-bottom:1px solid #ded8cc}
-    .site-header .wrapper,.header-brand,.hero-actions{display:flex;align-items:center;gap:22px}
+    .site-header .wrapper,.hero-actions{display:flex;align-items:center;gap:22px}
     .site-header .wrapper{justify-content:space-between;height:76px}
-    .header-brand{gap:10px;font:bold 26px Georgia,serif;color:#23221f}
     .hero{position:relative;isolation:isolate;overflow:hidden}
     .hero::before{content:"";position:absolute;inset:0;z-index:-1;background:url('./river-dawn.webp') 62% 62%/cover;mask-image:linear-gradient(90deg,transparent,#0002 30%,black 66%),linear-gradient(black 75%,transparent);mask-composite:intersect}
     .hero .wrapper{padding:clamp(60px,7vw,120px) 0}
     .kicker,.engine-tag,.step-num{font-size:14px;letter-spacing:.1em;color:#8f612d}
     .hero h1{font:normal clamp(32px,4.4vw,70px)/1.4 River,serif;margin:13px 0}
-    .hero h1 span{color:#185953}
+    .hero h1 span{color:#904a28}
     .kicker{display:flex;align-items:center;gap:13px}
     .kicker::before{content:"";width:35px;height:1px;background:currentColor}
     .subtitle{max-width:min(40vw,430px)}
     .hero-actions{margin-top:30px}
-    .btn{padding:11px 24px;background:#185953;color:white;font-weight:550}
+    .btn{padding:11px 24px;background:#904a28;color:white;font-weight:550}
     .section{padding:42px 0;border-bottom:1px solid #ded8cc}
     .section-title{font-family:"Songti SC",SimSun,serif;font-size:30px;letter-spacing:.05em}
     .section-desc,.glass p,.glass li,.site-footer{color:#605e59;font-size:15px}
@@ -56,20 +56,20 @@
     .faq-list,.engine-grid{grid-template-columns:repeat(2,1fr)}
     .glass{border-radius:15px;background:#fdfbf6;border:1px solid #e1dbd0;padding:26px}
     h3{font-size:18px;font-weight:600;margin-bottom:8px}
-    .feature-icon svg,.scenario-card svg{width:28px;height:28px;stroke:#185953;stroke-width:1.5}
+    .feature-icon svg,.scenario-card svg{width:28px;height:28px;stroke:#904a28;stroke-width:1.5}
     .formats-wrap{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
-    .format-tag{border:1px solid #d7d0bf;border-radius:8px;padding:5px 14px;color:#185953}
+    .format-tag{border:1px solid #d7d0bf;border-radius:8px;padding:5px 14px;color:#904a28}
     .quota-wrap{margin-top:20px;overflow:auto}
     table{width:100%;text-align:left;border-collapse:collapse;margin-bottom:18px}
     th,td{padding:9px;border-bottom:1px solid #e1dbd0}
     .site-footer{text-align:center;padding:48px 18px}
-    .btn{border-radius:14px;box-shadow:0 8px 20px -8px #18483d66}
-    .btn:hover{text-decoration:none;background:#114b45}
+    .btn{border-radius:14px;box-shadow:0 8px 20px -8px #733f2666}
+    .btn:hover{text-decoration:none;background:#74391e}
     .section-title{display:flex;align-items:center;gap:12px}
     .section-title::before{content:"";width:4px;height:23px;border-radius:3px;background:#98642f}
     .section-desc{margin-top:5px}
     .faq-item summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:15px}
-    .faq-item summary::after{content:"+";font:24px/1 Georgia,serif;color:#185953}
+    .faq-item summary::after{content:"+";font:24px/1 Georgia,serif;color:#904a28}
     .faq-item[open] summary::after{transform:rotate(45deg)}
     .faq-item[open] p{margin-top:12px}
     .faq-list{align-items:start}
@@ -106,19 +106,14 @@
 
 <header class="site-header">
   <div class="wrapper">
-    <a class="header-brand" href="https://www.ai-y2w.com/">
-      <svg width="36" height="36" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-<rect width="48" height="48" rx="15" fill="#185953"/>
-<path stroke="#ffefd3" stroke-width="2.8" stroke-linecap="round" d="M8 23v3m5-9v14m5-21v26m5-18v14m5-10v11m5-17v13m5-8v5"/>
-<circle cx="30" cy="11" r="3.5" fill="#f6bf74"/></svg>Y2W
-    </a>
+    <a class="ink-brand" aria-label="Y2W 首页" href="https://www.ai-y2w.com/"></a>
     <a href="https://www.ai-y2w.com/library?tab=shared">共享文集 →</a>
   </div>
 </header>
 <main>
   <section class="hero">
     <div class="wrapper">
-      <p class="kicker">Y2W · 音视频转文字</p>
+      <p class="kicker">音视频转文字</p>
       <h1>让声音<span>落笔成文</span></h1>
       <p class="subtitle">上传音视频或粘贴 B 站链接，生成带时间轴的逐字稿。整理成笔记，或导出字幕和文档。</p>
       <div class="hero-actions">
@@ -134,32 +129,32 @@
     <p class="section-desc anim-fade-up-d1">从上传到导出，每一步都经过打磨</p>
     <div class="features-grid">
       <div class="feature-card glass anim-fade-up-d1">
-        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#185953" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#904a28" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
         <h3>批量上传，拖拽即传</h3>
         <p>支持同时上传最多 3 个文件，拖拽或点击均可，单文件最大 5 GB。实时显示上传百分比，大文件也不用干等。</p>
       </div>
       <div class="feature-card glass anim-fade-up-d1">
-        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#185953" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#904a28" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
         <h3>B 站链接直接转写</h3>
         <p>粘贴 bilibili.com 或 b23.tv 短链，自动提取音频并转写，无需下载视频再上传。</p>
       </div>
       <div class="feature-card glass anim-fade-up-d2">
-        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#185953" stroke-width="2"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg></div>
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#904a28" stroke-width="2"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg></div>
         <h3>双引擎可选，按需切换</h3>
         <p>豆包 ASR（云端高精度）与 Y2W ASR（本地 SenseVoice）自由选择。Y2W ASR 额度消耗仅为豆包的 1/10，适合大批量场景。</p>
       </div>
       <div class="feature-card glass anim-fade-up-d2">
-        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#185953" stroke-width="2"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"/><line x1="12" y1="22" x2="12" y2="15.5"/></svg></div>
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#904a28" stroke-width="2"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"/><line x1="12" y1="22" x2="12" y2="15.5"/></svg></div>
         <h3>AI 智能优化 + 自动标题</h3>
         <p>AI 大模型自动修正标点、去除重复、智能分段，并生成 30 字以内的内容摘要标题，省去手动整理的麻烦。</p>
       </div>
       <div class="feature-card glass anim-fade-up-d3">
-        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#185953" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#904a28" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
         <h3>多格式一键导出</h3>
         <p>每个任务自动生成 Word 文档、SRT 字幕、Markdown、JSON 四种格式，一键复制或下载，适配字幕制作、文档归档、数据分析等不同用途。</p>
       </div>
       <div class="feature-card glass anim-fade-up-d3">
-        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#185953" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg></div>
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#904a28" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg></div>
         <h3>文档库管理</h3>
         <p>创建个人文档库，将转写结果按主题归档。支持公开分享、全文搜索、置顶排序，打造你的语音知识库。</p>
       </div>

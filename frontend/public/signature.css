@@ -1,0 +1,36 @@
+/* Keep the symbol and lettering in proportion wherever the signature is used. */
+.ink-brand {
+  --mark: 43px;
+  display: inline-flex;
+  flex: none;
+  width: max-content;
+  align-items: center;
+  gap: calc(var(--mark) * .19);
+  color: var(--y2w-text-h, var(--y2w-boot-ink, #312722));
+  text-decoration: none;
+}
+.ink-brand::before, .ink-brand::after { content: ""; display: block }
+.ink-brand::before {
+  width: var(--mark);
+  height: var(--mark);
+  background: url("./favicon.svg?flight") center / contain no-repeat;
+}
+.ink-brand::after {
+  width: calc(var(--mark) * 1.72);
+  aspect-ratio: 100 / 48;
+  background: currentColor;
+  -webkit-mask: url("./wordmark.svg") center / contain no-repeat;
+  mask: url("./wordmark.svg") center / contain no-repeat;
+  transform: translateY(2%);
+}
+.ink-brand:hover { color: var(--y2w-green, #904a28) }
+@media (prefers-reduced-motion: no-preference) {
+  .ink-brand::before { transition: transform .48s cubic-bezier(.2,.8,.3,1) }
+  .ink-brand:hover::before { transform: translate(1px,-2px) rotate(-6deg) }
+}
+@media (max-width: 640px) {
+  .ink-brand { --mark: 31px }
+}
+@media (max-width: 375px) {
+  .app-header .ink-brand::after { display: none }
+}

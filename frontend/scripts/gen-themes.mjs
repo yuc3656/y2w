@@ -35,8 +35,8 @@ const rgb = (s) => { const m = s.match(/^#(..)(..)(..)$/); return [parseInt(m[1]
 const THEMES = [
   {
     id: 'night', label: 'y2w 暗夜', short: '暗夜', kind: 'dark',
-    desc: '纯黑背景，绿色点缀。品牌默认外观。',
-    swatch: ['#000000', '#1E1E1E', '#2ADB5C'],
+    desc: '纯黑底色，琥珀色高光。',
+    swatch: ['#000000', '#1E1E1E', '#F2C17E'],
     ink: '#FFFFFF',        // 往"更亮"方向叠加用的基色
     shadow: '#000000',     // 阴影 / 遮罩基色
     surface: '#181818',    // surface-0..9 的基色
@@ -44,31 +44,31 @@ const THEMES = [
     explicit: {} },
   {
     id: 'graphite', label: 'y2w 石墨', short: '石墨', kind: 'dark',
-    desc: '中性深灰替代纯黑，收敛极端对比，久看更省力。',
-    swatch: ['#1B1D20', '#24272B', '#93D6C6'],
+    desc: '石墨灰搭配浅香槟金，适合暗光环境。',
+    swatch: ['#1B1B1E', '#242427', '#EAC28D'],
     ink: '#FFFFFF',
     shadow: '#000000',
-    surface: '#23262A',
-    panel: '#1D2024',
+    surface: '#232326',
+    panel: '#1D1C1F',
     explicit: {
-      '--y2w-bg': '#1B1D20', '--y2w-bg-elevated': '#212428', '--y2w-bg-card': '#24272B',
-      '--y2w-bg-hover': '#2C3035', '--y2w-bg-input': '#2A2D31',
-      '--y2w-panel-bg-solid': '#1B1D20',
-      '--y2w-on-green': '#102C28',
-      '--y2w-green': '#93D6C6', '--y2w-green-light': '#B1E8DB', '--y2w-green-deep': '#73BEAF',
+      '--y2w-bg': '#1B1B1E', '--y2w-bg-elevated': '#202023', '--y2w-bg-card': '#242427',
+      '--y2w-bg-hover': '#2F2E31', '--y2w-bg-input': '#2B2B2E',
+      '--y2w-panel-bg-solid': '#1B1B1E',
+      '--y2w-on-green': '#2C2116',
+      '--y2w-green': '#EAC28D', '--y2w-green-light': '#FFDCAD', '--y2w-green-deep': '#C89358',
       /* 石墨仍是深色，蓝/金沿用暗夜的色调；写出来是为了让"漏映射"检查干净，
          而不是靠"和暗夜同值所以不输出"这种隐式继承。 */
       '--y2w-blue': '#7DB7FF', '--y2w-blue-light': '#C9DCFF',
       '--y2w-gold': '#D5A84F', '--y2w-gold-light': '#F2D49A',
-      '--y2w-text': '#C8CDD2', '--y2w-text-h': '#EDF0F2', '--y2w-text-muted': '#878E96',
+      '--y2w-text': '#D3CFCA', '--y2w-text-h': '#F6F1E9', '--y2w-text-muted': '#A8A4A0',
       '--y2w-text-bright': '#E4E8EB', '--y2w-text-bright-2': '#DDE1E5', '--y2w-text-dim': '#BEC4CB',
-      '--y2w-border': '#34383D', '--y2w-border-light': '#3E4348',
+      '--y2w-border': '#393839', '--y2w-border-light': '#494644',
       '--y2w-danger': '#F07C76', '--y2w-warning': '#E0A954', '--y2w-info': '#9AA2AA',
       '--y2w-line-height': '1.62' } },
   {
     id: 'read', label: 'y2w 阅读', short: '阅读', kind: 'light',
     desc: '暖米纸感，降低屏幕反光，适合长时间阅读长文。',
-    swatch: ['#F5F1E8', '#FDFBF6', '#185953'],
+    swatch: ['#F5F1E8', '#FDFBF6', '#904A28'],
     ink: '#5A4B2D',        // 暖褐墨色：亮色主题里所有"叠加层/描边"都往这个方向压
     shadow: '#5A4B2D',
     surface: '#FDFBF6',
@@ -86,70 +86,70 @@ const THEMES = [
       '--y2w-text-bright': '#2A251D', '--y2w-text-bright-2': '#322C23',
       '--y2w-text-inverse': '#FDFBF6',
       '--y2w-border': '#E2DCCC', '--y2w-border-light': '#D6CEBC',
-      '--y2w-green': '#185953', '--y2w-green-light': '#237269', '--y2w-green-deep': '#104D47',
-      '--y2w-green-bright': '#104D47', '--y2w-green-hover-text': '#0D3A36',
+      '--y2w-green': '#904A28', '--y2w-green-light': '#9B532A', '--y2w-green-deep': '#74391E',
+      '--y2w-green-bright': '#74391E', '--y2w-green-hover-text': '#542813',
       '--y2w-on-green': '#FFFFFF',
-      '--y2w-green-text-1': '#104D47', '--y2w-green-text-2': '#237269',
-      /* 绿色文字的"渐弱档"在暗夜靠降 alpha 实现（0.52 / 0.55），
-         这个手法到亮色主题会失效：同一个 alpha 压在米色底上得到的是极浅的绿，
+      '--y2w-green-text-1': '#74391E', '--y2w-green-text-2': '#9B532A',
+      /* 主色文字的"渐弱档"在暗夜靠降 alpha 实现（0.52 / 0.55），
+         这个手法到亮色主题会失效：同一个 alpha 压在米色底上得到的是极浅的暖色，
          对比度从 3.4 掉到 2.1。所以亮色主题改成实色、靠提亮来渐弱。 */
-      '--y2w-green-text-3': '#3A8A59', '--y2w-green-text-dim': '#529069',
-      '--y2w-green-hi-1': '#3FA862', '--y2w-green-hi-2': '#5CBB78',
+      '--y2w-green-text-3': '#9B552F', '--y2w-green-text-dim': '#99603E',
+      '--y2w-green-hi-1': '#B97949', '--y2w-green-hi-2': '#D19D72',
       '--y2w-danger': '#C0392B', '--y2w-danger-2': '#A82F22', '--y2w-danger-light': '#B04A3C',
       '--y2w-danger-lighter': '#A8564C', '--y2w-danger-muted-text': '#9E463A',
       '--y2w-warning': '#8C5810', '--y2w-warning-2': '#9A6410',
       '--y2w-status-waiting': '#8A6A12',
       '--y2w-info': '#6F6759', '--y2w-blue': '#2A5C8F', '--y2w-blue-light': '#3D6FA8',
       '--y2w-gold': '#8A6A1E', '--y2w-gold-light': '#96742A',
-      '--y2w-inset-hi-green': 'rgba(24,89,83,0.22)', '--y2w-inset-hi-green-hover': 'rgba(24,89,83,0.30)',
+      '--y2w-inset-hi-green': 'rgba(144,74,40,0.22)', '--y2w-inset-hi-green-hover': 'rgba(144,74,40,0.30)',
       '--y2w-inset-hi-danger': 'rgba(192,57,43,0.18)', '--y2w-inset-hi-danger-hover': 'rgba(192,57,43,0.26)',
-      '--y2w-text-read-1': '#104D47', '--y2w-text-read-2': 'rgba(58,53,44,0.62)',
+      '--y2w-text-read-1': '#74391E', '--y2w-text-read-2': 'rgba(58,53,44,0.62)',
       '--y2w-text-read-3': 'rgba(58,53,44,0.82)', '--y2w-text-read-4': '#544D40',
       '--y2w-color-scheme': 'light',
       '--y2w-font-size': '15px', '--y2w-line-height': '1.75', '--y2w-letter-spacing': '0.02em' } },
   {
     id: 'eyecare', label: 'y2w 护眼', short: '护眼', kind: 'light',
-    desc: '豆沙绿淡彩底色，经典护眼配色，缓解长时间盯屏的干涩。',
-    swatch: ['#E0EAE0', '#F1F7F1', '#17703A'],
-    ink: '#2D462D',
-    shadow: '#2D462D',
-    surface: '#F1F7F1',
-    panel: '#F1F7F1',
+    desc: '柔和的亚麻灰底色，减弱屏幕亮度。',
+    swatch: ['#E8E5DE', '#F4F1EA', '#804B2A'],
+    ink: '#45392C',
+    shadow: '#45392C',
+    surface: '#F4F1EA',
+    panel: '#F4F1EA',
     explicit: {
-      '--y2w-bg': '#E0EAE0', '--y2w-bg-elevated': '#D7E3D7', '--y2w-bg-card': '#F1F7F1',
-      '--y2w-bg-hover': '#D3E0D3', '--y2w-bg-input': '#F7FBF7',
-      '--y2w-bg-inverse': '#1B241B',
-      '--y2w-glass-bg': 'rgba(255,255,255,0.55)', '--y2w-panel-bg-solid': '#F1F7F1',
-      '--y2w-border-knock': '#C9DAC9', '--y2w-control-off': '#B0C4B0',
-      '--y2w-autofill-bg': '#F7FBF7', '--y2w-autofill-text': '#334033',
-      '--y2w-text': '#334033', '--y2w-text-h': '#1B241B', '--y2w-text-muted': '#5C6858',
-      '--y2w-text-dim': '#48553F', '--y2w-text-soft': '#78856F',
-      '--y2w-text-muted-2': '#69745F', '--y2w-text-muted-3': '#78836D',
-      '--y2w-text-bright': '#232C23', '--y2w-text-bright-2': '#2B342B',
-      '--y2w-text-inverse': '#F1F7F1',
-      '--y2w-border': '#C6D6C6', '--y2w-border-light': '#B7CAB7',
-      '--y2w-green': '#17703A', '--y2w-green-light': '#1B8443', '--y2w-green-deep': '#125C2F',
-      '--y2w-green-bright': '#125C2F', '--y2w-green-hover-text': '#0C4523',
+      '--y2w-bg': '#E8E5DE', '--y2w-bg-elevated': '#E0DCD3', '--y2w-bg-card': '#F4F1EA',
+      '--y2w-bg-hover': '#DCD7CE', '--y2w-bg-input': '#FAF8F2',
+      '--y2w-bg-inverse': '#282420',
+      '--y2w-glass-bg': 'rgba(255,255,255,0.55)', '--y2w-panel-bg-solid': '#F4F1EA',
+      '--y2w-border-knock': '#D6CEC4', '--y2w-control-off': '#C1B8AA',
+      '--y2w-autofill-bg': '#FAF8F2', '--y2w-autofill-text': '#423D37',
+      '--y2w-text': '#423D37', '--y2w-text-h': '#282420', '--y2w-text-muted': '#625B52',
+      '--y2w-text-dim': '#554E45', '--y2w-text-soft': '#7F7568',
+      '--y2w-text-muted-2': '#726757', '--y2w-text-muted-3': '#827569',
+      '--y2w-text-bright': '#332E28', '--y2w-text-bright-2': '#39332F',
+      '--y2w-text-inverse': '#F4F1EA',
+      '--y2w-border': '#D7D0C7', '--y2w-border-light': '#C9BFB1',
+      '--y2w-green': '#804B2A', '--y2w-green-light': '#8A502C', '--y2w-green-deep': '#633B25',
+      '--y2w-green-bright': '#633B25', '--y2w-green-hover-text': '#4B2C1A',
       '--y2w-on-green': '#FFFFFF',
-      '--y2w-green-text-1': '#125C2F', '--y2w-green-text-2': '#1B8443',
-      '--y2w-green-text-3': '#3A8355', '--y2w-green-text-dim': '#4F8C66',
-      '--y2w-green-hi-1': '#2E9E52', '--y2w-green-hi-2': '#4FB26C',
+      '--y2w-green-text-1': '#633B25', '--y2w-green-text-2': '#8A502C',
+      '--y2w-green-text-3': '#874C23', '--y2w-green-text-dim': '#885536',
+      '--y2w-green-hi-1': '#AF7148', '--y2w-green-hi-2': '#C68D60',
       '--y2w-danger': '#B33A2E', '--y2w-danger-2': '#9C3227', '--y2w-danger-light': '#A8443A',
       '--y2w-danger-lighter': '#9E4E45', '--y2w-danger-muted-text': '#94423A',
       '--y2w-warning': '#8A5A12', '--y2w-warning-2': '#946211',
       '--y2w-status-waiting': '#836512',
-      '--y2w-info': '#5C6858', '--y2w-blue': '#28587F', '--y2w-blue-light': '#3A6A99',
+      '--y2w-info': '#625B52', '--y2w-blue': '#28587F', '--y2w-blue-light': '#3A6A99',
       '--y2w-gold': '#836619', '--y2w-gold-light': '#8E7024',
-      '--y2w-inset-hi-green': 'rgba(23,112,58,0.20)', '--y2w-inset-hi-green-hover': 'rgba(23,112,58,0.28)',
+      '--y2w-inset-hi-green': 'rgba(128,75,42,0.20)', '--y2w-inset-hi-green-hover': 'rgba(128,75,42,0.28)',
       '--y2w-inset-hi-danger': 'rgba(179,58,46,0.16)', '--y2w-inset-hi-danger-hover': 'rgba(179,58,46,0.24)',
-      '--y2w-text-read-1': '#125C2F', '--y2w-text-read-2': 'rgba(51,64,51,0.60)',
-      '--y2w-text-read-3': 'rgba(51,64,51,0.82)', '--y2w-text-read-4': '#48553F',
+      '--y2w-text-read-1': '#633B25', '--y2w-text-read-2': 'rgba(66,61,55,0.60)',
+      '--y2w-text-read-3': 'rgba(66,61,55,0.82)', '--y2w-text-read-4': '#554E45',
       '--y2w-color-scheme': 'light',
       '--y2w-font-size': '15px', '--y2w-line-height': '1.7', '--y2w-letter-spacing': '0.015em' } },
   {
     id: 'light', label: 'y2w 亮白', short: '亮白', kind: 'light',
     desc: '中性亮色，干净无偏色。适合白天明亮环境。',
-    swatch: ['#F7F8FA', '#FFFFFF', '#16803C'],
+    swatch: ['#F7F8FA', '#FFFFFF', '#9C5025'],
     ink: '#14181D',
     shadow: '#14181D',
     surface: '#FFFFFF',
@@ -167,21 +167,21 @@ const THEMES = [
       '--y2w-text-bright': '#242A31', '--y2w-text-bright-2': '#2C333B',
       '--y2w-text-inverse': '#FFFFFF',
       '--y2w-border': '#E3E6EA', '--y2w-border-light': '#D2D7DE',
-      '--y2w-green': '#16803C', '--y2w-green-light': '#1C9346', '--y2w-green-deep': '#0F5A2A',
-      '--y2w-green-bright': '#0F5A2A', '--y2w-green-hover-text': '#0A4522',
+      '--y2w-green': '#9C5025', '--y2w-green-light': '#A2572C', '--y2w-green-deep': '#713C20',
+      '--y2w-green-bright': '#713C20', '--y2w-green-hover-text': '#4A2715',
       '--y2w-on-green': '#FFFFFF',
-      '--y2w-green-text-1': '#0F5A2A', '--y2w-green-text-2': '#1C9346',
-      '--y2w-green-text-3': '#3B8F5B', '--y2w-green-text-dim': '#569872',
-      '--y2w-green-hi-1': '#2EA455', '--y2w-green-hi-2': '#4FB771',
+      '--y2w-green-text-1': '#713C20', '--y2w-green-text-2': '#A2572C',
+      '--y2w-green-text-3': '#985639', '--y2w-green-text-dim': '#986343',
+      '--y2w-green-hi-1': '#B0764B', '--y2w-green-hi-2': '#CA8E63',
       '--y2w-danger': '#C43C31', '--y2w-danger-2': '#AE342A', '--y2w-danger-light': '#B34740',
       '--y2w-danger-lighter': '#AC5049', '--y2w-danger-muted-text': '#9C4A42',
       '--y2w-warning': '#8F5E14', '--y2w-warning-2': '#9A6613',
       '--y2w-status-waiting': '#896814',
       '--y2w-info': '#616A76', '--y2w-blue': '#1D5FA8', '--y2w-blue-light': '#3169A8',
       '--y2w-gold': '#8A6C1F', '--y2w-gold-light': '#8F7226',
-      '--y2w-inset-hi-green': 'rgba(22,128,60,0.20)', '--y2w-inset-hi-green-hover': 'rgba(22,128,60,0.28)',
+      '--y2w-inset-hi-green': 'rgba(156,80,37,0.20)', '--y2w-inset-hi-green-hover': 'rgba(156,80,37,0.28)',
       '--y2w-inset-hi-danger': 'rgba(196,60,49,0.16)', '--y2w-inset-hi-danger-hover': 'rgba(196,60,49,0.24)',
-      '--y2w-text-read-1': '#0F5A2A', '--y2w-text-read-2': 'rgba(58,64,72,0.60)',
+      '--y2w-text-read-1': '#713C20', '--y2w-text-read-2': 'rgba(58,64,72,0.60)',
       '--y2w-text-read-3': 'rgba(58,64,72,0.82)', '--y2w-text-read-4': '#4C545E',
       '--y2w-color-scheme': 'light',
       '--y2w-font-size': '14px', '--y2w-line-height': '1.65', '--y2w-letter-spacing': '0.01em' } },
@@ -212,18 +212,18 @@ const rgbArr = (s) => { const c = parse(s); return c ? [Math.round(c.r), Math.ro
 /* 不透明字面量 → 主题里的对应色（键是暗夜的字面量） */
 const OPAQUE = (T) => ({
   '#000000': T.bg, '#1A1A1A': T.bgElevated, '#1E1E1E': T.bgCard, '#282828': T.bgHover, '#242424': T.bgInput,
-  '#0A0A0A': T.panelSolid, '#0A0D0B': T.panelSolid, '#111111': T.knock, '#333333': T.border, '#3A3A3A': T.borderLight,
+  '#0A0A0A': T.panelSolid, '#100E0C': T.panelSolid, '#111111': T.knock, '#333333': T.border, '#3A3A3A': T.borderLight,
   '#555555': T.controlOff,
   '#FFFFFF': T.textH, '#D9D9D6': T.text, '#E8E8E8': T.textBright, '#E0E0E0': T.textBright2,
   '#CCCCCC': T.textDim, '#AAAAAA': T.textSoft, '#999999': T.textMuted, '#777777': T.textMuted2,
   '#666666': T.textMuted3, '#303133': T.textInverse,
-  '#2ADB5C': T.green, '#6AE97A': T.greenLight, '#1FAF48': T.greenDeep, '#8BF0A8': T.greenBright,
-  '#CAFFD7': T.greenText1, '#BFFFCF': T.greenText2, '#06140A': T.onGreen,
+  '#F2C17E': T.green, '#FFDCAD': T.greenLight, '#C58B50': T.greenDeep, '#FFE2C0': T.greenBright,
+  '#FFEDD3': T.greenText1, '#FFE6CA': T.greenText2, '#25190D': T.onGreen,
   '#F56C6C': T.danger, '#EF4444': T.danger2, '#F78989': T.dangerLight, '#FFAAAA': T.dangerLighter,
   '#E99A9A': T.dangerMutedText,
   '#E6A23C': T.warning, '#F59E0B': T.warning2, '#F6C453': T.waiting,
   '#D5A84F': T.gold, '#F2D49A': T.goldLight, '#7DB7FF': T.blue, '#C9DCFF': T.blueLight,
-  '#BFC9C2': T.textRead4 });
+  '#CFC6BC': T.textRead4 });
 
 /* 半透明底色 → 基色。键是 r,g,b，值是"取哪个基色" */
 const rgbKey = (c) => `${c.r},${c.g},${c.b}`;
@@ -246,16 +246,16 @@ function mapColor(name, v, T, base) {
   /* ① 色相族：基色换成主题对应的那一档，alpha 不动。
         取 T.R.*（数组形态），不是 T.*（'#RRGGBB' 字符串形态）。 */
   const HUE = [
-    ['42,219,92', T.R.green], ['245,108,108', T.R.danger], ['230,162,60', T.R.warning],
+    ['242,193,126', T.R.green], ['245,108,108', T.R.danger], ['230,162,60', T.R.warning],
     ['245,158,11', T.R.warning2], ['153,153,153', T.R.info], ['213,168,79', T.R.gold],
     ['246,196,83', T.R.waiting], ['125,183,255', T.R.blue], ['91,138,255', T.R.blueGlow],
-    ['20,105,43', T.R.greenDeep], ['20,80,35', T.R.greenDeep],
-    ['15,70,30', T.R.greenDeep], ['10,50,22', T.R.greenDeep], ['20,100,40', T.R.greenDeep],
+    ['133,82,40', T.R.greenDeep], ['123,73,32', T.R.greenDeep],
+    ['103,62,26', T.R.greenDeep], ['77,43,19', T.R.greenDeep], ['135,80,39', T.R.greenDeep],
     ['115,38,38', T.R.dangerDeep],
-    ['150,240,160', T.R.greenHi], ['180,245,190', T.R.greenHi],
-    ['185,255,202', T.R.insetGreen], ['210,255,220', T.R.insetGreen],
+    ['255,217,167', T.R.greenHi], ['255,225,187', T.R.greenHi],
+    ['255,231,203', T.R.insetGreen], ['255,241,219', T.R.insetGreen],
     ['255,205,205', T.R.insetDanger], ['255,220,220', T.R.insetDanger],
-    ['202,255,215', T.R.greenText1], ['214,224,217', T.R.textRead],
+    ['255,236,209', T.R.greenText1], ['226,222,215', T.R.textRead],
   ];
   for (const [k, col] of HUE) if (rgbKey(c) === k) { b = col; break; }
   if (b) return shift(b, c.a);
@@ -278,7 +278,7 @@ function mapColor(name, v, T, base) {
   /* ④ 浮层基色：surface-* 与 panel-* 系列 */
   if (k === '24,24,24') return shift(T.surfaceRgb, c.a);
   if (k === '10,10,10' || k === '20,20,20' || k === '8,8,8') return shift(T.panelRgb, c.a);
-  if (k === '7,12,9' || k === '11,14,12' || k === '4,7,5' || k === '14,17,15' || k === '20,22,28' || k === '30,30,30') {
+  if (k === '13,12,11' || k === '15,14,13' || k === '9,8,7' || k === '18,17,16' || k === '20,22,28' || k === '30,30,30') {
     return shift(T.panelRgb, c.a);
   }
 
@@ -407,7 +407,7 @@ for (const T of THEMES) {
   const rows = [
     ['text 正文', '--y2w-text', 4.5], ['text-h 标题', '--y2w-text-h', 3.0],
     ['text-muted 次要', '--y2w-text-muted', 4.5], ['text-dim', '--y2w-text-dim', 4.5],
-    ['green 品牌', '--y2w-green', 3.0], ['danger', '--y2w-danger', 3.0],
+    ['品牌主色', '--y2w-green', 3.0], ['danger', '--y2w-danger', 3.0],
     ['warning', '--y2w-warning', 3.0], ['info', '--y2w-info', 4.5],
   ];
   const parts = [];

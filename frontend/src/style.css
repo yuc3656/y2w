@@ -624,7 +624,7 @@ body > .el-dropdown-menu {
   box-shadow: inset 0 1px 0 var(--y2w-danger-glow-hover), 0 1px 3px var(--y2w-inset-lo) !important;
 }
 
-/* 登录确认框：沿用 Y2W 液态玻璃按钮，主操作使用品牌绿强调 */
+/* 登录确认框：沿用 Y2W 液态玻璃按钮，主操作使用品牌色强调 */
 .el-message-box.login-confirm-box .el-message-box__headerbtn {
   display: none !important;
 }
@@ -789,7 +789,7 @@ body > div[style*="z-index: 10000001"] {
   border-radius: var(--y2w-r-sm) !important;
 }
 
-/* 滑块已滑过部分（绿色进度） */
+/* 滑块已滑过部分 */
 #aliyunCaptcha-sliding-left {
   background: var(--y2w-green-surface-hover) !important;
   border-radius: var(--y2w-r-sm) !important;
