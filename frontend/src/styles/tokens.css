@@ -22,7 +22,7 @@
 
 :root {
   --y2w-serif: 'River Serif', 'Songti SC', 'STSong', 'SimSun', serif;
-  --y2w-whale-white: #ffffff;
+  --y2w-seal-light: #2c7164;
   --y2w-ochre: #98642f;
   --y2w-slate: #45586b;
   --y2w-river-fade: rgba(0,0,0,.13);
@@ -365,7 +365,7 @@
 /* ============================== y2w 石墨 ============================== */
 /* 中性深灰替代纯黑，收敛极端对比，久看更省力。 */
 html[data-theme="graphite"] {
-  --y2w-whale-white: #ffffff;
+  --y2w-seal-light: #2c7164;
   --y2w-ochre: #98642f;
   --y2w-slate: #45586b;
   --y2w-river-fade: rgba(0, 0, 0, 0.13);
@@ -590,7 +590,7 @@ html[data-theme="graphite"] {
 /* ============================== y2w 阅读 ============================== */
 /* 暖米纸感，降低屏幕反光，适合长时间阅读长文。 */
 html[data-theme="read"] {
-  --y2w-whale-white: #ffffff;
+  --y2w-seal-light: #2c7164;
   --y2w-ochre: #98642f;
   --y2w-slate: #45586b;
   --y2w-river-fade: rgba(90, 75, 45, 0.13);
@@ -818,7 +818,7 @@ html[data-theme="read"] {
 /* ============================== y2w 护眼 ============================== */
 /* 豆沙绿淡彩底色，经典护眼配色，缓解长时间盯屏的干涩。 */
 html[data-theme="eyecare"] {
-  --y2w-whale-white: #ffffff;
+  --y2w-seal-light: #2c7164;
   --y2w-ochre: #98642f;
   --y2w-slate: #45586b;
   --y2w-river-fade: rgba(45, 70, 45, 0.13);
@@ -1046,7 +1046,7 @@ html[data-theme="eyecare"] {
 /* ============================== y2w 亮白 ============================== */
 /* 中性亮色，干净无偏色。适合白天明亮环境。 */
 html[data-theme="light"] {
-  --y2w-whale-white: #ffffff;
+  --y2w-seal-light: #2c7164;
   --y2w-ochre: #98642f;
   --y2w-slate: #45586b;
   --y2w-river-fade: rgba(20, 24, 29, 0.13);

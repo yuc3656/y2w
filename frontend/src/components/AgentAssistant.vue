@@ -1,8 +1,8 @@
 <template>
-  <div class="agent-host" :style="hostStyle">
-    <!-- 悬浮球：一只会喷水的小鲸鱼（可以拖着走） -->
+  <div class="agent-host" :class="{ 'in-reader': inReader, 'panel-open': open }" :style="inReader ? {} : hostStyle">
+    <!-- 阅读页通过共用的快捷栏打开同一个对话。 -->
     <button
-      v-show="!open"
+      v-show="!open && !inReader"
       ref="ballEl"
       type="button"
       class="agent-ball"
@@ -15,39 +15,7 @@
       @pointercancel="onPointerUp"
       @click="toggle(true)"
     >
-      <!--
-        纯内联 SVG + CSS 动画，不引图片也不跑 JS 循环：
-        · whale-bob   整个身体轻轻上下浮动
-        · whale-tail  尾鳍绕根部摆动
-        · whale-blink 偶尔眨眼
-        · whale-spout 周期性从气孔喷水（静止时保持有水柱，别留一坨水悬在头上）
-        所有动画只动 transform / opacity，走合成层，不触发重排。
-      -->
-      <svg class="agent-whale" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-        <g class="whale-spout">
-          <circle class="spout-drop spout-1" cx="21" cy="12.6" r="1.5" />
-          <circle class="spout-drop spout-2" cx="17.4" cy="14.4" r="1.1" />
-          <circle class="spout-drop spout-3" cx="24.8" cy="14.4" r="1.1" />
-        </g>
-        <g class="whale-tail">
-          <path d="M33.2 29.8c2.4-3.4 4.9-4.9 7.1-3.8-1 1.4-2.4 2.4-4 3 1.9.5 3.3 1.7 4 3.4-2.3.9-5-.3-7.3-2.6z" />
-        </g>
-        <ellipse class="whale-body" cx="21" cy="29.2" rx="14" ry="9.6" />
-        <path
-          class="whale-belly"
-          d="M8.4 31.2c2.7 4.5 7.2 6.8 12.9 6.8 5.2 0 9.4-1.9 12.1-5.3-2.9 1.4-6.7 2.2-10.9 2.2-5.6 0-10.4-1.3-14.1-3.7z"
-        />
-        <path
-          class="whale-fin"
-          d="M16.4 32.1c1.5 2.9 3.9 4.6 6.9 5-1.5-1.9-2.4-3.9-2.6-5.9-1.6.7-3 .9-4.3.9z"
-        />
-        <g class="whale-eye">
-          <circle cx="14.2" cy="26.4" r="2.1" />
-          <circle class="whale-eye-glint" cx="15" cy="25.6" r="0.72" />
-        </g>
-        <path class="whale-mouth" d="M10.8 30.2c1.6 1.6 3.6 2.1 5.7 1.7" />
-        <path class="whale-blowhole" d="M20.4 19.4c1.2-1.1 2.7-1.1 3.9-.2" />
-      </svg>
+      <AssistantMark />
       <span class="agent-ball-bubble" />
     </button>
 
@@ -62,7 +30,7 @@
       >
         <header class="agent-head">
           <div class="agent-head-title">
-            <el-icon><ChatLineRound /></el-icon>
+            <span class="agent-emblem"><AssistantMark /></span>
             <span>站内助手</span>
             <span v-if="quotaLabel" class="agent-head-quota">{{ quotaLabel }}</span>
           </div>
@@ -85,9 +53,13 @@
         <div ref="scrollRef" class="agent-body">
           <!-- 空状态 -->
           <div v-if="!messages.length" class="agent-empty">
-            <p class="agent-empty-title">我可以帮你：</p>
+            <div class="agent-landscape">
+              <p class="agent-empty-title">想了解什么？</p>
+            </div>
             <ul class="agent-empty-list">
-              <li v-for="item in suggestions" :key="item" @click="send(item)">{{ item }}</li>
+              <li v-for="item in suggestions" :key="item">
+                <button type="button" @click="send(item)">{{ item }} <span aria-hidden="true">↗</span></button>
+              </li>
             </ul>
           </div>
 
@@ -163,14 +135,16 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
-  ChatLineRound, Close, Delete, Promotion, Select, WarnTriangleFilled,
+  Close, Delete, Promotion, Select, WarnTriangleFilled,
 } from '@element-plus/icons-vue'
+import AssistantMark from './AssistantMark.vue'
 import AgentCard from './agent/AgentCard.vue'
 import AgentUploadCard from './agent/AgentUploadCard.vue'
 import { readUserConfig, saveSetting } from '../utils/userConfig'
 import { streamChat, fetchAgentConfig, dropConversation } from '../utils/agentApi'
 
 const route = useRoute()
+const inReader = computed(() => route.name === 'TaskDetail')
 
 const suggestions = [
   '帮我找几篇讲 AI 部署的文档',
@@ -227,7 +201,7 @@ const hostStyle = computed(() =>
  * 只有球被拖过（ballPos 有值）且不是窄屏时才接管 —— 其余情况全交给 CSS 默认值。
  */
 const panelStyle = computed(() => {
-  if (!ballPos.value || !wideViewport.value || typeof window === 'undefined') return {}
+  if (inReader.value || !ballPos.value || !wideViewport.value || typeof window === 'undefined') return {}
   const vw = window.innerWidth
   const vh = window.innerHeight
   const size = ballEl.value?.offsetWidth || BALL_SIZE
@@ -425,15 +399,22 @@ function toolLabel(tool) {
 
 /* ---------------- 交互 ---------------- */
 
+let trigger = null
 async function toggle(next) {
   // 刚拖完球会补一个 click，这里吃掉它：否则每次挪位置都会顺手弹出面板
   if (Date.now() < suppressClickUntil) return
+  if (!open.value) trigger = document.activeElement
   open.value = typeof next === 'boolean' ? next : !open.value
   if (open.value) {
     await refreshConfig()
     await nextTick()
+    if (!open.value) return
     inputRef.value?.focus?.()
     scrollToBottom()
+  } else {
+    await nextTick()
+    trigger?.focus?.({ preventScroll: true })
+    trigger = null
   }
 }
 
@@ -586,8 +567,12 @@ function onUploaded(taskId) {
 
 /* ---------------- 与全屏阅读模式协调 ---------------- */
 
+let wasReading = false
 function onReadingModeChange() {
   const reading = document.body.classList.contains('note-reading-open')
+  // 打开助手也会改变 body 的 class，仅处理真正的阅读模式切换。
+  if (reading === wasReading) return
+  wasReading = reading
   if (reading && open.value) {
     panelSize.value = 'normal'
     open.value = false
@@ -600,7 +585,10 @@ function onReadingModeChange() {
 let collapsedByReading = false
 
 function onKeydown(event) {
-  if (event.key === 'Escape' && open.value) toggle(false)
+  if (event.key === 'Escape' && open.value) {
+    event.preventDefault()
+    toggle(false)
+  }
 }
 
 watch(open, (value) => {
@@ -638,6 +626,7 @@ onMounted(() => {
       .catch(() => {})
   }
 
+  onReadingModeChange()
   const observer = new MutationObserver(onReadingModeChange)
   observer.observe(document.body, { attributes: true, attributeFilter: ['class'] })
   onUnmountedObserver = () => observer.disconnect()
@@ -652,7 +641,7 @@ onUnmounted(() => {
   if (controller) controller.abort()
 })
 
-defineExpose({ openPanel: () => toggle(true) })
+defineExpose({ open, streaming, openPanel: () => toggle(true) })
 </script>
 
 <style scoped>
@@ -665,196 +654,30 @@ defineExpose({ openPanel: () => toggle(true) })
   font-family: var(--y2w-font);
 }
 
-/* ---- 悬浮球 ---- */
-/* ---- 悬浮球：小鲸鱼 ---- */
-
-/* 海洋配色固定写在这里，不跟主题走：鲸鱼就该是海的颜色，五套主题下都要认得出来。
-   （themes:audit 只管 tokens.css 的令牌漏映射，组件内的局部色板不参与。）
-   取值经过实测：身体 #2b7fa9 在五套主题的球底上都 ≥3.3:1 —— 原来看起来更"亮蓝"的
-   #3e9fd1 在 read/eyecare/light 三套浅色主题上只有 2.7~2.9，鲸鱼会糊在背景里。 */
+.agent-host.panel-open { z-index:950 }
+.agent-host.in-reader.panel-open { z-index:1010 }
+.agent-ball, .agent-emblem {
+  display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
+  background:var(--seal); color:var(--y2w-paper);
+  border-radius:50%; border:1px solid color-mix(in srgb,var(--foil) 55%,transparent);
+}
+.agent-emblem { width:33px; height:33px }
 .agent-ball {
-  --whale-body: #2b7fa9;
-  --whale-body-deep: #1f6689;
-  --whale-belly: #cfeaf8;
-  --whale-line: #10344a;
-  --whale-spout: #a8e0f4;
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  padding: 0;
-  border-radius: 50%;
-  border: 1px solid var(--y2w-green-border);
-  background: var(--y2w-surface-1);
-  cursor: pointer;
-  overflow: hidden;
-  box-shadow: 0 6px 20px var(--y2w-shadow-heavy-2);
-  /* 拖动相关：touch-action 不设 none 的话，手机上按住球滑动会先滚页面而不是拖球；
-     cursor 给出"这个可以拖"的暗示。 */
-  touch-action: none;
-  cursor: grab;
-  -webkit-user-select: none;
-  user-select: none;
-  transition: transform var(--y2w-duration) var(--y2w-ease), background var(--y2w-duration) var(--y2w-ease),
-    box-shadow var(--y2w-duration) var(--y2w-ease);
+  width:48px; height:48px; padding:0; position:relative; touch-action:none;
+  user-select:none; cursor:grab; -webkit-tap-highlight-color:transparent;
+  box-shadow:inset 0 0 0 3px var(--y2w-ink),inset 0 0 0 4px color-mix(in srgb,var(--foil) 42%,transparent),0 6px 19px var(--y2w-shadow-mid);
+  transition:transform .3s,box-shadow .3s;
 }
-/* 拖动中：不要 hover 的放大和过渡，否则球会跟不上手指 */
-.agent-ball.is-dragging {
-  cursor: grabbing;
-  transform: none;
-  transition: none;
-  box-shadow: 0 12px 30px var(--y2w-shadow-heavy-2);
-}
-.agent-ball:hover {
-  transform: translateY(-2px) scale(1.04);
-  background: var(--y2w-green-surface-soft);
-  box-shadow: 0 10px 26px var(--y2w-shadow-heavy-2);
-}
-.agent-ball:active {
-  transform: translateY(0) scale(0.97);
-}
-.agent-whale {
-  width: 40px;
-  height: 40px;
-  display: block;
-  overflow: visible;
-  animation: whale-bob 4.6s ease-in-out infinite;
-}
-
-/* 身体、肚皮、胸鳍、眼睛、嘴 */
-.whale-body {
-  fill: var(--whale-body);
-}
-.whale-belly {
-  fill: var(--whale-belly);
-  opacity: 0.9;
-}
-.whale-fin {
-  fill: var(--whale-body-deep);
-  opacity: 0.75;
-}
-.whale-tail {
-  fill: var(--whale-body-deep);
-  transform-box: fill-box;
-  transform-origin: 0% 50%;
-  animation: whale-tail 2.6s ease-in-out infinite;
-}
-.whale-eye circle:first-child {
-  fill: var(--whale-line);
-}
-.whale-eye-glint {
-  fill: var(--y2w-whale-white);
-}
-.whale-eye {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: whale-blink 5.4s ease-in-out infinite;
-}
-.whale-mouth,
-.whale-blowhole {
-  fill: none;
-  stroke: var(--whale-line);
-  stroke-width: 1.1;
-  stroke-linecap: round;
-  opacity: 0.7;
-}
-.whale-blowhole {
-  stroke-width: 1;
-  opacity: 0.45;
-}
-
-/* 气孔水柱：默认常驻（静止时也好看），忙碌时喷得更勤 */
-.whale-spout {
-  opacity: 1;
-  animation: whale-spout 6.2s ease-in-out infinite;
-}
-.spout-drop {
-  fill: var(--whale-spout);
-  animation: whale-drop 6.2s ease-out infinite;
-}
-.spout-2 { animation-delay: 0.12s; }
-.spout-3 { animation-delay: 0.24s; }
-
-/* 忙碌（正在回答）：气泡亮起来，喷水加快 */
-.agent-ball-bubble {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--y2w-whale-white);
-  box-shadow: 0 0 0 1.5px var(--whale-body);
-  opacity: 0;
-  transform: scale(0.6);
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-.agent-ball.is-busy .agent-ball-bubble {
-  opacity: 1;
-  animation: whale-bubble 1.4s ease-in-out infinite;
-}
-.agent-ball.is-busy .whale-spout,
-.agent-ball.is-busy .spout-drop {
-  animation-duration: 2.2s;
-}
-
-@keyframes whale-bob {
-  0%, 100% { transform: translateY(0.6px); }
-  50% { transform: translateY(-1.8px); }
-}
-@keyframes whale-tail {
-  0%, 100% { transform: rotate(-7deg); }
-  50% { transform: rotate(7deg); }
-}
-/* 眨眼：绝大部分时间睁着，只在 94%~97% 压扁一下 */
-@keyframes whale-blink {
-  0%, 92%, 100% { transform: scaleY(1); }
-  95% { transform: scaleY(0.12); }
-}
-@keyframes whale-spout {
-  0% { opacity: 0; }
-  6% { opacity: 0; }
-  13% { opacity: 1; }
-  26% { opacity: 1; }
-  38% { opacity: 0; }
-  100% { opacity: 0; }
-}
-@keyframes whale-drop {
-  0% { transform: translateY(1.5px); opacity: 0; }
-  12% { transform: translateY(0); opacity: 1; }
-  26% { transform: translateY(-4px); opacity: 1; }
-  38% { transform: translateY(-7px); opacity: 0; }
-  100% { transform: translateY(-7px); opacity: 0; }
-}
-@keyframes whale-bubble {
-  0%, 100% { transform: translateY(0) scale(0.75); opacity: 0.65; }
-  50% { transform: translateY(-2px) scale(1.05); opacity: 1; }
-}
-
-/* 尊重系统的"减少动态效果"：全部动画停掉，但鲸鱼本身照常显示 */
-@media (prefers-reduced-motion: reduce) {
-  .agent-whale,
-  .whale-tail,
-  .whale-eye,
-  .whale-spout,
-  .spout-drop,
-  .agent-ball.is-busy .agent-ball-bubble {
-    animation: none !important;
-  }
-  .whale-spout { opacity: 1; }
-  .agent-ball.is-busy .agent-ball-bubble { opacity: 1; transform: none; }
-  .agent-ball,
-  .agent-ball-bubble { transition: none; }
-}
+.agent-ball:hover:not(.is-dragging) { transform:translateY(-3px); box-shadow:inset 0 0 0 3px var(--y2w-ink),inset 0 0 0 4px color-mix(in srgb,var(--foil) 65%,transparent),0 10px 28px var(--y2w-shadow-strong) }
+.agent-ball.is-dragging { cursor:grabbing; transition:none }
+.agent-ball-bubble { position:absolute; right:0; top:1px; border-radius:50%; background:var(--y2w-twilight); border:2px solid var(--paper-surface); width:11px; height:11px; opacity:0 }
+.agent-ball.is-busy .agent-ball-bubble { opacity:1 }
 
 /* ---- 面板 ---- */
 .agent-panel {
   position: fixed;
   right: 20px;
-  /* 底边贴着球：球 bottom 88 + 球高 48 + 间隙 14 */
-  bottom: 150px;
+  bottom: clamp(16px, 6vh, 60px);
   display: flex;
   flex-direction: column;
   width: 380px;
@@ -865,8 +688,8 @@ defineExpose({ openPanel: () => toggle(true) })
      独立面板必须用实色底，否则背后内容会透出来 */
   background: var(--y2w-panel-bg-solid);
   border: 1px solid var(--y2w-border-strong);
-  border-radius: var(--y2w-r-md);
-  box-shadow: 0 18px 48px var(--y2w-shadow-heavy-2);
+  border-radius: 22px;
+  box-shadow: 0 24px 84px -18px var(--y2w-shadow-heavy-2);
   overflow: hidden;
   /* 低于全屏阅读浮层(1000)，高于页眉与阅读快捷栏基线 */
   z-index: 950;
@@ -887,15 +710,15 @@ defineExpose({ openPanel: () => toggle(true) })
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 12px;
+  padding: 14px 17px;
   border-bottom: 1px solid var(--y2w-border-soft);
   background: var(--y2w-bg-1);
 }
 .agent-head-title {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
+  gap: 10px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--y2w-text);
 }
@@ -935,28 +758,20 @@ defineExpose({ openPanel: () => toggle(true) })
   gap: 10px;
 }
 
-.agent-empty { color: var(--y2w-text-muted); font-size: 12px; }
-.agent-empty-title { margin: 0 0 6px; }
-.agent-empty-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.agent-empty { padding:3px }
+.agent-landscape {
+  background:linear-gradient(90deg,color-mix(in srgb,var(--y2w-ink) 68%,transparent),transparent 78%),url('/river-moon.webp') 65% 48%/cover;
+  color:var(--y2w-paper); min-height:113px; border-radius:14px; display:flex; align-items:center; padding-left:17px
 }
-.agent-empty-list li {
-  padding: 7px 10px;
-  border: 1px solid var(--y2w-border-soft);
-  border-radius: var(--y2w-r-sm);
-  background: var(--y2w-panel-bg-soft);
-  cursor: pointer;
-  transition: all var(--y2w-duration) var(--y2w-ease);
+.agent-empty-title { color:inherit; margin:0; font:650 20px/1.6 var(--y2w-serif); letter-spacing:.05em }
+.agent-empty-list { list-style:none; margin:13px 0 0; padding:0 }
+.agent-empty-list button {
+  display:flex; width:100%; justify-content:space-between; align-items:center; padding:13px 8px;
+  color:var(--y2w-text); font:inherit; font-size:14px; background:none; border:0;
+  border-bottom:1px solid var(--line); cursor:pointer; text-align:left; transition:padding .2s,color .2s;
 }
-.agent-empty-list li:hover {
-  border-color: var(--y2w-green-border);
-  color: var(--y2w-green);
-}
+.agent-empty-list button span { color:var(--brass) }
+.agent-empty-list button:hover { padding-left:13px; color:var(--y2w-green) }
 
 .agent-msg { display: flex; }
 .agent-msg--user { justify-content: flex-end; }

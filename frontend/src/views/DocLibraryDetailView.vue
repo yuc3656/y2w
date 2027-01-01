@@ -87,16 +87,7 @@
       <!-- 提交等待蒙版 -->
       <div v-if="adding" class="saving-overlay">
         <div class="saving-overlay-content">
-          <svg class="saving-vortex" viewBox="0 0 32 32" width="40" height="40">
-            <defs><path id="rp2" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
-            <g transform="rotate(-20,16,16)">
-              <use href="#rp2" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)"/>
-              <use href="#rp2" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)"/>
-              <use href="#rp2" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)"/>
-              <use href="#rp2" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)"/>
-            </g>
-            <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9"/>
-          </svg>
+          <span class="ink-pulse" role="status" aria-label="处理中"></span>
           <p class="saving-overlay-text">处理中，请稍候...</p>
         </div>
       </div>
@@ -185,16 +176,7 @@
     <el-dialog v-model="showEditDialog" title="编辑文档" width="520" top="8vh" class="doc-dialog" :show-close="false" :close-on-click-modal="false" :lock-scroll="false" @closed="resetItemEdit">
       <div v-if="editing" class="saving-overlay">
         <div class="saving-overlay-content">
-          <svg class="saving-vortex" viewBox="0 0 32 32" width="40" height="40">
-            <defs><path id="rp3" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
-            <g transform="rotate(-20,16,16)">
-              <use href="#rp3" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)"/>
-              <use href="#rp3" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)"/>
-              <use href="#rp3" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)"/>
-              <use href="#rp3" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)"/>
-            </g>
-            <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9"/>
-          </svg>
+          <span class="ink-pulse" role="status" aria-label="处理中"></span>
           <p class="saving-overlay-text">处理中，请稍候...</p>
         </div>
       </div>
@@ -709,9 +691,9 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
   border-radius: 12px;
 }
 .saving-overlay-content { text-align: center; }
-.saving-vortex { animation: saving-spin 2s linear infinite; margin-bottom: 12px; }
+
 .saving-overlay-text { font-size: 14px; font-weight: 600; color: var(--y2w-green); font-family: var(--y2w-font); }
-@keyframes saving-spin { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }
+
 
 .item-cover-ph, .item-cover-pv { width: 120px; height: 68px; }
 .item-cover-ph .cover-placeholder-icon { width: 20px; height: 20px; }

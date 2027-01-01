@@ -2,6 +2,9 @@
   <div class="doc-library-view" v-loading="loading">
 
     <header class="river-hero library-hero">
+      <div class="gold-dust" aria-hidden="true">
+        <i v-for="i in 18" :key="i" :style="{ left: (i * 31 % 97) + '%', top: (i * 47 % 83) + '%', animationDelay: -i * 1.5 + 's' }"></i>
+      </div>
       <div class="river-copy"><p class="chapter">阅读与收藏</p><h1>文集</h1></div>
     </header>
     <section class="library-main-card anim-fade-up">
@@ -10,6 +13,15 @@
           <button v-for="(label,key) in {my:'我的文档库', shared:'共享文档库'}" :key="key"
             class="mode-btn" :aria-pressed="activeTab === key" @click="selectTab(key)">{{ label }}</button>
         </nav>
+        <button v-if="libraries.some(item => item.cover_path)" class="quiet-action covers-toggle"
+          :aria-pressed="originalCovers" :title="originalCovers ? '切换书封' : '查看原封面'"
+          @click="originalCovers = !originalCovers">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/>
+            <path d="M4 19l6-5 3 2 4-5 4 4"/>
+          </svg>
+          {{ originalCovers ? '书封' : '原图' }}
+        </button>
             <el-button v-if="activeTab === 'my'" size="small" class="create-btn" @click="openCreate">
               <el-icon :size="14"><Plus /></el-icon>创建文档库
             </el-button>
@@ -31,7 +43,8 @@
           :class="['library-card', { 'library-card--deleted': lib.deleted }]"
           role="link" tabindex="0" @keydown.enter.self="goLibrary(lib)" @click="goLibrary(lib)"
         >
-          <div class="card-cover">
+          <BookBinding v-if="!originalCovers" :book-id="lib.id" />
+          <div v-else class="card-cover">
             <img v-if="lib.cover_path" :src="lib.cover_path" class="cover-img" alt="" loading="lazy" />
             <span v-else class="cover-default"></span>
           </div>
@@ -128,6 +141,7 @@
 </template>
 
 <script setup>
+import BookBinding from '../components/BookBinding.vue'
 import { ref, reactive, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -146,6 +160,8 @@ const page = ref(1)
 const pageSize = 20
 const sortBy = ref('created')
 const activeTab = ref(authState.user ? 'my' : 'shared')
+const originalCovers = ref(activeTab.value === 'my')
+watch(activeTab, tab => { originalCovers.value = tab === 'my' })
 const searchKeyword = ref('')
 const searching = ref(false)
 const showFormDialog = ref(false)
@@ -459,6 +475,20 @@ watch(() => route.query.search, (val) => {
   .doc-form-item { margin-bottom: 16px; }
   .cover-upload { width: 100%; }
 }
+.covers-toggle { margin-left:auto; margin-right:18px }
+.library-card { position:relative; isolation:isolate; transition:background .25s }
+.library-card::before { position:absolute; inset:6px -14px; z-index:-1; border-radius:16px; content:""; transition:background .3s }
+.library-card:hover::before,.library-card:focus-visible::before { background:var(--paper-surface) }
+.library-card .binding { --binding-width:93px }
+.library-card .card-title { font-size:18px; font-weight:600; line-height:1.6; margin:8px 0 }
+@media(max-width:640px) {
+  .library-card .binding { --binding-width:70px }
+  .library-card .card-title { font-size:15px; margin:4px 0 }
+  .covers-toggle { font-size:12px; margin-right:8px; gap:4px }
+  .covers-toggle svg { display:none }
+  .library-tools .ink-tabs { gap:12px }
+  .library-tools :deep(.el-button) { padding-inline:8px!important }
+}
 </style>
 
 <!-- 非 scoped: el-dialog teleport 到 body 后 scoped 样式无法穿透 -->
@@ -467,5 +497,19 @@ watch(() => route.query.search, (val) => {
   background: var(--y2w-bg-6) !important;
   border-color: var(--y2w-border-strongest) !important;
   color: var(--y2w-text-h) !important;
+}
+.covers-toggle { margin-left:auto; margin-right:18px }
+.library-card { position:relative; isolation:isolate; transition:background .25s }
+.library-card::before { position:absolute; inset:6px -14px; z-index:-1; border-radius:16px; content:""; transition:background .3s }
+.library-card:hover::before,.library-card:focus-visible::before { background:var(--paper-surface) }
+.library-card .binding { --binding-width:93px }
+.library-card .card-title { font-size:18px; font-weight:600; line-height:1.6; margin:8px 0 }
+@media(max-width:640px) {
+  .library-card .binding { --binding-width:70px }
+  .library-card .card-title { font-size:15px; margin:4px 0 }
+  .covers-toggle { font-size:12px; margin-right:8px; gap:4px }
+  .covers-toggle svg { display:none }
+  .library-tools .ink-tabs { gap:12px }
+  .library-tools :deep(.el-button) { padding-inline:8px!important }
 }
 </style>

@@ -1,9 +1,15 @@
 <template>
   <div class="home-view">
     <header class="river-hero">
+      <div class="gold-dust" aria-hidden="true">
+        <i v-for="i in 23" :key="i" :style="{ left: (i * 31 % 97) + '%', top: (i * 47 % 79 + 12) + '%', animationDelay: -i * 1.21 + 's' }"></i>
+      </div>
       <div class="river-copy">
-        <p class="chapter">音视频转文字</p>
-        <h1>让声音落笔成文</h1>
+        <p class="chapter">
+          <span class="signal" aria-hidden="true"><i v-for="(h, i) in [5,11,19,9,15,8,4]" :key="i" :style="{ height: h + 'px', animationDelay: -i * .22 + 's' }"></i></span>
+          音视频转文字
+        </p>
+        <h1>让声音<em>落笔成文</em></h1>
         <p class="river-sub">从录音到逐字稿、字幕和笔记，<span>留住每一段思考。</span></p>
         <a class="hub-link" :href="hubUrl" target="_blank" rel="noopener noreferrer">
           <svg viewBox="0 0 40 40" fill="currentColor" aria-hidden="true">
@@ -33,8 +39,12 @@
       </header>
       <div class="compose-line">
         <label v-if="inputMode === 'url'" class="url-input">
-          <input v-model="videoUrl" type="text" inputmode="url" autocomplete="off" aria-label="视频链接或分享文案"
+          <svg class="link-mark" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+            <path d="M10 6H8a6 6 0 0 0 0 12h2m4-12h2a6 6 0 1 1 0 12h-2M7.5 12h9" />
+          </svg>
+          <input ref="urlField" v-model="videoUrl" type="text" inputmode="url" autocomplete="off" aria-label="视频链接或分享文案"
             placeholder="粘贴 B 站视频链接或分享文案" @keyup.enter="handleUrlSubmit" />
+          <button v-if="canPaste && !videoUrl" class="paste-link" @click.prevent="pasteLink">粘贴</button>
           <button v-if="videoUrl" aria-label="清空链接" @click="videoUrl = ''"><el-icon><Close /></el-icon></button>
         </label>
         <el-upload v-show="inputMode === 'upload'" ref="uploadRef" class="upload-area" drag multiple
@@ -135,6 +145,19 @@ import { useTaskUpload } from '../composables/useTaskUpload'
 const hubUrl = ['127.0.0.1', 'localhost'].includes(location.hostname) && location.port === '3000'
   ? 'http://' + location.hostname + ':5000/?from=y2w'
   : 'https://private.ai-y2w.com/?from=y2w'
+const canPaste = !!navigator.clipboard?.readText
+const urlField = ref(null)
+async function pasteLink() {
+  urlField.value?.focus()
+  try {
+    const link = (await navigator.clipboard.readText()).trim()
+    if (link && !videoUrl.value && inputMode.value === 'url') videoUrl.value = link
+    if (!link) ElMessage.info('剪贴板里还没有文字')
+  } catch {
+    ElMessage.info('请在输入框内手动粘贴链接')
+  }
+}
+
 const router = useRouter()
 const uploadRef = ref(null)
 const selectedFiles = ref([])

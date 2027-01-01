@@ -52,7 +52,7 @@ async function openPage(t, routePath, respond) {
       const result = await respond(url, req)
       return route.fulfill(result ?? { json: fixtures[url.pathname] ?? {} })
     }
-    const file = url.pathname.startsWith('/assets/') || ['/favicon.svg', '/river-voice.webp', '/river-serif.woff2'].includes(url.pathname)
+    const file = url.pathname.startsWith('/assets/') || ['/favicon.svg', '/river-voice.webp', '/river-moon.webp', '/river-dawn.webp', '/river-serif.woff2'].includes(url.pathname)
       ? url.pathname : 'index.html'
     if (/\.(js|css)$/.test(file)) pageAssets.get(page).add(file)
     return route.fulfill({ path: path.join(dist, file) })
@@ -561,4 +561,58 @@ test('任务详情底部也有共享推荐，加载失败可重试', async t => 
   await page.locator('.task-detail-view .shared-shelf button').filter({hasText:'重新加载'}).click()
   await page.locator('.shared-shelf .volume').first().waitFor()
   assert.equal(await page.locator('.result-card').count(), 1)
+})
+
+test('任务页与全屏阅读共用一个助手入口，Esc 先关闭助手再退出阅读', async t => {
+  const page = await openPage(t, '/task/NOTE', url => {
+    if (url.pathname === '/api/agent/config') return { json: { enabled: true } }
+  })
+  const ask = page.locator('.reader-quick-rail .ask-reader')
+  const reader = page.locator('.note-reading')
+  const panel = page.locator('.agent-panel')
+  for (const [width, height] of [[1440, 900], [390, 844], [844, 390]]) {
+    await page.setViewportSize({ width, height })
+    await ask.waitFor()
+    assert.equal(await page.locator('.agent-ball').isVisible(), false)
+    await page.locator('.reader-quick-rail [aria-label="进入阅读模式"]').click()
+    await reader.waitFor()
+    await ask.click()
+    await panel.locator('textarea').waitFor()
+    await page.keyboard.press('Escape')
+    await panel.waitFor({ state: 'hidden' })
+    assert.ok(await reader.isVisible())
+    assert.ok(await ask.isVisible())
+    await page.keyboard.press('Escape')
+    await reader.waitFor({ state: 'hidden' })
+  }
+})
+
+test('共享书封跟随文集，可切换原图，不影响个人文档库', async t => {
+  const page = await openPage(t, '/', url => {
+    if (url.pathname === '/api/documents/libraries/shared') {
+      return { json: { total: 1, items: [{ ...sharedVolumes[2], cover_path: '/river-voice.webp' }] } }
+    }
+    if (url.pathname === '/api/documents/libraries') {
+      return { json: { total: 1, items: [{ id: 8, title: '个人文稿', cover_path: '/river-dawn.webp' }] } }
+    }
+  })
+  const binding = await page.locator('.volume .binding').first().getAttribute('class')
+  await page.locator('.shared-shelf header a').click()
+  assert.equal(await page.locator('.library-card .binding').getAttribute('class'), binding)
+  await page.locator('.covers-toggle').click()
+  assert.equal(await page.locator('.cover-img').getAttribute('src'), '/river-voice.webp')
+  await page.locator('.covers-toggle').click()
+  await page.locator('.library-card .binding').waitFor()
+  await page.getByRole('button', { name: '我的文档库' }).click()
+  await page.locator('.card-title').getByText('个人文稿').waitFor()
+  assert.equal(await page.locator('.cover-img').getAttribute('src'), '/river-dawn.webp')
+})
+
+test('斜杠聚焦搜索，在转写输入中保留原按键', async t => {
+  const page = await openPage(t, '/', () => {})
+  await page.locator('.url-input input').waitFor()
+  await page.keyboard.press('/')
+  assert.ok(await page.locator('.header-search input').evaluate(el => el === document.activeElement))
+  await page.locator('.url-input input').press('/')
+  assert.equal(await page.locator('.url-input input').inputValue(), '/')
 })

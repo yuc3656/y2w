@@ -545,22 +545,14 @@ body > .el-dropdown-menu {
 .el-timeline-item__timestamp { color: var(--y2w-green) !important; font-size: 13px !important; }
 .el-timeline-item__content { color: var(--y2w-text-h) !important; }
 
-/* -- Loading -- 全局漩涡加载动画 -- */
+/* Shared signal mark, also used before the application mounts. */
 .el-loading-mask {
-  background: var(--y2w-scrim) !important;
+  background:color-mix(in srgb,var(--y2w-bg) 74%,transparent)!important;
+  backdrop-filter:blur(4px); animation:veil-in .3s both;
 }
-.el-loading-spinner .circular { display: none !important; }
-.el-loading-spinner::before {
-  content: '';
-  display: block;
-  width: 36px;
-  height: 36px;
-  margin: 0 auto 8px;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Cdefs%3E%3Cpath id='petal' d='M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16'/%3E%3C/defs%3E%3Cg transform='rotate(-20,16,16)'%3E%3Cuse href='%23petal' fill='%232ADB5C' opacity='0.9' transform='rotate(30,16,16)'/%3E%3Cuse href='%23petal' fill='%23555555' opacity='0.55' transform='rotate(300,16,16)'/%3E%3Cuse href='%23petal' fill='%232ADB5C' opacity='0.5' transform='rotate(210,16,16)'/%3E%3Cuse href='%23petal' fill='%23444444' opacity='0.35' transform='rotate(120,16,16)'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%232ADB5C' opacity='0.9'/%3E%3C/svg%3E");
-  background-size: contain;
-  background-repeat: no-repeat;
-  animation: spinSmooth 2s linear infinite;
-}
+@keyframes veil-in { 0%,35% {opacity:0} }
+.el-loading-spinner .circular { display:none!important }
+.el-loading-spinner::before { content:''; margin:0 auto 8px }
 .el-loading-spinner .el-loading-text { color: var(--y2w-green) !important; }
 
 /* -- Message (顶部提示) -- */

@@ -53,18 +53,11 @@ function _patchCaptchaStyles() {
     slider.style.setProperty('position', 'relative', 'important')
     slider.style.setProperty('overflow', 'hidden', 'important')
     slider.style.setProperty('flex-shrink', '0', 'important')
-    // 漩涡花瓣图标
+    // 滑块方向提示
     const icon = document.createElement('div')
     icon.className = 'y2w-slider-icon'
     icon.innerHTML = `<svg viewBox="0 0 32 32" width="20" height="20" xmlns="http://www.w3.org/2000/svg">
-      <defs><path id="p" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
-      <g transform="rotate(-20,16,16)">
-        <use href="#p" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)"/>
-        <use href="#p" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)"/>
-        <use href="#p" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)"/>
-        <use href="#p" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)"/>
-      </g>
-      <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9"/>
+      <path d="m7 8 8 8-8 8m10-16 8 8-8 8" fill="none" stroke="var(--y2w-green)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>`
     icon.style.cssText = 'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;pointer-events:none;'
     slider.appendChild(icon)

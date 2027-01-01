@@ -26,8 +26,9 @@
         <!-- 搜索区域：按钮 + 搜索框，整体右对齐 -->
         <div class="header-search-area">
           <div class="header-search">
-            <el-input v-model="globalSearch" aria-label="搜索文档" placeholder="搜索文档或关键词" size="small" clearable class="header-search-input" autocomplete="off" @keyup.enter="doGlobalSearch">
-              <template #prefix><el-icon :size="14"><Search /></el-icon></template>
+            <el-input ref="searchBox" v-model="globalSearch" aria-keyshortcuts="/" aria-label="搜索文档" placeholder="搜索文档或关键词" size="small" clearable class="header-search-input" autocomplete="off" @keyup.enter="doGlobalSearch">
+              <template #prefix><el-icon :size="15"><Search /></el-icon></template>
+              <template #suffix><kbd v-if="!globalSearch" class="finder-shortcut" aria-hidden="true">/</kbd></template>
             </el-input>
           </div>
         </div>
@@ -217,7 +218,7 @@
     </header>
 
     <!-- 站内悬浮助手（登录页不出现） -->
-    <AgentAssistant v-if="showAgent" />
+    <AgentAssistant v-if="showAgent" ref="assistant" />
 
     <!-- Main Content with page transition -->
     <main class="app-main" :class="{ 'app-main--full': !showHeader }">
@@ -231,7 +232,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, User, SwitchButton, Search, Collection, ChatDotRound, Brush, Select, MoreFilled } from '@element-plus/icons-vue'
@@ -290,6 +291,14 @@ function formatDuration(seconds) {
   return Math.round(seconds / 60) + '分钟'
 }
 
+const searchBox = ref(null)
+function focusSearch(event) {
+  if (event.key !== '/' || event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented || event.isComposing) return
+  if (event.target?.isContentEditable || event.target?.closest?.('input,textarea,select,[role="dialog"],.cm-editor')) return
+  if (document.body.matches('.agent-open,.note-reading-open,.el-popup-parent--hidden') || !searchBox.value?.input?.offsetWidth) return
+  event.preventDefault()
+  searchBox.value.focus()
+}
 function doGlobalSearch() {
   const q = globalSearch.value.trim()
   if (!q) return
@@ -314,6 +323,8 @@ function goLogin() {
 
 const showHeader = computed(() => route.name !== 'Login')
 // 助手指需要登录用户（游客也算登录），登录页不显示
+const assistant = ref(null)
+provide('siteAssistant', assistant)
 const showAgent = computed(() => !!authState.user && route.name !== 'Login')
 
 const userTypeLabel = computed(() => {
@@ -418,11 +429,13 @@ onMounted(() => {
   loadCaptchaConfig()
   window.addEventListener('auth:unauthorized', onUnauthorized)
   document.addEventListener('click', onDocumentClick)
+  document.addEventListener('keydown', focusSearch)
 })
 
 onUnmounted(() => {
   clearTimeout(popoverTimer)
   document.removeEventListener('click', onDocumentClick)
+  document.removeEventListener('keydown', focusSearch)
   window.removeEventListener('auth:unauthorized', onUnauthorized)
 })
 </script>

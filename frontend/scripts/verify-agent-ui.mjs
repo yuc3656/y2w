@@ -17,6 +17,14 @@ const TOKEN = process.env.VERIFY_TOKEN || ''
 const TASK_ID = process.env.VERIFY_TASK || ''
 const COOKIE_NAME = process.env.VERIFY_COOKIE || 'y2w_token_3000'
 
+async function checkReaderAssistant(page, label) {
+  const ask = page.locator('.reader-quick-rail .ask-reader')
+  await ask.waitFor()
+  check(label + ' 快捷栏内有羽笔入口', await ask.locator('.quill').isVisible())
+  check(label + ' 隐藏独立悬浮球', !await page.locator('.agent-ball').isVisible())
+  return ask
+}
+
 const results = []
 function check(name, ok, detail = '') {
   results.push({ name, ok, detail })
@@ -127,75 +135,28 @@ try {
   await page.screenshot({ path: shot('desktop-home.png'), fullPage: false })
   await desktop.close()
 
-  /* ================= 小鲸鱼（悬浮球外观） ================= */
-  //
-  // 悬浮球是纯 CSS 动画画出来的，没有图片可以比对，所以用"结构 + 动画声明"来守：
-  // 万一哪天被改回一个圆点、或者动画被误删，这里会红。
-  console.log('\n──── 小鲸鱼 ────')
-  const whaleCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
-  if (TOKEN) await whaleCtx.addCookies([{ name: COOKIE_NAME, value: TOKEN, url: BASE }])
-  const wpage = await whaleCtx.newPage()
-  await wpage.goto(`${BASE}/`, { waitUntil: 'domcontentloaded', timeout: 45000 })
-  await wpage.waitForTimeout(600)
+  // 羽笔在静止时不持续播放动画，悬停才点亮星芒。
+  const markCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  if (TOKEN) await markCtx.addCookies([{ name: COOKIE_NAME, value: TOKEN, url: BASE }])
+  const markPage = await markCtx.newPage()
+  await markPage.goto(BASE, { waitUntil: 'domcontentloaded' })
+  const spark = markPage.locator('.agent-ball svg.quill .spark')
+  await spark.waitFor()
+  const sparkAnimation = () => spark.evaluate(node => getComputedStyle(node).animationName)
+  check('羽笔默认静止', await sparkAnimation() === 'none')
+  await markPage.locator('.agent-ball').hover()
+  check('悬停时星芒闪动', await sparkAnimation() !== 'none')
+  await markCtx.close()
 
-  const whale = await wpage.evaluate(() => {
-    const ball = document.querySelector('button.agent-ball')
-    if (!ball) return null
-    const svg = ball.querySelector('svg.agent-whale')
-    if (!svg) return null
-    // SVGRect 过不了 evaluate 的序列化（会变成空对象），必须摊平成普通数字
-    const box = sel => {
-      const el = ball.querySelector(sel)
-      if (!el) return null
-      const b = el.getBBox()
-      return { x: b.x, y: b.y, width: b.width, height: b.height }
-    }
-    const anim = sel => {
-      const el = ball.querySelector(sel)
-      return el ? getComputedStyle(el).animationName : ''
-    }
-    return {
-      parts: svg.querySelectorAll('*').length,
-      eye: box('.whale-eye'),
-      tail: box('.whale-tail'),
-      body: box('.whale-body'),
-      spout: box('.whale-spout'),
-      anims: {
-        bob: anim('.agent-whale'),
-        tail: anim('.whale-tail'),
-        blink: anim('.whale-eye'),
-        spout: anim('.whale-spout'),
-      },
-    }
-  })
-  check('悬浮球换成了 SVG 鲸鱼', !!whale && whale.parts >= 10, whale ? `${whale.parts} 个部件` : '没找到 .agent-whale')
-  check(
-    '四个动作都有动画（浮动/摆尾/眨眼/喷水）',
-    !!whale && Object.values(whale.anims).every(n => n && n !== 'none'),
-    whale ? JSON.stringify(whale.anims) : '',
-  )
-  check(
-    '造型约束：眼睛在尾鳍左侧（朝向没被改反）',
-    !!whale && whale.eye.x + whale.eye.width <= whale.tail.x,
-    whale ? `eye.x=${whale.eye.x} tail.x=${whale.tail.x}` : '',
-  )
-  check(
-    '造型约束：水柱在身体上方',
-    !!whale && whale.spout.y + whale.spout.height < whale.body.y,
-    whale ? `spout底=${(whale.spout.y + whale.spout.height).toFixed(1)} body顶=${whale.body.y}` : '',
-  )
-  await whaleCtx.close()
-
-  // 系统开了"减少动态效果"时必须静止，但鲸鱼还在
   const calmCtx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
   if (TOKEN) await calmCtx.addCookies([{ name: COOKIE_NAME, value: TOKEN, url: BASE }])
   const calmPage = await calmCtx.newPage()
   await calmPage.goto(`${BASE}/`, { waitUntil: 'domcontentloaded', timeout: 45000 })
-  await calmPage.waitForTimeout(400)
+  await calmPage.locator('.agent-ball').hover()
   const calm = await calmPage.evaluate(() => {
     const ball = document.querySelector('button.agent-ball')
     if (!ball) return null
-    const names = ['.agent-whale', '.whale-tail', '.whale-eye', '.whale-spout', '.spout-1']
+    const names = ['.quill', '.spark']
     return {
       visible: ball.getBoundingClientRect().width > 0,
       allOff: names.every(sel => {
@@ -205,7 +166,7 @@ try {
     }
   })
   check('减少动态效果时动画全部停止', !!calm && calm.allOff)
-  check('减少动态效果时鲸鱼仍在显示', !!calm && calm.visible)
+  check('减少动态效果时羽笔仍在显示', !!calm && calm.visible)
   await calmCtx.close()
 
   /* ================= 悬浮球拖动 ================= */
@@ -528,29 +489,11 @@ try {
   }
   await mpage.screenshot({ path: shot('mobile-home.png') })
 
-  // 任务页：悬浮球与阅读快捷栏是否重叠
+  // 任务页：阅读快捷栏中的助手
   if (TASK_ID) {
     await mpage.goto(`${BASE}/task/${TASK_ID}`, { waitUntil: 'domcontentloaded', timeout: 45000 })
     await mpage.waitForTimeout(1200)
-    const rail = mpage.locator('.reader-quick-rail')
-    const railVisible = await rail.isVisible().catch(() => false)
-    const railBox = railVisible ? await rail.boundingBox().catch(() => null) : null
-    const ball2 = await mpage.locator('button.agent-ball').boundingBox().catch(() => null)
-    if (!railVisible || !railBox) {
-      check('[移动] 任务页快捷栏未渲染（无重叠可能）', true, 'rail 不可见')
-    } else if (!ball2) {
-      check('[移动] 任务页悬浮球不可见', true, 'ball 不可见')
-    } else {
-      const overlap = !(
-        railBox.x + railBox.width < ball2.x ||
-        ball2.x + ball2.width < railBox.x ||
-        railBox.y + railBox.height < ball2.y ||
-        ball2.y + ball2.height < railBox.y
-      )
-      check('[移动] 悬浮球与阅读快捷栏不重叠', !overlap,
-        `rail=(${Math.round(railBox.x)},${Math.round(railBox.y)} ${Math.round(railBox.width)}×${Math.round(railBox.height)}) ` +
-        `ball=(${Math.round(ball2.x)},${Math.round(ball2.y)})`)
-    }
+    await checkReaderAssistant(mpage, '[移动]')
     await mpage.screenshot({ path: shot('mobile-task.png') })
   }
 
@@ -559,7 +502,7 @@ try {
   check('[移动] 无未捕获 JS 异常', mobileJs.length === 0, mobileJs.slice(0, 3).join(' | '))
   if (mobileNet.length) console.log(`  ℹ 资源请求失败 ${mobileNet.length} 条: ${mobileNet.slice(0, 3).join(' | ')}`)
   await mobile.close()
-  /* ================= 桌面任务页：悬浮球 vs 阅读快捷栏 ================= */
+  /* ================= 桌面任务页：阅读快捷栏中的助手 ================= */
   if (TASK_ID) {
     console.log('\n──── 桌面任务页 ----')
     try {
@@ -572,19 +515,7 @@ try {
     await tpage.goto(`${BASE}/task/${TASK_ID}`, { waitUntil: 'domcontentloaded', timeout: 45000 })
     await tpage.waitForTimeout(1200)
     check('[桌面任务页] 页面已渲染', (await tpage.locator('body').innerText()).length > 100)
-    const rail = await tpage.locator('.reader-quick-rail').boundingBox().catch(() => null)
-    const ball = await tpage.locator('button.agent-ball').boundingBox().catch(() => null)
-    if (!rail || !ball) {
-      check('[桌面任务页] 快捷栏或悬浮球未同时出现（无重叠）', true,
-        `rail=${rail ? '有' : '无'} ball=${ball ? '有' : '无'}`)
-    } else {
-      const overlap = !(
-        rail.x + rail.width < ball.x || ball.x + ball.width < rail.x ||
-        rail.y + rail.height < ball.y || ball.y + ball.height < rail.y
-      )
-      check('[桌面任务页] 悬浮球与快捷栏不重叠', !overlap,
-        `rail=(${Math.round(rail.x)},${Math.round(rail.y)}) ball=(${Math.round(ball.x)},${Math.round(ball.y)})`)
-    }
+    await checkReaderAssistant(tpage, '[桌面任务页]')
     const jsErr = taskErrors.filter(e => !/^(resource|requestfailed):/.test(e))
     check('[桌面任务页] 无未捕获 JS 异常', jsErr.length === 0, jsErr.slice(0, 2).join(' | '))
 
@@ -748,25 +679,9 @@ try {
       await lpage.goto(`${BASE}/task/${TASK_ID}`, { waitUntil: 'domcontentloaded', timeout: 45000 })
       await lpage.waitForTimeout(1500)
 
-      const lb = await lpage.locator('button.agent-ball').boundingBox().catch(() => null)
-      const lr = await lpage.locator('.reader-quick-rail').boundingBox().catch(() => null)
-      check('[横屏] 悬浮球可见', !!lb, lb ? `x=${Math.round(lb.x)} y=${Math.round(lb.y)}` : '不可见')
-      check('[横屏] 悬浮球在左半屏', lb ? lb.x + lb.width / 2 < 844 / 2 : false,
-        lb ? `x=${Math.round(lb.x)}` : '-')
-      if (lb && lr) {
-        const overlap = !(
-          lr.x + lr.width < lb.x || lb.x + lb.width < lr.x ||
-          lr.y + lr.height < lb.y || lb.y + lb.height < lr.y
-        )
-        check('[横屏] 悬浮球与快捷栏不重叠', !overlap,
-          `rail=(${Math.round(lr.x)},${Math.round(lr.y)} ${Math.round(lr.width)}×${Math.round(lr.height)}) ` +
-          `ball=(${Math.round(lb.x)},${Math.round(lb.y)} ${Math.round(lb.width)}×${Math.round(lb.height)})`)
-      } else {
-        check('[横屏] 快捷栏未渲染（无重叠可能）', true, `rail=${lr ? '有' : '无'}`)
-      }
-
-      if (lb) {
-        await lpage.locator('button.agent-ball').click()
+      const ask = await checkReaderAssistant(lpage, '[横屏]')
+      if (await ask.isVisible()) {
+        await ask.click()
         await lpage.waitForTimeout(400)
         const lp = lpage.locator('section.agent-panel')
         const lbg = await lp.evaluate(el => getComputedStyle(el).backgroundColor).catch(() => '')

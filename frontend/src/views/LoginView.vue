@@ -297,7 +297,7 @@ async function handleResetPassword() {
 <style scoped>
 .login-page { min-height:100dvh; display:grid; grid-template-columns:1.2fr 1fr; align-items:center; gap:6vw; padding:22px }
 .login-art { align-self:stretch; min-height:600px; position:relative; isolation:isolate; overflow:hidden; padding:clamp(28px,5vw,76px); border-radius:20px; display:flex; flex-direction:column; gap:10vh }
-.login-art::before { content:''; position:absolute; inset:0; z-index:-1; background:url('/river-voice.webp') 72% center / cover; filter:var(--art-filter); mask-image:linear-gradient(transparent,black 55%) }
+.login-art::before { content:''; position:absolute; inset:0; z-index:-1; background:url('/river-dawn.webp') 76% center / cover; filter:var(--art-filter); mask-image:linear-gradient(var(--y2w-river-fade),var(--y2w-river-fade) 25%,black 53%) }
 .login-art h1,.login-card h2 { color:var(--y2w-text-h); font:650 clamp(32px,3vw,54px)/1.5 var(--y2w-serif); letter-spacing:.04em }
 .login-card { width:min(100%,420px); padding:28px 0; min-width:0 }
 .login-card h2 { margin-top:30px; font-size:32px }
@@ -313,7 +313,7 @@ async function handleResetPassword() {
 @media(max-width:820px) {
   .login-page { display:flex; flex-direction:column; gap:0; padding:0 24px 34px; overflow:hidden }
   .login-art { min-height:170px; margin:0 -24px; border-radius:0; padding:22px 24px; gap:18px }
-  .login-art::before { background-position:55% center; mask-image:linear-gradient(90deg,transparent,black) }
+  .login-art::before { background-position:77% center; mask-image:linear-gradient(90deg,transparent, var(--y2w-river-fade) 40%,black 85%) }
   .login-art h1 { font-size:25px }
   .login-card { padding-top:8px }
   .login-card h2 { margin-top:14px; font-size:27px }

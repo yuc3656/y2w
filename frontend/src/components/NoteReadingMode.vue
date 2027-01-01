@@ -297,6 +297,7 @@ function isTypingTarget(target) {
 }
 
 function onKeydown(event) {
+  if (event.defaultPrevented || document.body.classList.contains('agent-open')) return
   if (event.key === 'Escape') {
     close()
     return
@@ -395,7 +396,7 @@ defineExpose({ getCatalogContext })
 .nr-progress span {
   display: block;
   height: 100%;
-  background: var(--y2w-green);
+  background:linear-gradient(90deg,var(--y2w-green),var(--brass));
   transform-origin: left center;
   transform: scaleX(0);
   transition: transform .12s linear;
@@ -823,5 +824,24 @@ defineExpose({ getCatalogContext })
     /* 窄屏下再限宽只会白扔屏幕，交给 padding 控制 */
     max-width: none;
   }
+}
+.nr-bar { background:var(--paper-surface); border-bottom-color:var(--line) }
+.nr-badge { border-radius:16px; padding:3px 9px; font-size:12px }
+.nr-btn { border-radius:10px; transition:color .2s,background .2s }
+.nr-scroll { background:linear-gradient(180deg,var(--y2w-green-glow),transparent 200px) no-repeat local }
+.nr-doc::before {
+  content:''; display:block; margin:4px auto 30px; width:38px; height:8px;
+  background:linear-gradient(var(--brass),var(--brass)) left center/12px 1px no-repeat,
+    radial-gradient(circle,var(--brass) 2px,transparent 2.6px),
+    linear-gradient(var(--brass),var(--brass)) right center/12px 1px no-repeat;
+}
+@media(min-width:901px) {
+  .nr-bar { padding:9px 22px }
+  .nr-name { font-family:var(--y2w-serif); letter-spacing:.03em; font-size:16px }
+  .note-reading.is-width-wide .nr-doc { padding-inline:75px }
+}
+@media(max-width:900px) {
+  .nr-doc { padding-bottom:calc(108px + env(safe-area-inset-bottom)) }
+  .nr-doc::before { margin:0 auto 14px }
 }
 </style>

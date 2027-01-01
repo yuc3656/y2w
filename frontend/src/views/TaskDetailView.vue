@@ -69,16 +69,7 @@
       <el-card v-if="task.status === 'processing' || task.status === 'pending' || task.status === 'queued'" class="progress-card anim-fade-up-d2" shadow="hover">
         <div class="processing-info">
           <div class="processing-icon-wrap">
-            <svg class="processing-vortex" viewBox="0 0 32 32" width="32" height="32">
-              <defs><path id="pp" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
-              <g transform="rotate(-20,16,16)">
-                <use href="#pp" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)"/>
-                <use href="#pp" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)"/>
-                <use href="#pp" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)"/>
-                <use href="#pp" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)"/>
-              </g>
-              <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9"/>
-            </svg>
+            <span class="ink-pulse" role="status" aria-label="处理中"></span>
           </div>
           <p class="processing-title">{{ task.status === 'pending' || task.status === 'queued' ? '任务排队中，请稍候...' : '正在处理中，请稍候...' }}</p>
           <p class="processing-sub">页面会自动刷新状态</p>
@@ -750,12 +741,21 @@ onUnmounted(() => {
   display: flex;
   align-items: flex-start;
   gap: 0;
-  margin-top: 24px;
+  margin-top: 16px;
 }
 
 .task-content { flex:1; min-width:0 }
 .back-link { max-width:100%; white-space:normal; text-align:left; overflow-wrap:anywhere }
-.document-title h1 { color:var(--y2w-text-h); font-size:clamp(23px,2.2vw,35px); line-height:1.55; font-weight:650; overflow-wrap:anywhere }
+.document-title {
+  position:relative; isolation:isolate; padding:22px 0 8px;
+}
+.document-title::before {
+  content:""; position:absolute; right:0; top:-30px; bottom:0; width:55%; z-index:-1;
+  background:url('/river-voice.webp') 85% 48% / cover; opacity:.42;
+  mask-image:linear-gradient(90deg,transparent,black),linear-gradient(transparent,black 47%,transparent);
+  mask-composite:intersect; filter:var(--art-filter);
+}
+.document-title h1 { color:var(--y2w-text-h); font-family:var(--y2w-serif); letter-spacing:.025em; font-size:clamp(23px,2.2vw,35px); line-height:1.55; font-weight:650; overflow-wrap:anywhere }
 .document-meta { display:flex; align-items:center; flex-wrap:wrap; gap:4px 20px; color:var(--y2w-text-muted); font-size:13px; margin:10px 0 22px }
 .document-meta span:first-child,.document-data a { color:var(--y2w-green) }
 .info-toggle-btn { margin-left:auto; font-size:13px }
@@ -809,9 +809,7 @@ onUnmounted(() => {
   margin: 0 auto 12px;
 }
 
-.processing-vortex {
-  animation: spinSmooth 2s linear infinite;
-}
+
 
 .processing-title {
   font-size: 14px;
@@ -878,5 +876,15 @@ onUnmounted(() => {
   font-size: 12px;
   color: var(--y2w-text-muted);
   margin-top: 8px;
+}
+.result-card { border:1px solid var(--line); border-radius:20px }
+@media(min-width:901px) and (max-width:1480px) {
+  .reader-layout:has(.reader-sidebar-host.is-collapsed.is-right) { padding-right:47px }
+  .reader-layout:has(.reader-sidebar-host.is-collapsed.is-left) { padding-left:47px }
+}
+@media(max-width:900px) {
+  .task-detail-view { padding-bottom:54px }
+  .document-title { padding:8px 0 0 }
+  .document-title::before { opacity:.26; width:75% }
 }
 </style>

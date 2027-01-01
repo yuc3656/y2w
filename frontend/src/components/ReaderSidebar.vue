@@ -67,7 +67,7 @@
           :disabled="!readable"
           @click="emit('toggle-reading')"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7v14H4zM13 5h7v14h-7z"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>
         </button>
         <template v-if="hasLibrary">
           <span class="reader-quick-divider"></span>
@@ -78,6 +78,10 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </button>
         </template>
+        <button v-if="assistant" type="button" class="ask-reader" :class="{ 'is-busy': assistant.streaming }"
+          title="站内助手" aria-label="打开站内助手" :aria-expanded="assistant.open" @click="askAssistant">
+          <AssistantMark />
+        </button>
         <!-- 把整条栏挪到另一侧。桌面端与移动端都支持：
              桌面端还连带把展开的面板换列，移动端连带把抽屉的滑出方向翻转。 -->
         <span class="reader-quick-divider"></span>
@@ -111,6 +115,10 @@
               <span :title="headingMeta">{{ headingMeta }}</span>
             </div>
           </div>
+          <button v-if="assistant" type="button" class="ask-reader" :class="{ 'is-busy': assistant.streaming }"
+            title="站内助手" aria-label="打开站内助手" :aria-expanded="assistant.open" @click="askAssistant">
+            <AssistantMark />
+          </button>
           <button class="reader-collapse-btn reader-desktop-only" type="button" title="收起目录" @click="setCollapsed(true)">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
           </button>
@@ -173,8 +181,15 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
 import { applyNoteReading, noteReadingState, setNoteReading } from '../utils/noteReading.js'
+
+import AssistantMark from './AssistantMark.vue'
+const assistant = inject('siteAssistant', null)
+function askAssistant() {
+  mobileOpen.value = false
+  assistant.value?.openPanel()
+}
 
 const props = defineProps({
   library: { type: Object, default: null },
@@ -511,8 +526,8 @@ defineExpose({ noteSlotEl, openPanel, showPanel, panel })
   .reader-quick-toggle svg { transform: rotate(180deg); }
   .is-mobile-open .reader-quick-rail { display: none; }
   .reader-mobile-backdrop { position: fixed; inset: 0; z-index: 79; display: block; border: 0; background: var(--y2w-overlay-6); }
-  .reader-sidebar, .reader-sidebar-host.is-collapsed .reader-sidebar { position: fixed; z-index: 80; top: 0; bottom: 0; left: 0; width: min(86vw, 340px); height: 100vh; min-height: 0; visibility: visible; pointer-events: auto; border-radius: 0 14px 14px 0; background: var(--y2w-surface-8); box-shadow: 12px 0 34px var(--y2w-shadow-strong); opacity: 1; transform: translateX(-105%); transition: transform .25s ease; }
-  .is-mobile-open .reader-sidebar, .reader-sidebar-host.is-collapsed.is-mobile-open .reader-sidebar { transform: translateX(0); }
+  .reader-sidebar, .reader-sidebar-host.is-collapsed .reader-sidebar { position: fixed; z-index: 80; top: 0; bottom: 0; left: 0; width: min(86vw, 340px); height: 100vh; min-height: 0; visibility: hidden; pointer-events: none; border-radius: 0 14px 14px 0; background: var(--y2w-surface-8); box-shadow: 12px 0 34px var(--y2w-shadow-strong); opacity: 1; transform: translateX(-105%); transition: transform .25s ease, visibility 0s .25s; }
+  .is-mobile-open .reader-sidebar, .reader-sidebar-host.is-collapsed.is-mobile-open .reader-sidebar { visibility: visible; pointer-events: auto; transform: translateX(0); transition-delay: 0s; }
 
   /* ===== 移动端的左右档位 =====
      注意两个断点的**基线不同**：桌面端默认在左（贴左缘的竖条），移动端基线在右
@@ -555,4 +570,38 @@ defineExpose({ noteSlotEl, openPanel, showPanel, panel })
 .reader-sidebar-host.is-side-switching .reader-quick-rail {
   transition: none;
 }
+/* One shared dock for reading and assistance, including full-screen reading. */
+.reader-sidebar-host .reader-quick-rail.is-expanded {
+  border:1px solid var(--line);
+  padding:5px; gap:3px; border-radius:28px; opacity:1;
+  background:color-mix(in srgb,var(--y2w-bg-card) 91%,transparent);
+  box-shadow:0 8px 30px -8px var(--y2w-shadow-mid),inset 0 0 0 2px var(--y2w-bg-2);
+  backdrop-filter:blur(18px);
+}
+.reader-quick-rail.is-expanded button { width:35px; height:35px; border-radius:50%; color:var(--y2w-text) }
+.reader-quick-rail.is-expanded button svg { width:17px; height:17px; stroke-width:1.65 }
+.reader-quick-rail button[aria-pressed=true] { background:var(--y2w-green-surface); color:var(--y2w-green) }
+.reader-quick-rail button.ask-reader, .reader-sidebar button.ask-reader {
+  display:inline-grid; place-items:center; padding:0; flex:none; border:0;
+  border-radius:50%; color:var(--y2w-paper); cursor:pointer; background:var(--seal);
+}
+.reader-sidebar button.ask-reader { width:32px; height:32px }
+.reader-quick-rail button.ask-reader:hover:not(:disabled), .reader-sidebar button.ask-reader:hover {
+  color:var(--y2w-paper); background:var(--y2w-seal-light); box-shadow:0 3px 12px var(--y2w-shadow-soft);
+}
+.reader-quick-rail button.ask-reader svg.quill,.reader-sidebar button.ask-reader svg.quill {
+  width:72%; height:72%; stroke:none
+}
+.reader-quick-divider { background:var(--line) }
+@media(min-width:901px) and (min-height:501px) {
+  .reader-sidebar-host .reader-quick-rail.is-expanded { width:47px; max-height:calc(100dvh - 110px); overflow:auto; scrollbar-width:none }
+  .reader-sidebar-host.is-right .reader-quick-rail.is-expanded { right:14px }
+  .reader-sidebar-host.is-left .reader-quick-rail.is-expanded { left:14px }
+}
+@media(max-width:900px), (orientation:landscape) and (max-height:500px) and (max-width:1024px) {
+  .reader-sidebar-host .reader-quick-rail.is-expanded { width:auto; max-width:calc(100vw - 24px); bottom:calc(14px + env(safe-area-inset-bottom)); gap:2px }
+  .reader-quick-rail.is-expanded button { width:clamp(29px,9vw,39px); height:clamp(29px,9vw,39px) }
+  .reader-quick-divider { flex:none }
+}
+:global(body.agent-open .reader-sidebar-host .reader-quick-rail) { visibility:hidden }
 </style>
