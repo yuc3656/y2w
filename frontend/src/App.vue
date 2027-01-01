@@ -125,28 +125,32 @@
           <template v-if="authState.user">
             <!-- 额度电池 -->
             <el-popover
-              ref="quotaPopoverRef"
               v-if="quotaInfo"
               placement="bottom"
-              trigger="manual"
               :visible="popoverVisible"
               :width="180"
             >
               <template #reference>
-                <div
+                <button
+                  ref="batteryButton"
+                  type="button"
                   class="quota-battery"
                   :class="{ 'quota-critical': quotaPercent < 10, 'quota-low': quotaPercent < 50, 'quota-unlimited': quotaInfo.unlimited }"
-                  @mouseenter="onBatteryEnter"
-                  @mouseleave="onBatteryLeave"
+                  aria-label="查看额度"
+                  :aria-expanded="popoverVisible"
+                  @pointerenter="onBatteryEnter"
+                  @pointerleave="onBatteryLeave"
+                  @click="toggleQuota"
+                  @keydown.esc="closeQuota"
                 >
-                  <div class="battery-body">
-                    <div class="battery-fill" :style="{ width: quotaPercent + '%' }"></div>
+                  <span class="battery-body">
+                    <span class="battery-fill" :style="{ width: quotaPercent + '%' }"></span>
                     <span class="battery-text">{{ quotaInfo.unlimited ? '∞' : quotaPercent + '%' }}</span>
-                  </div>
-                  <div class="battery-cap"></div>
-                </div>
+                  </span>
+                  <span class="battery-cap"></span>
+                </button>
               </template>
-              <div class="quota-tooltip" @mouseenter="onPopoverContentEnter" @mouseleave="onBatteryLeave">
+              <div class="quota-tooltip" @pointerenter="cancelQuotaTimer" @pointerleave="onBatteryLeave">
                 <template v-if="quotaInfo.unlimited">
                   <div class="quota-row"><span>额度状态</span><span>无限制</span></div>
                 </template>
@@ -156,12 +160,14 @@
                   <div v-if="quotaInfo.reserved_seconds" class="quota-row"><span>任务预占</span><span>{{ quotaInfo.reserved_seconds }} 秒</span></div>
                   <div class="quota-row quota-remaining"><span>剩余额度</span><span>{{ formatDuration(quotaInfo.remaining_seconds) }}</span></div>
                 </template>
-                <div class="quota-rules-link" @click="openQuotaRules">查看额度规则</div>
+                <button ref="rulesButton" type="button" class="quota-rules-link" aria-haspopup="dialog"
+                  @click="openQuotaRules" @keydown.esc="closeQuotaAndFocus">查看额度规则</button>
               </div>
             </el-popover>
 
-            <!-- 额度规则弹窗 -->
-            <el-dialog v-model="showQuotaRules" title="额度规则" width="520" class="quota-rules-dialog" :show-close="false" :lock-scroll="false" @closed="suppressPopover = false">
+            <!-- 顶栏的 backdrop-filter 会限制固定定位的遮罩，弹窗需挂到 body。 -->
+            <el-dialog v-model="showQuotaRules" title="额度规则" width="520" class="quota-rules-dialog"
+              append-to-body align-center destroy-on-close :show-close="false">
               <div class="rules-section">
                 <h4 class="rules-title">用户额度对比</h4>
                 <table class="rules-table">
@@ -189,7 +195,7 @@
                 </table>
               </div>
               <template #footer>
-                <el-button class="action-btn" @click="showQuotaRules = false">知道了</el-button>
+                <el-button type="primary" @click="showQuotaRules = false">知道了</el-button>
               </template>
             </el-dialog>
 
@@ -243,7 +249,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, User, SwitchButton, Search, Collection, ChatDotRound, Brush, Select, MoreFilled } from '@element-plus/icons-vue'
@@ -259,32 +265,61 @@ const route = useRoute()
 const globalSearch = ref('')
 const { feedbackUnread, quotaInfo, loadQuota } = useAccountSummary()
 const showQuotaRules = ref(false)
-const quotaPopoverRef = ref(null)
+const batteryButton = ref(null)
+const rulesButton = ref(null)
 const popoverVisible = ref(false)
 let popoverTimer = null
+let quotaPinned = false
 
-function onBatteryEnter() {
-  if (showQuotaRules.value) return
+function cancelQuotaTimer() {
   clearTimeout(popoverTimer)
-  popoverTimer = setTimeout(() => {
-    popoverVisible.value = true
-    loadQuota()
-  }, 200)
 }
 
-function onBatteryLeave() {
-  clearTimeout(popoverTimer)
-  popoverTimer = setTimeout(() => { popoverVisible.value = false }, 100)
+function closeQuota() {
+  cancelQuotaTimer()
+  quotaPinned = false
+  popoverVisible.value = false
 }
 
-function onPopoverContentEnter() {
-  clearTimeout(popoverTimer)
+function showQuota() {
+  if (popoverVisible.value || showQuotaRules.value) return
+  popoverVisible.value = true
+  loadQuota()
+}
+
+function onBatteryEnter(event) {
+  if (event.pointerType === 'touch' || quotaPinned) return
+  cancelQuotaTimer()
+  popoverTimer = setTimeout(showQuota, 200)
+}
+
+function onBatteryLeave(event) {
+  if (event.pointerType === 'touch' || quotaPinned) return
+  cancelQuotaTimer()
+  popoverTimer = setTimeout(closeQuota, 250)
+}
+
+async function toggleQuota(event) {
+  if (quotaPinned) return closeQuota()
+  cancelQuotaTimer()
+  quotaPinned = true
+  showQuota()
+  if (event.detail === 0) {
+    await nextTick()
+    rulesButton.value?.focus()
+  }
+}
+
+function closeQuotaAndFocus() {
+  closeQuota()
+  batteryButton.value?.focus({ preventScroll: true })
 }
 
 function openQuotaRules() {
-  popoverVisible.value = false
+  closeQuotaAndFocus()
   showQuotaRules.value = true
 }
+
 const quotaPercent = computed(() => {
   if (!quotaInfo.value) return 0
   if (quotaInfo.value.unlimited) return 100
@@ -388,12 +423,17 @@ const actionsToggleEl = ref(null)
 const headerActionsEl = ref(null)
 
 // 点了行内的按钮跳走之后要收起来，否则回来还开着
-watch(() => route.path, () => { actionsOpen.value = false })
+watch(() => route.path, () => {
+  actionsOpen.value = false
+  closeQuota()
+  showQuotaRules.value = false
+})
 
 /* 点行外收起。这一行是浮在正文上方的，只能靠再点一次按钮才关会显得很糙。
    要判**两处**：开关按钮本身，以及这一行自己 —— 否则点按钮会先开再被这里关掉
    （同一次点击冒泡到 document），点行内按钮也会立刻收起、来不及触发跳转。 */
 function onDocumentClick(e) {
+  if (!e.target.closest?.('.quota-battery, .quota-tooltip')) closeQuota()
   if (!actionsOpen.value) return
   if (actionsToggleEl.value?.contains(e.target)) return
   if (headerActionsEl.value?.contains(e.target)) return
@@ -448,7 +488,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  clearTimeout(popoverTimer)
+  cancelQuotaTimer()
   document.removeEventListener('click', onDocumentClick)
   document.removeEventListener('keydown', focusSearch)
   window.removeEventListener('auth:unauthorized', onUnauthorized)
@@ -773,6 +813,7 @@ onUnmounted(() => {
 
 /* 游客转正按钮 */
 .quota-battery {
+  border: 0; background: transparent;
   display: flex;
   align-items: center;
   gap: 0;
@@ -857,8 +898,12 @@ onUnmounted(() => {
   font-weight: 500;
 }
 .quota-rules-link {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
   margin-top: 8px;
-  padding-top: 6px;
+  padding: 9px 0 4px;
   border-top: 1px solid var(--y2w-border-soft);
   font-size: 12px;
   color: var(--y2w-green);
@@ -1115,21 +1160,35 @@ onUnmounted(() => {
   text-align: left; color: var(--y2w-text-muted, var(--y2w-text-muted));
   background: var(--y2w-bg-1);
 }
+.el-dialog.quota-rules-dialog {
+  background: var(--y2w-bg-card) !important;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+}
 .quota-rules-dialog .el-dialog__footer {
   text-align: center;
-  padding-top: 0;
-  padding-bottom: 0px;
+  padding: 8px 0 0;
+}
+.quota-rules-dialog .el-dialog__footer button {
+  min-width: 108px;
+  height: 38px;
 }
 .quota-rules-dialog .el-dialog__body {
+  overflow: auto;
+  overscroll-behavior: contain;
   padding-bottom: 0;
 }
 @media (max-width: 640px) {
   .quota-rules-dialog {
     width: 92vw !important;
   }
+  .rules-table { table-layout: fixed; overflow-wrap: anywhere; }
+  .rules-table th:first-child { width: 27%; }
   .rules-table th, .rules-table td {
-    padding: 4px 6px;
-    font-size: 11px;
+    padding: 6px 4px;
+    font-size: 12px;
   }
 }
 </style>

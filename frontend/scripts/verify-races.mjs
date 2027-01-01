@@ -358,6 +358,37 @@ test('查看额度时刷新预占，电量按可用额度计算', async t => {
   assert.equal(await battery.locator('.battery-text').innerText(), '35%')
 })
 
+test('额度规则在顶栏外完整展示，关闭后可再次打开，横屏时表格可滚动', async t => {
+  const page = await openPage(t, '/task/NOTE', () => {})
+  const battery = page.locator('.quota-battery')
+  const link = page.getByRole('button', { name: '查看额度规则' })
+  const dialog = page.getByRole('dialog', { name: '额度规则' })
+
+  await battery.hover()
+  await link.click()
+  await dialog.getByText('用户额度对比').waitFor()
+  // 只断言 visible 无法检出遮罩被顶栏裁切，必须实际点击弹窗底部。
+  await dialog.getByRole('button', { name: '知道了' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+
+  await page.setViewportSize({ width: 844, height: 390 })
+  await battery.click()
+  await link.click()
+  await dialog.getByText('ASR 引擎对比').waitFor()
+  const body = dialog.locator('.el-dialog__body')
+  await body.evaluate(el => { el.scrollTop = el.scrollHeight })
+  assert.ok(await body.evaluate(el => el.scrollTop > 0))
+  await dialog.getByRole('button', { name: '知道了' }).click({ trial: true })
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+
+  await battery.click()
+  await link.click()
+  await body.waitFor()
+  assert.equal(await body.evaluate(el => el.scrollTop), 0)
+  await dialog.getByRole('button', { name: '知道了' }).click()
+})
+
 test('翻页后忽略迟到的首页轮询，第二页继续轮询并按服务端顺序合并', async t => {
   const slow = gate()
   const pages = []
