@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Y2W · 音视频转文字</title>
+<style>
+@font-face{font-family:River;src:url('./river-serif.woff2') format('woff2')}
+*{box-sizing:border-box}
+body{margin:0;color:#283e35;background:#f7f5eb;font:16px/1.8 'Microsoft YaHei',sans-serif}
+main{display:flex;flex-direction:column;justify-content:space-between;min-height:100svh;padding:clamp(48px,10vh,150px) 8% 6vh;position:relative;isolation:isolate}
+main:before{content:"";position:absolute;inset:0 0 16%;background:linear-gradient(90deg,#faf5e9ee,#faf5e9bf 34%,transparent 62%),url('./river-voice.webp') 70% center/cover no-repeat;mask-image:linear-gradient(#000 72%,transparent);z-index:-1}
+header{margin:10vh 0 auto;padding-bottom:5vh;animation:arrive .8s ease-out}
+small{color:#83582b;font-weight:600;letter-spacing:.17em}
+h1{margin:.24em 0;font:normal clamp(34px,5vw,82px)/1.35 River,serif;letter-spacing:.04em}
+p{margin:0;max-width:25em}
+ol{display:grid;grid-template-columns:repeat(3,1fr);gap:5%;padding:0;margin:0;list-style:none}
+li{border-top:1px solid #a18d6866;padding:1em 0;font-size:14px;color:#566258}
+h2{margin:0 0 .4em;color:#283e35;font:normal 22px/1.6 River,serif}
+i{color:#92622c;font:italic 18px Georgia;margin-right:12px}
+@keyframes arrive{from{opacity:0;transform:translateY(10px)}}
+@media(max-width:780px){
+main{padding:42px 6% 24px}
+main:before{height:clamp(360px,54svh,490px);background-image:url('./river-voice.webp');background-position:75% bottom;mask-image:linear-gradient(#0002,#0003 31%,black 55%,black 76%,transparent)}
+header{margin:0 0 169px;padding:0}
+header p{max-width:18em;font-size:14px}
+ol{grid-template-columns:1fr;gap:0}
+h2{font-size:19px}
+}
+@media(prefers-reduced-motion:reduce){header{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<small>Y2W · 音视频转文字</small>
+<h1>让声音落笔成文</h1>
+<p>把访谈、会议和课程录音转成文字，<br>随时回听，也方便整理和分享。</p>
+</header>
+<ol>
+<li><h2><i>01</i>转写</h2>上传音视频或粘贴视频链接，生成带时间戳的逐字稿。</li>
+<li><h2><i>02</i>整理</h2>对照原声校订文字，用 AI 提炼要点，整理笔记。</li>
+<li><h2><i>03</i>分享</h2>导出文稿和字幕，或把整理好的内容发布到共享文集。</li>
+</ol>
+</main>
+</body>
+</html>

@@ -5,6 +5,16 @@
         <p class="chapter">音视频转文字</p>
         <h1>让声音落笔成文</h1>
         <p class="river-sub">从录音到逐字稿、字幕和笔记，<span>留住每一段思考。</span></p>
+        <a class="hub-link" :href="hubUrl" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 40 40" fill="currentColor" aria-hidden="true">
+            <path v-for="n in 16" :key="n" :transform="`rotate(${n * 22.5} 20 20)`"
+              d="M19.5 14.6C18.2 10.1 14.4 4.3 11 2.8L16.4 1C19.4 4.5 21.2 10.5 21 14.5Z" />
+          </svg>
+          <b>CreateHubs</b> 作品展厅
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M4 16 16 4M5 4h11v11" />
+          </svg>
+        </a>
       </div>
     </header>
     <section class="composer anim-fade-up" aria-label="新建转写">
@@ -122,6 +132,9 @@ import { useTaskList } from '../composables/useTaskList'
 import { readUserConfig, saveSetting } from '../utils/userConfig'
 import { useTaskUpload } from '../composables/useTaskUpload'
 
+const hubUrl = ['127.0.0.1', 'localhost'].includes(location.hostname) && location.port === '3000'
+  ? 'http://' + location.hostname + ':5000/?from=y2w'
+  : 'https://private.ai-y2w.com/?from=y2w'
 const router = useRouter()
 const uploadRef = ref(null)
 const selectedFiles = ref([])

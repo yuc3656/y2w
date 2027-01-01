@@ -1,10 +1,14 @@
 """认证 API 路由 — 登录、注册、验证码、退出、当前用户"""
 
 import logging
+import secrets
+import threading
+import time
+from collections import OrderedDict
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -119,6 +123,68 @@ def get_optional_user_dep(
     if not token:
         return None
     return get_current_user(db, token)
+
+
+# Both production sites run on this machine. Only a short-lived, one-use
+# reference crosses the browser. Neither site needs a parent-domain cookie.
+_HUB = "https://private.ai-y2w.com"
+_HANDOFF_TTL = 30
+_handoffs: OrderedDict[str, tuple[float, str, str]] = OrderedDict()
+_handoff_lock = threading.Lock()
+
+
+def _direct(request: Request) -> bool:
+    return (
+        request.client is not None and request.client.host in ("127.0.0.1", "::1")
+        and request.headers.get("host") in (f"127.0.0.1:{_server_port}", f"localhost:{_server_port}")
+        and not any(h in request.headers for h in (
+            "forwarded", "x-real-ip", "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"
+        ))
+    )
+
+
+@router.post("/createhubs", include_in_schema=False)
+def createhubs_code(request: Request, response: Response, db: Session = Depends(get_db)):
+    origin = request.headers.get("origin")
+    local = _direct(request) and origin == f"http://{request.url.hostname}:5000"
+    if _server_port != 3000 or (origin != _HUB and not local):
+        raise HTTPException(403, "来源不受支持")
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Vary"] = "Origin"
+    token = request.cookies.get(TOKEN_COOKIE)
+    user = get_current_user(db, token) if token else None
+    if not user or (user.user_type == UserType.TOP and not local):
+        return {"code": None}
+
+    code = secrets.token_urlsafe(32)
+    with _handoff_lock:
+        now = time.monotonic()
+        while _handoffs and (len(_handoffs) >= 1024 or next(iter(_handoffs.values()))[0] <= now):
+            _handoffs.popitem(last=False)
+        _handoffs[code] = (now + _HANDOFF_TTL, origin, token)
+    return {"code": code}
+
+
+class HubExchange(BaseModel):
+    code: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
+    origin: str
+
+
+@router.post("/createhubs/exchange", include_in_schema=False)
+def exchange_createhubs(body: HubExchange, request: Request, response: Response, db: Session = Depends(get_db)):
+    # Only the direct backend connection can receive the session cookie.
+    if not _direct(request) or "origin" in request.headers or "sec-fetch-mode" in request.headers:
+        raise HTTPException(403, "仅限本机服务")
+    with _handoff_lock:
+        entry = _handoffs.pop(body.code, None)
+    if not entry or entry[0] <= time.monotonic() or entry[1] != body.origin:
+        raise HTTPException(401, "登录码已失效")
+    user = get_current_user(db, entry[2])
+    if not user or (user.user_type == UserType.TOP and body.origin == _HUB):
+        raise HTTPException(401, "登录已失效")
+    response.headers["Cache-Control"] = "no-store"
+    _set_token_cookie(response, entry[2])
+    return {"user": user.to_dict()}
 
 
 @router.get("/captcha", summary="获取验证码配置")

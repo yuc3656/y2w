@@ -94,6 +94,19 @@ body .app-main:not(.app-main--full) { max-width:1400px; padding:26px 24px 60px }
   mask-composite:intersect; filter:var(--art-filter);
 }
 .river-copy { animation:river-arrive .68s ease-out both }
+.hub-link {
+  display:inline-flex; gap:6px; align-items:center; margin-top:19px; padding:0 13px 0 10px; min-height:36px;
+  font-size:12px; color:var(--y2w-text-h); border-radius:99px; text-decoration:none;
+  border:1px solid color-mix(in srgb,var(--brass) 40%,transparent);
+  background:color-mix(in srgb,var(--paper-surface) 72%,transparent);
+  transition:background .25s,border-color .25s,box-shadow .25s;
+}
+.hub-link b { font:650 13px/1.2 'Segoe UI',sans-serif; letter-spacing:-.035em }
+.hub-link svg:first-child { width:19px; color:var(--brass); transition:transform .65s }
+.hub-link svg:last-child { width:13px; margin-left:3px; transition:transform .25s }
+.hub-link:hover { background:var(--paper-surface); border-color:var(--brass); box-shadow:var(--river-shadow) }
+.hub-link:hover svg:first-child { transform:rotate(45deg) }
+.hub-link:hover svg:last-child { transform:translate(1px,-1px) }
 @keyframes river-arrive { from { opacity:0;transform:translateY(8px) } }
 .chapter { font-size:13px; font-weight:600; letter-spacing:.22em; color:var(--brass); display:flex; align-items:center; gap:14px }
 .chapter::before { content:''; width:38px; height:1px; background:currentColor }
@@ -232,7 +245,8 @@ a.smart-title:hover { color:var(--y2w-green) }
   .ink-brand { font-size:19px; gap:6px }
   .ink-brand img { width:29px; height:29px }
   body .app-main:not(.app-main--full) { padding:16px 14px 54px }
-  .river-hero { height:206px; align-items:flex-start; padding-top:30px }
+  .river-hero { height:229px; align-items:flex-start; padding-top:22px }
+  .hub-link { margin-top:14px; min-height:34px }
   .river-copy h1 { font-size:clamp(27px,7.7vw,38px); margin:10px 0 }
   .chapter { font-size:11px; gap:8px }
   .chapter::before { width:22px }
