@@ -9,7 +9,7 @@ from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models.document import DocItem, DocLibrary, ReviewStatus
+from app.models.document import DocItem, DocLibrary
 from app.models.reading_history import ReadingHistory
 from app.models.task import TaskStatus, TranscribeTask
 from app.models.user import SysUser, UserType
@@ -142,7 +142,6 @@ def list_history(
             and_(
                 DocItem.id.isnot(None),
                 DocLibrary.is_public.is_(True),
-                DocLibrary.review_status == ReviewStatus.APPROVED,
                 DocLibrary.is_deleted.is_(False),
             ),
         ))

@@ -1,0 +1,11 @@
+{
+  "id": "agent-y2w-py",
+  "name": "Y2W · 音视频转文字",
+  "description": "音视频转写、智能整理、笔记和文档库。转写服务独立运行，静态入口仅展示产品介绍。",
+  "createdAt": "2026-06-04",
+  "type": "web",
+  "tags": ["语音识别", "文档库", "Vue", "FastAPI"],
+  "entry": "frontend/public/landing.html",
+  "cover": "frontend/public/river-voice.webp",
+  "assets": ["river-voice.webp", "river-serif.woff2"]
+}

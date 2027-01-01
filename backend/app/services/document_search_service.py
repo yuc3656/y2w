@@ -12,7 +12,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models.document import DocItem, DocLibrary, ReviewStatus
+from app.models.document import DocItem, DocLibrary
 from app.models.task import TaskStatus, TranscribeTask
 from app.models.user import SysUser, UserType
 from app.services import embedding_service
@@ -94,7 +94,7 @@ def _configure_index(client):
             "displayedAttributes": [
                 "id", "result_key", "result_type", "item_id", "task_id",
                 "library_id", "owner_no",
-                "is_public", "review_status", "is_deleted", "title",
+                "is_public", "is_deleted", "title",
                 "description", "optimized_body", "raw_body", "body_source",
                 "created_at", "updated_at",
             ],
@@ -104,7 +104,7 @@ def _configure_index(client):
             "filterableAttributes": [
                 "result_key", "result_type", "item_id", "task_id",
                 "library_id", "owner_no",
-                "is_public", "review_status", "is_deleted",
+                "is_public", "is_deleted",
             ],
             "sortableAttributes": ["created_at", "updated_at"],
             "distinctAttribute": "result_key",
@@ -310,7 +310,6 @@ def _build_documents(item: DocItem, library: DocLibrary, task: TranscribeTask, *
         "library_id": item.library_id,
         "owner_no": library.user_no,
         "is_public": bool(library.is_public),
-        "review_status": library.review_status.value if library.review_status else "pending",
         "is_deleted": bool(library.is_deleted),
         "title": item.title,
         "description": item.description or "",
@@ -354,7 +353,6 @@ def _build_task_documents(task: TranscribeTask, *, strict: bool = False) -> list
         "library_id": None,
         "owner_no": task.user_no,
         "is_public": False,
-        "review_status": "private",
         "is_deleted": False,
         "title": task.smart_title or task.original_filename,
         "description": "",
@@ -682,7 +680,7 @@ def search_documents(
     viewer_no = viewer.user_no if viewer else None
     is_staff = bool(viewer and viewer.user_type in (UserType.ADMIN, UserType.TOP))
     public_filter = (
-        "is_public = true AND review_status = 'approved' AND is_deleted = false"
+        "is_public = true AND is_deleted = false"
     )
     if is_staff:
         access_filter = "is_deleted = false"
@@ -752,7 +750,6 @@ def search_documents(
 
     public_condition = and_(
         DocLibrary.is_public.is_(True),
-        DocLibrary.review_status == ReviewStatus.APPROVED,
         DocLibrary.is_deleted.is_(False),
     )
     if is_staff:
@@ -841,9 +838,7 @@ def search_documents(
             "library_title": library.title,
             "owner_name": (owner.display_name or owner.username) if owner else "",
             "is_mine": viewer_no is not None and library.user_no == viewer_no,
-            "is_public": bool(
-                library.is_public and library.review_status == ReviewStatus.APPROVED
-            ),
+            "is_public": bool(library.is_public),
             "_score": hit.get("_rankingScore") or 0.0,
             **_format_match(hit, item.title, item.description or ""),
         })

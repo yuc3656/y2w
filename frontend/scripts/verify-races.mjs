@@ -52,7 +52,8 @@ async function openPage(t, routePath, respond) {
       const result = await respond(url, req)
       return route.fulfill(result ?? { json: fixtures[url.pathname] ?? {} })
     }
-    const file = url.pathname.startsWith('/assets/') ? url.pathname : 'index.html'
+    const file = url.pathname.startsWith('/assets/') || ['/favicon.svg', '/river-voice.webp', '/river-serif.woff2'].includes(url.pathname)
+      ? url.pathname : 'index.html'
     if (/\.(js|css)$/.test(file)) pageAssets.get(page).add(file)
     return route.fulfill({ path: path.join(dist, file) })
   })
@@ -465,4 +466,47 @@ test('版本冲突保留草稿，放弃修改后恢复原文', async t => {
   await page.getByText('放弃修改', { exact: true }).click()
   await edit.click()
   assert.equal(await editor.textContent(), note.content)
+})
+
+test('转写输入可切换并保留，任务列表可展开', async t => {
+  const page = await openPage(t, '/', url => {
+    if (url.pathname === '/api/tasks/list') return { json: { total: 1, items: [task('VOICE')] } }
+  })
+  await page.locator('.smart-title').first().waitFor()
+  await page.locator('.task-columns').click()
+  await page.getByText('任务ID', { exact: true }).first().waitFor()
+  await page.locator('.task-columns').click()
+  await page.locator('.url-input input').fill('https://b23.tv/test')
+  const tabs = page.locator('.mode-btn')
+  await tabs.nth(1).click()
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'keep.wav', mimeType: 'audio/wav', buffer: Buffer.from('fixture'),
+  })
+  await tabs.first().click()
+  assert.equal(await page.locator('.url-input input').inputValue(), 'https://b23.tv/test')
+  await tabs.nth(1).click()
+  await page.locator('.upload-area').getByText('keep.wav').waitFor()
+})
+
+test('文档库默认私有，作者主动公开后直接保存', async t => {
+  const requests = []
+  const page = await openPage(t, '/library', (url, req) => {
+    requests.push(url.pathname)
+    if (url.pathname === '/api/documents/libraries' && req.method() === 'GET') {
+      return { json: { total: 1, items: [{ id: 1, title: '我的文稿', is_public: false }] } }
+    }
+    if (url.pathname === '/api/documents/libraries') return { json: { message: '文档库创建成功' } }
+  })
+  await page.locator('.access-label').waitFor()
+  await page.locator('.create-btn').first().click()
+  const dialog = page.locator('.doc-dialog')
+  await dialog.locator('input.el-input__inner').fill('公开笔记')
+  assert.match(await dialog.innerText(), /仅自己和管理员可见/)
+  await dialog.locator('.el-switch').click()
+  assert.match(await dialog.innerText(), /所有人都能阅读/)
+  const creation = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/documents/libraries'))
+  await dialog.locator('.action-btn-retry').click()
+  assert.match((await creation).postDataBuffer().toString(), /name="is_public"\s+true/)
+  await dialog.waitFor({ state: 'hidden' })
+  assert.ok(requests.every(url => !url.includes('/reviews')))
 })

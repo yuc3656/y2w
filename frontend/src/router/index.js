@@ -41,10 +41,7 @@ const routes = [
     component: () => import('../views/SearchResultsView.vue'),
   },
   {
-    path: '/reviews',
-    name: 'Reviews',
-    component: () => import('../views/ReviewView.vue'),
-    meta: { requiresAuth: true },
+    path: '/reviews', redirect: '/library',
   },
   {
     path: '/feedback',
@@ -63,6 +60,10 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition
+    if (from.name !== to.name) return { top: 0, behavior: 'instant' }
+  },
 })
 
 // 公开页面直接浏览；仅进入账号专属页面时询问是否登录。

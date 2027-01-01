@@ -3,7 +3,7 @@
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.models.document import DocItem, DocLibrary, ReviewStatus
+from app.models.document import DocItem, DocLibrary
 from app.models.task import TranscribeTask
 from app.models.user import SysUser, UserType
 
@@ -15,7 +15,6 @@ def _has_public_library_access(db: Session, task_id: str, lib_id: int | None = N
         .filter(
             DocItem.task_id == task_id,
             DocLibrary.is_public.is_(True),
-            DocLibrary.review_status == ReviewStatus.APPROVED,
             DocLibrary.is_deleted.is_(False),
         )
     )

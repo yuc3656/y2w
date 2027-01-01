@@ -26,327 +26,46 @@
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" }
   }
   </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" href="/favicon.svg">
   <style>
-    /* === Design Tokens (aligned with y2w_ui设计说明书v2) === */
-    :root {
-      --y2w-green:        #2ADB5C;
-      --y2w-green-light:  #6AE97A;
-      --y2w-green-deep:   #1FAF48;
-      --y2w-green-muted:  rgba(42,219,92,0.12);
-      --y2w-green-border: rgba(42,219,92,0.25);
-      --y2w-bg:           #000000;
-      --y2w-text-h:       #FFFFFF;
-      --y2w-text:         #D9D9D6;
-      --y2w-text-muted:   #999999;
-      --y2w-border:       #333333;
-      --y2w-ease:         cubic-bezier(0.4,0,0.2,1);
-      --y2w-ease-out:     cubic-bezier(0,0,0.2,1);
-      --y2w-duration:     0.2s;
-    }
-
-    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
-
-    html { scroll-behavior:smooth; scrollbar-gutter:stable; }
-
-    body {
-      font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-      background: var(--y2w-bg);
-      color: var(--y2w-text);
-      line-height: 1.6;
-      font-size: 14px;
-      letter-spacing: 0.01em;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-      overflow-x: hidden;
-      position: relative;
-    }
-
-    /* Global ambient glow — three subtle green radial gradients */
-    body::before {
-      content: '';
-      position: fixed; inset: 0; z-index: 0; pointer-events: none;
-      background:
-        radial-gradient(ellipse 600px 400px at 15% 20%, rgba(42,219,92,0.06) 0%, transparent 70%),
-        radial-gradient(ellipse 500px 500px at 85% 70%, rgba(42,219,92,0.04) 0%, transparent 70%),
-        radial-gradient(ellipse 400px 300px at 50% 90%, rgba(42,219,92,0.03) 0%, transparent 70%);
-    }
-
-    /* === Animations === */
-    @keyframes spinSmooth {
-      from { transform: rotate(0deg); }
-      to   { transform: rotate(360deg); }
-    }
-    @keyframes fadeSlideUp {
-      from { opacity: 0; transform: translateY(16px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-
-    .anim-fade-up    { animation: fadeSlideUp 0.4s var(--y2w-ease-out) both; }
-    .anim-fade-up-d1 { animation: fadeSlideUp 0.4s var(--y2w-ease-out) 0.08s both; }
-    .anim-fade-up-d2 { animation: fadeSlideUp 0.4s var(--y2w-ease-out) 0.16s both; }
-    .anim-fade-up-d3 { animation: fadeSlideUp 0.4s var(--y2w-ease-out) 0.24s both; }
-    .anim-fade-up-d4 { animation: fadeSlideUp 0.4s var(--y2w-ease-out) 0.32s both; }
-
-    /* === Liquid Glass Card (per UI spec §4) === */
-    .glass {
-      background: rgba(30,30,30,0.08);
-      border: 1px solid rgba(255,255,255,0.06);
-      border-radius: 12px;
-      box-shadow:
-        0 2px 12px rgba(0,0,0,0.1),
-        inset 0 1px 0 rgba(255,255,255,0.04);
-      transition: border-color var(--y2w-duration) var(--y2w-ease),
-                  box-shadow var(--y2w-duration) var(--y2w-ease);
-    }
-    .glass:hover {
-      border-color: rgba(255,255,255,0.10);
-      box-shadow:
-        0 4px 32px rgba(0,0,0,0.3),
-        inset 0 1px 0 rgba(255,255,255,0.08),
-        0 0 0 1px rgba(42,219,92,0.06);
-    }
-
-    /* Elevated glass — for popups / overlays */
-    .glass-elevated {
-      background: rgba(10,10,10,0.93);
-      border: 1px solid rgba(255,255,255,0.10);
-      border-radius: 12px;
-      box-shadow:
-        0 4px 20px rgba(0,0,0,0.3),
-        inset 0 1px 0 rgba(255,255,255,0.06);
-    }
-
-    /* === Layout === */
-    .wrapper {
-      position: relative; z-index: 1;
-      max-width: 1100px; margin: 0 auto; padding: 0 20px;
-    }
-
-    /* === Header (liquid glass top bar per UI spec §7) === */
-    .site-header {
-      position: sticky; top: 0; z-index: 10;
-      background: rgba(15,15,15,0.35);
-      border-bottom: 1px solid rgba(255,255,255,0.06);
-      height: 46px; display: flex; align-items: center;
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,0.08),
-        inset 0 -1px 0 rgba(255,255,255,0.03),
-        0 1px 3px rgba(0,0,0,0.2);
-    }
-    .site-header .wrapper { display:flex; align-items:center; justify-content:space-between; width:100%; }
-    .header-brand { display:flex; align-items:center; gap:4px; text-decoration:none; }
-    .header-logo { width:26px; height:26px; animation: spinSmooth 8s linear infinite; }
-    .header-title { display:inline-flex; align-items:baseline; font-weight:800; position:relative; }
-    .header-title-char { line-height:1; letter-spacing:-1px; transition:all 0.2s var(--y2w-ease); position:relative; }
-    .header-title-y { color:rgba(255,255,255,0.9); font-size:26px; z-index:3; text-shadow:0 0 20px rgba(42,219,92,0.3); }
-    .header-title-2 { color:var(--y2w-green); font-size:20px; z-index:2; margin-left:-4px; margin-top:2px; opacity:0.85; }
-    .header-title-w { color:rgba(255,255,255,0.7); font-size:18px; z-index:1; margin-left:-3px; margin-top:4px; opacity:0.65; }
-    .header-brand:hover .header-title-y { color:#fff; text-shadow:0 0 24px rgba(42,219,92,0.5); }
-    .header-brand:hover .header-title-2 { opacity:1; text-shadow:0 0 12px rgba(42,219,92,0.3); }
-    .header-brand:hover .header-title-w { opacity:0.85; color:var(--y2w-green-light); }
-    .header-cta {
-      padding: 6px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
-      background: var(--y2w-green-muted); border: 1px solid var(--y2w-green-border);
-      color: var(--y2w-green); text-decoration: none;
-      transition: all var(--y2w-duration) var(--y2w-ease);
-    }
-    .header-cta:hover { background: rgba(42,219,92,0.18); border-color: rgba(42,219,92,0.45); color:#fff; }
-
-    /* === Buttons (liquid glass raised per UI spec §7) === */
-    .btn {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 12px 28px; border-radius: 20px; font-size: 15px; font-weight: 600;
-      letter-spacing: 0.06em; text-decoration: none; cursor: pointer;
-      transition: all var(--y2w-duration) var(--y2w-ease);
-    }
-    .btn-primary {
-      background: var(--y2w-green-muted); border: 1px solid var(--y2w-green-border);
-      color: var(--y2w-green);
-      box-shadow:
-        inset 0 1px 0 rgba(42,219,92,0.10),
-        inset 0 -1px 0 rgba(42,219,92,0.04),
-        inset 1px 0 0 rgba(42,219,92,0.04),
-        inset -1px 0 0 rgba(42,219,92,0.04),
-        0 1px 3px rgba(0,0,0,0.15);
-    }
-    .btn-primary:hover { background: rgba(42,219,92,0.35); border-color: rgba(42,219,92,0.60); color:#fff; }
-    .btn-secondary {
-      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10);
-      color: var(--y2w-text-muted);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,0.10),
-        inset 0 -1px 0 rgba(255,255,255,0.04),
-        inset 1px 0 0 rgba(255,255,255,0.04),
-        inset -1px 0 0 rgba(255,255,255,0.04),
-        0 1px 3px rgba(0,0,0,0.15);
-    }
-    .btn-secondary:hover { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.12); color:var(--y2w-text-h); }
-
-    /* === Hero === */
-    .hero {
-      text-align: center; padding: 80px 20px 60px;
-    }
-    .hero-logo {
-      width: 72px; height: 72px; margin: 0 auto 24px;
-      animation: spinSmooth 8s linear infinite;
-    }
-    .hero h1 {
-      font-size: 34px; font-weight: 800; color: var(--y2w-text-h);
-      letter-spacing: 0.02em; margin-bottom: 12px;
-    }
-    .hero h1 span { color: var(--y2w-green); }
-    .hero p.subtitle {
-      font-size: 16px; color: var(--y2w-text-muted); max-width: 560px;
-      margin: 0 auto 32px; line-height: 1.7;
-    }
-    .hero-actions { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
-
-    /* === Section === */
-    .section { padding: 48px 0; }
-    .section-title {
-      font-size: 22px; font-weight: 800; color: var(--y2w-text-h);
-      text-align: center; margin-bottom: 8px; letter-spacing: 0.02em;
-    }
-    .section-desc { text-align:center; color:var(--y2w-text-muted); font-size:14px; margin-bottom:36px; max-width:600px; margin-left:auto; margin-right:auto; }
-
-    /* === Features Grid === */
-    .features-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-      gap: 16px;
-    }
-    .feature-card {
-      padding: 24px;
-    }
-    .feature-icon {
-      width: 40px; height: 40px; border-radius: 8px;
-      background: var(--y2w-green-muted); display: flex;
-      align-items: center; justify-content: center; margin-bottom: 14px;
-    }
-    .feature-icon svg { width: 22px; height: 22px; }
-    .feature-card h3 { font-size: 16px; font-weight: 600; color: var(--y2w-text-h); margin-bottom: 6px; }
-    .feature-card p  { font-size: 13px; color: var(--y2w-text-muted); line-height: 1.6; }
-
-    /* === ASR Engine Comparison === */
-    .engine-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      gap: 16px;
-      max-width: 800px;
-      margin: 0 auto;
-    }
-    .engine-card {
-      padding: 28px;
-      text-align: center;
-    }
-    .engine-card h3 { font-size: 18px; font-weight: 700; color: var(--y2w-text-h); margin-bottom: 8px; }
-    .engine-card .engine-tag {
-      display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 600;
-      margin-bottom: 14px;
-    }
-    .engine-card ul { list-style:none; text-align:left; }
-    .engine-card li {
-      font-size: 13px; color: var(--y2w-text-muted); line-height: 1.8;
-      padding-left: 18px; position: relative;
-    }
-    .engine-card li::before {
-      content: ''; position: absolute; left: 0; top: 9px;
-      width: 6px; height: 6px; border-radius: 50%;
-      background: var(--y2w-green); opacity: 0.6;
-    }
-    .engine-doubao .engine-tag { background: rgba(230,162,60,0.1); border: 1px solid rgba(230,162,60,0.2); color: #e6a23c; }
-    .engine-y2w .engine-tag { background: var(--y2w-green-muted); border: 1px solid var(--y2w-green-border); color: var(--y2w-green); }
-
-    /* === Scenarios === */
-    .scenarios-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-      gap: 16px;
-    }
-    .scenario-card {
-      padding: 24px;
-    }
-    .scenario-card h3 { font-size: 15px; font-weight: 600; color: var(--y2w-text-h); margin-bottom: 8px; }
-    .scenario-card p  { font-size: 13px; color: var(--y2w-text-muted); line-height: 1.6; }
-
-    /* === Formats === */
-    .formats-wrap { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
-    .format-tag {
-      padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 500;
-      background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);
-      color: var(--y2w-text);
-      transition: all var(--y2w-duration) var(--y2w-ease);
-    }
-    .format-tag.highlight {
-      background: var(--y2w-green-muted); border-color: var(--y2w-green-border);
-      color: var(--y2w-green);
-    }
-
-    /* === Steps === */
-    .steps-row { display:flex; gap:20px; flex-wrap:wrap; justify-content:center; }
-    .step-item {
-      flex: 1; min-width: 240px; max-width: 320px;
-      padding: 24px; text-align: center;
-    }
-    .step-num {
-      width: 36px; height: 36px; border-radius: 50%;
-      background: rgba(42,219,92,0.18); border: 1px solid rgba(42,219,92,0.40);
-      color: var(--y2w-green); display: flex; align-items: center; justify-content: center;
-      margin: 0 auto 12px; font-size: 15px; font-weight: 700;
-    }
-    .step-item h3 { font-size: 15px; font-weight: 600; color: var(--y2w-text-h); margin-bottom: 4px; }
-    .step-item p  { font-size: 13px; color: var(--y2w-text-muted); }
-
-    /* === Quota Table === */
-    .quota-wrap { max-width: 640px; margin: 0 auto; }
-    .quota-table {
-      width: 100%; border-collapse: collapse;
-    }
-    .quota-table th, .quota-table td {
-      padding: 14px 20px; text-align: left; font-size: 13px;
-      border-bottom: 1px solid rgba(255,255,255,0.06);
-    }
-    .quota-table th {
-      color: var(--y2w-text-muted); font-weight: 600; font-size: 12px;
-      text-transform: uppercase; letter-spacing: 0.06em;
-    }
-    .quota-table td { color: var(--y2w-text); }
-    .quota-table .highlight-cell { color: var(--y2w-green); font-weight: 600; }
-    .quota-note {
-      text-align: center; font-size: 12px; color: var(--y2w-text-muted);
-      margin-top: 16px; line-height: 1.7;
-    }
-
-    /* === FAQ === */
-    .faq-list { max-width: 720px; margin: 0 auto; display:flex; flex-direction:column; gap:12px; }
-    .faq-item { padding: 20px 24px; }
-    .faq-item h3 { font-size: 15px; font-weight: 600; color: var(--y2w-text-h); margin-bottom: 6px; }
-    .faq-item p  { font-size: 13px; color: var(--y2w-text-muted); line-height: 1.7; }
-    .faq-item a  { color: var(--y2w-green); font-weight: 600; text-decoration: none; }
-    .faq-item a:hover { text-decoration: underline; }
-
-    /* === Footer === */
-    .site-footer {
-      text-align: center; padding: 40px 20px; border-top: 1px solid rgba(255,255,255,0.06);
-      margin-top: 40px;
-    }
-    .site-footer p { font-size: 12px; color: var(--y2w-text-muted); }
-    .site-footer .powered { color: var(--y2w-green); font-weight: 500; }
-
-    /* === Responsive === */
-    @media (max-width: 640px) {
-      .hero { padding: 48px 20px 36px; }
-      .hero h1 { font-size: 26px; }
-      .hero p.subtitle { font-size: 14px; }
-      .section-title { font-size: 20px; }
-      .features-grid, .scenarios-grid { grid-template-columns: 1fr; }
-      .engine-grid { grid-template-columns: 1fr; }
-      .steps-row { flex-direction: column; align-items: center; }
-      .step-item { max-width: 100%; }
-      .quota-table th, .quota-table td { padding: 10px 12px; font-size: 12px; }
+    @font-face{font-family:River;src:url('./river-serif.woff2') format('woff2');font-display:swap}
+    *{box-sizing:border-box;margin:0}
+    body{background:#f5f1e8;color:#252421;font:16px/1.8 system-ui,"Microsoft YaHei",sans-serif}
+    a{color:#185953;text-decoration:none}
+    a:hover{text-decoration:underline}
+    .wrapper{width:min(1160px,90%);margin:auto}
+    .site-header{border-bottom:1px solid #ded8cc}
+    .site-header .wrapper,.header-brand,.hero-actions{display:flex;align-items:center;gap:22px}
+    .site-header .wrapper{justify-content:space-between;height:76px}
+    .header-brand{gap:10px;font:bold 26px Georgia,serif;color:#23221f}
+    .hero{position:relative;isolation:isolate;overflow:hidden}
+    .hero::before{content:"";position:absolute;inset:0;z-index:-1;background:url('./river-voice.webp') 63% center/cover;mask-image:linear-gradient(90deg,transparent,#0002 30%,black 66%),linear-gradient(black 75%,transparent);mask-composite:intersect}
+    .hero .wrapper{padding:clamp(60px,7vw,120px) 0}
+    .kicker,.engine-tag,.step-num{font-size:14px;letter-spacing:.1em;color:#8f612d}
+    .hero h1{font:normal clamp(36px,4.1vw,70px)/1.4 River,serif;margin:13px 0}
+    .subtitle{max-width:min(40vw,430px)}
+    .hero-actions{margin-top:30px}
+    .btn{border-radius:10px;padding:11px 24px;background:#185953;color:white;font-weight:550}
+    .section{padding:42px 0;border-bottom:1px solid #ded8cc}
+    .section-title{font-family:"Songti SC",SimSun,serif;font-size:30px;letter-spacing:.05em}
+    .section-desc,.glass p,.glass li,.site-footer{color:#605e59;font-size:15px}
+    .features-grid,.engine-grid,.scenarios-grid,.steps-row,.faq-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:16px;margin-top:24px}
+    .faq-list,.engine-grid{grid-template-columns:repeat(2,1fr)}
+    .glass{border-radius:15px;background:#fdfbf6;border:1px solid #e1dbd0;padding:26px}
+    h3{font-size:18px;font-weight:600;margin-bottom:8px}
+    .feature-icon svg,.scenario-card svg{width:28px;height:28px;stroke:#185953;stroke-width:1.5}
+    .formats-wrap{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+    .format-tag{border:1px solid #d7d0bf;border-radius:8px;padding:5px 14px;color:#185953}
+    .quota-wrap{margin-top:20px;overflow:auto}
+    table{width:100%;text-align:left;border-collapse:collapse;margin-bottom:18px}
+    th,td{padding:9px;border-bottom:1px solid #e1dbd0}
+    .site-footer{text-align:center;padding:48px 18px}
+    @media(max-width:720px){
+      .hero .wrapper{padding:36px 0 185px}
+      .hero::before{background-size:auto 62%;background-repeat:no-repeat;background-position:60% bottom;mask-image:linear-gradient(transparent 38%,black 72%,transparent)}
+      .subtitle{max-width:100%}.faq-list,.engine-grid{grid-template-columns:1fr}
+      .section{padding:26px 0}.section-title{font-size:24px}.glass{padding:19px!important}
+      th,td{font-size:13px;padding:6px}
     }
   </style>
   <script>
@@ -363,55 +82,25 @@
 
 <header class="site-header">
   <div class="wrapper">
-    <a class="header-brand" href="/">
-      <svg class="header-logo" viewBox="0 0 32 32">
-        <defs><path id="petal" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
-        <g transform="rotate(-20,16,16)">
-          <use href="#petal" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
-          <use href="#petal" fill="#555555" opacity="0.55" transform="rotate(300,16,16)"/>
-          <use href="#petal" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
-          <use href="#petal" fill="#444444" opacity="0.35" transform="rotate(120,16,16)"/>
-        </g>
-        <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
-      </svg>
-      <span class="header-title">
-        <span class="header-title-char header-title-y">y</span>
-        <span class="header-title-char header-title-2">2</span>
-        <span class="header-title-char header-title-w">w</span>
-      </span>
+    <a class="header-brand" href="https://www.ai-y2w.com/">
+      <svg width="36" height="36" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+<rect width="48" height="48" rx="15" fill="#185953"/>
+<path stroke="#ffefd3" stroke-width="2.8" stroke-linecap="round" d="M8 23v3m5-9v14m5-21v26m5-18v14m5-10v11m5-17v13m5-8v5"/>
+<circle cx="30" cy="11" r="3.5" fill="#f6bf74"/></svg>Y2W
     </a>
+    <a href="https://www.ai-y2w.com/library?tab=shared">共享文集 →</a>
   </div>
 </header>
-
 <main>
-  <!-- Hero -->
-  <section class="hero wrapper">
-    <svg class="hero-logo anim-fade-up" viewBox="0 0 32 32">
-      <defs><path id="petal2" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
-      <g transform="rotate(-20,16,16)">
-        <use href="#petal2" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
-        <use href="#petal2" fill="#555555" opacity="0.55" transform="rotate(300,16,16)"/>
-        <use href="#petal2" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
-        <use href="#petal2" fill="#444444" opacity="0.35" transform="rotate(120,16,16)"/>
-      </g>
-      <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
-    </svg>
-    <h1 class="anim-fade-up-d1"><span>音视频转文字</span>，一键完成</h1>
-    <p class="subtitle anim-fade-up-d2">
-      上传音视频文件或粘贴 B 站链接，双引擎语音识别 + AI 智能优化，
-      自动生成标题与字幕，免费导出多种格式。
-    </p>
-    <div class="hero-actions anim-fade-up-d3">
-      <a href="/" class="btn btn-primary">
-        <svg width="18" height="18" viewBox="0 0 32 32" style="animation:spinSmooth 4s linear infinite;">
-          <path d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" fill="currentColor" opacity="0.9" transform="rotate(0,16,16)"/>
-          <path d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" fill="currentColor" opacity="0.5" transform="rotate(120,16,16)"/>
-          <path d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" fill="currentColor" opacity="0.3" transform="rotate(240,16,16)"/>
-          <circle cx="16" cy="16" r="2" fill="currentColor" opacity="0.95"/>
-        </svg>
-        免费开始使用
-      </a>
-      <a href="#features" class="btn btn-secondary">了解更多</a>
+  <section class="hero">
+    <div class="wrapper">
+      <p class="kicker">Y2W · 音视频转文字</p>
+      <h1>让声音落笔成文</h1>
+      <p class="subtitle">上传音视频或粘贴 B 站链接，生成带时间轴的逐字稿。整理成笔记，或导出字幕和文档。</p>
+      <div class="hero-actions">
+        <a href="https://www.ai-y2w.com/" class="btn">开始转写 →</a>
+        <a href="#features">了解更多</a>
+      </div>
     </div>
   </section>
 
@@ -421,32 +110,32 @@
     <p class="section-desc anim-fade-up-d1">从上传到导出，每一步都经过打磨</p>
     <div class="features-grid">
       <div class="feature-card glass anim-fade-up-d1">
-        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#185953" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
         <h3>批量上传，拖拽即传</h3>
         <p>支持同时上传最多 3 个文件，拖拽或点击均可，单文件最大 5 GB。实时显示上传百分比，大文件也不用干等。</p>
       </div>
       <div class="feature-card glass anim-fade-up-d1">
-        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#185953" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
         <h3>B 站链接直接转写</h3>
-        <p>粘贴 bilibili.com 或 b23.tv 短链，自动提取音频并转写，无需下载视频再上传。多重反爬策略保障提取成功率。</p>
+        <p>粘贴 bilibili.com 或 b23.tv 短链，自动提取音频并转写，无需下载视频再上传。</p>
       </div>
       <div class="feature-card glass anim-fade-up-d2">
-        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg></div>
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#185953" stroke-width="2"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg></div>
         <h3>双引擎可选，按需切换</h3>
         <p>豆包 ASR（云端高精度）与 Y2W ASR（本地 SenseVoice）自由选择。Y2W ASR 额度消耗仅为豆包的 1/10，适合大批量场景。</p>
       </div>
       <div class="feature-card glass anim-fade-up-d2">
-        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"/><line x1="12" y1="22" x2="12" y2="15.5"/></svg></div>
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#185953" stroke-width="2"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"/><line x1="12" y1="22" x2="12" y2="15.5"/></svg></div>
         <h3>AI 智能优化 + 自动标题</h3>
         <p>AI 大模型自动修正标点、去除重复、智能分段，并生成 30 字以内的内容摘要标题，省去手动整理的麻烦。</p>
       </div>
       <div class="feature-card glass anim-fade-up-d3">
-        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#185953" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
         <h3>多格式一键导出</h3>
         <p>每个任务自动生成 Word 文档、SRT 字幕、Markdown、JSON 四种格式，一键复制或下载，适配字幕制作、文档归档、数据分析等不同用途。</p>
       </div>
       <div class="feature-card glass anim-fade-up-d3">
-        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#2ADB5C" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg></div>
+        <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#185953" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg></div>
         <h3>文档库管理</h3>
         <p>创建个人文档库，将转写结果按主题归档。支持公开分享、全文搜索、置顶排序，打造你的语音知识库。</p>
       </div>
@@ -591,34 +280,27 @@
     <h2 class="section-title">常见问题</h2>
     <p class="section-desc">关于 Y2W，你可能想了解的信息</p>
     <div class="faq-list">
-      <div class="faq-item glass anim-fade-up-d1">
-        <h3>Y2W 真的免费吗？</h3>
+      <details class="faq-item glass"><summary style="cursor:pointer;font-weight:600">Y2W 真的免费吗？</summary>
         <p>是的，Y2W 对所有用户免费开放。游客无需注册即可体验，注册后获得更多额度。我们使用火山引擎 ASR 和 AI 大模型来处理转写和优化，目前不向用户收费。</p>
-      </div>
-      <div class="faq-item glass anim-fade-up-d1">
-        <h3>两种 ASR 引擎有什么区别？</h3>
+      </details>
+      <details class="faq-item glass"><summary style="cursor:pointer;font-weight:600">两种 ASR 引擎有什么区别？</summary>
         <p>豆包 ASR 是火山引擎的云端大模型，识别精度高，支持 25+ 语种和方言；Y2W ASR 基于阿里达摩院 SenseVoice 本地部署，额度消耗仅为豆包的 1/10，适合大批量使用。两种引擎可按需切换，结果都支持 AI 优化。</p>
-      </div>
-      <div class="faq-item glass anim-fade-up-d2">
-        <h3>支持哪些语言？</h3>
+      </details>
+      <details class="faq-item glass"><summary style="cursor:pointer;font-weight:600">支持哪些语言？</summary>
         <p>豆包 ASR 支持中文普通话、英语、日语、韩语、德语、法语、西班牙语等 25 种语言的自动识别，同时支持四川话、上海话、闽南语等国内方言。详见<a href="https://www.volcengine.com/docs/6561/1354868" target="_blank">火山引擎官方文档</a>。</p>
-      </div>
-      <div class="faq-item glass anim-fade-up-d2">
-        <h3>能处理多长的音频？</h3>
+      </details>
+      <details class="faq-item glass"><summary style="cursor:pointer;font-weight:600">能处理多长的音频？</summary>
         <p>注册用户无单次时长限制，系统会自动将超长音频按 50 分钟分段处理并拼装结果，无需手动分割。单文件最大支持 5 GB。游客使用豆包 ASR 时单次限制 10 分钟，使用 Y2W ASR 无此限制。</p>
-      </div>
-      <div class="faq-item glass anim-fade-up-d3">
-        <h3>上传的文件安全吗？</h3>
-        <p>文件存储在你的个人账号下，仅自己可见。你可以随时删除任务及关联的所有文件。公开文档库需经 AI 内容审核 + 管理员复核才会对外展示。</p>
-      </div>
-      <div class="faq-item glass anim-fade-up-d3">
-        <h3>文档库是什么？</h3>
+      </details>
+      <details class="faq-item glass"><summary style="cursor:pointer;font-weight:600">上传的文件安全吗？</summary>
+        <p>文档库默认私有。设为公开并保存后，访客可以直接阅读其中的转写与笔记。改回私有即可停止通过这本文档库共享。</p>
+      </details>
+      <details class="faq-item glass"><summary style="cursor:pointer;font-weight:600">文档库是什么？</summary>
         <p>文档库是 Y2W 的内容管理功能。你可以创建不同主题的文档库，将转写结果归档其中，支持公开分享、全文搜索、置顶排序，适合长期积累和团队协作。</p>
-      </div>
-      <div class="faq-item glass anim-fade-up-d4">
-        <h3>B 站视频转写成功率如何？</h3>
+      </details>
+      <details class="faq-item glass"><summary style="cursor:pointer;font-weight:600">B 站视频转写成功率如何？</summary>
         <p>绝大部分 B 站视频可以成功提取并转写。我们采用了 Chrome Cookie 自动提取等多种反爬策略来保证链接解析的稳定性。</p>
-      </div>
+      </details>
     </div>
   </section>
 </main>

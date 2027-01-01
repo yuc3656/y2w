@@ -129,10 +129,23 @@ def ensure_search_job_schema(bind):
         v003_search.validate(conn)
 
 
+def _preserve_library_privacy(engine):
+    """旧版曾对未通过的公开申请隐藏正文。切换到单一可见性开关前保持这些文档私有。
+
+    兼容旧发布包和已有数据库，保留历史记录与旧列。重复启动无需再次改动。
+    """
+    with engine.begin() as conn:
+        conn.execute(text(
+            "UPDATE doc_library SET is_public = FALSE "
+            "WHERE is_public = TRUE AND (review_status IS NULL OR review_status <> 'APPROVED')"
+        ))
+
+
 def init_db():
     """完成有序迁移和结构校验后，才允许应用初始化账号和历史任务。"""
     _ensure_database_exists()
     migrate(engine)
+    _preserve_library_privacy(engine)
     _init_top_account()
     _migrate_legacy_tasks()
 

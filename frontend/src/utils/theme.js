@@ -18,7 +18,7 @@ import { readUserConfig, rememberSetting, saveSetting } from './userConfig'
 const STORAGE_KEY = 'y2w-theme'
 const CONFIG_KEY = 'theme'
 /** 全新访客（以及 account 里没存过主题的人）拿到的外观。改这里等于改产品的第一屏。 */
-export const DEFAULT_THEME = 'graphite'
+export const DEFAULT_THEME = 'read'
 
 /**
  * 五套主题。id 必须与 tokens.css 里 html[data-theme="..."] 的选择器一致；
@@ -28,8 +28,8 @@ export const DEFAULT_THEME = 'graphite'
  */
 export const THEMES = [
   { id: 'night', label: '暗夜', desc: '纯黑背景，绿色点缀。对比最强烈。', dark: true, swatch: ['#000000', '#1E1E1E', '#2ADB5C'] },
-  { id: 'graphite', label: '石墨', desc: '中性深灰替代纯黑，收敛极端对比，久看更省力。', dark: true, swatch: ['#1B1D20', '#24272B', '#2ADB5C'] },
-  { id: 'read', label: '阅读', desc: '暖米纸感，降低屏幕反光，适合长时间阅读长文。', dark: false, swatch: ['#F5F1E8', '#FDFBF6', '#197A3C'] },
+  { id: 'graphite', label: '石墨', desc: '中性深灰替代纯黑，收敛极端对比，久看更省力。', dark: true, swatch: ['#1B1D20', '#24272B', '#93D6C6'] },
+  { id: 'read', label: '阅读', desc: '暖米纸感，降低屏幕反光，适合长时间阅读长文。', dark: false, swatch: ['#F5F1E8', '#FDFBF6', '#185953'] },
   { id: 'eyecare', label: '护眼', desc: '豆沙绿淡彩底色，经典护眼配色，缓解干涩。', dark: false, swatch: ['#E0EAE0', '#F1F7F1', '#17703A'] },
   { id: 'light', label: '亮白', desc: '中性亮色，干净无偏色。适合白天明亮环境。', dark: false, swatch: ['#F7F8FA', '#FFFFFF', '#16803C'] },
 ]

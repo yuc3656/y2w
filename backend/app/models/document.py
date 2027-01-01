@@ -58,7 +58,7 @@ class DocLibrary(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0, comment="手动拖拽排序权重")
     doc_count: Mapped[int] = mapped_column(Integer, default=0, comment="文档数量缓存")
     review_status: Mapped[ReviewStatus] = mapped_column(
-        Enum(ReviewStatus), default=ReviewStatus.PENDING, comment="审核状态"
+        Enum(ReviewStatus), default=ReviewStatus.APPROVED, comment="兼容旧版本"
     )
     review_reason: Mapped[str | None] = mapped_column(String(256), comment="审核不通过原因")
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, comment="软删除标记")
@@ -81,8 +81,6 @@ class DocLibrary(Base):
             "pinned_at": self.pinned_at.isoformat() if self.pinned_at else None,
             "sort_order": self.sort_order,
             "doc_count": self.doc_count,
-            "review_status": self.review_status.value if self.review_status else None,
-            "review_reason": self.review_reason,
             "is_deleted": self.is_deleted,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,

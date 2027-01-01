@@ -745,7 +745,7 @@ defineExpose({ openPanel: () => toggle(true) })
   fill: var(--whale-line);
 }
 .whale-eye-glint {
-  fill: #ffffff;
+  fill: var(--y2w-whale-white);
 }
 .whale-eye {
   transform-box: fill-box;
@@ -785,7 +785,7 @@ defineExpose({ openPanel: () => toggle(true) })
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #ffffff;
+  background: var(--y2w-whale-white);
   box-shadow: 0 0 0 1.5px var(--whale-body);
   opacity: 0;
   transform: scale(0.6);

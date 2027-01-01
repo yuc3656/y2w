@@ -1,38 +1,12 @@
 <template>
   <div class="login-page">
     <div class="login-card anim-fade-up">
-      <!-- Logo -->
-      <div class="login-logo-row">
-        <svg class="login-vortex" viewBox="0 0 32 32" width="36" height="36">
-          <defs><path id="lp-petal" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" /></defs>
-          <g transform="rotate(-20,16,16)">
-            <use href="#lp-petal" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)" />
-            <use href="#lp-petal" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)" />
-            <use href="#lp-petal" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)" />
-            <use href="#lp-petal" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)" />
-          </g>
-          <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9" />
-        </svg>
-        <span class="login-brand">
-          <span class="brand-char brand-y">y</span>
-          <span class="brand-char brand-2">2</span>
-          <span class="brand-char brand-w">w</span>
-        </span>
-      </div>
-      <p class="login-subtitle">音视频转文本，简单高效</p>
+      <router-link class="ink-brand" to="/"><img src="/favicon.svg" width="40" height="40" alt="" />Y2W</router-link>
+      <p class="login-subtitle">登录后同步转写任务、笔记和文集</p>
 
       <!-- 游客访问按钮 -->
       <button class="guest-btn" @click="handleGuestLogin" :disabled="loading">
-        <svg v-if="!loading" class="guest-btn-vortex" viewBox="0 0 32 32" width="18" height="18">
-          <defs><path id="gb-petal" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" /></defs>
-          <g transform="rotate(-20,16,16)">
-            <use href="#gb-petal" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)" />
-            <use href="#gb-petal" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)" />
-            <use href="#gb-petal" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)" />
-            <use href="#gb-petal" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)" />
-          </g>
-          <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9" />
-        </svg>
+        <svg v-if="!loading" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg>
         <svg v-else class="guest-btn-spin" viewBox="0 0 24 24" width="18" height="18">
           <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round" />
         </svg>
@@ -356,63 +330,7 @@ async function handleResetPassword() {
 }
 
 /* Logo 行 */
-.login-logo-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  margin-bottom: 6px;
-}
-.login-vortex {
-  animation: spinSmooth 8s linear infinite;
-}
-.login-brand {
-  display: inline-flex;
-  align-items: baseline;
-  font-weight: 800;
-  position: relative;
-}
-.brand-char {
-  line-height: 1;
-  letter-spacing: -1px;
-  transition: all var(--y2w-duration) var(--y2w-ease);
-  position: relative;
-}
-.brand-y {
-  color: var(--y2w-text-w-90);
-  font-size: 34px;
-  z-index: 3;
-  text-shadow: 0 0 24px var(--y2w-green-ring-strong);
-}
-.brand-2 {
-  color: var(--y2w-green);
-  font-size: 26px;
-  z-index: 2;
-  margin-left: -5px;
-  margin-top: 2px;
-  opacity: 0.85;
-}
-.brand-w {
-  color: var(--y2w-text-w-70);
-  font-size: 22px;
-  z-index: 1;
-  margin-left: -3px;
-  margin-top: 4px;
-  opacity: 0.65;
-}
-.login-logo-row:hover .brand-y {
-  color: var(--y2w-text-h);
-  text-shadow: 0 0 28px var(--y2w-green-ring-max);
-}
-.login-logo-row:hover .brand-2 {
-  opacity: 1;
-  text-shadow: 0 0 14px var(--y2w-green-ring-strong);
-}
-.login-logo-row:hover .brand-w {
-  opacity: 0.85;
-  color: var(--y2w-green-light);
-}
-
+.login-card .ink-brand { display:flex; justify-content:center; margin-bottom:12px; }
 .login-subtitle {
   text-align: center;
   color: var(--y2w-text-muted);

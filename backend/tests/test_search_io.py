@@ -84,6 +84,42 @@ class SearchIOTests(unittest.IsolatedAsyncioTestCase):
         with self.sessions() as db:
             return db.query(SearchJob).one_or_none()
 
+    def test_library_privacy_survives_retiring_reviews(self):
+        from app.database import _preserve_library_privacy
+        from app.services.document_service import get_library_detail, update_library, list_shared_libraries
+        from app.services.task_access_service import _has_public_library_access
+        from app.exceptions import BusinessException
+
+        with self.sessions.begin() as db:
+            library = db.get(DocLibrary, 1)
+            library.review_status = ReviewStatus.REJECTED
+            library.doc_count = 1
+            db.add(DocLibrary(id=2, user_no=1, title="pending", is_public=True,
+                              review_status=ReviewStatus.PENDING))
+        _preserve_library_privacy(self.engine)
+        with self.sessions() as db:
+            self.assertFalse(db.get(DocLibrary, 2).is_public)
+            self.assertFalse(_has_public_library_access(db, "fixture"))
+            self.assertEqual(list_shared_libraries(db)["total"], 0)
+            with self.assertRaises(BusinessException):
+                get_library_detail(db, 1, 2)
+            with self.assertRaises(BusinessException):
+                update_library(db, 1, 2, is_public=True)
+            with patch("app.services.document_service.enqueue_search"):
+                update_library(db, 1, 1, is_public=True)
+                _preserve_library_privacy(self.engine)
+                db.expire_all()
+                self.assertTrue(_has_public_library_access(db, "fixture"))
+                self.assertEqual(list_shared_libraries(db)["total"], 1)
+                result = get_library_detail(db, 1)
+                self.assertTrue(result["is_public"])
+                self.assertNotIn("review_status", result)
+                self.assertNotIn("review_reason", result)
+                update_library(db, 1, 1, is_public=False)
+                self.assertFalse(_has_public_library_access(db, "fixture"))
+                self.assertFalse(get_library_detail(db, 1, 1)["is_public"])
+        self.assertFalse(any("/reviews" in route.path for route in document_router.router.routes))
+
     async def test_edit_coalesces_and_waits_off_loop(self):
         for name in ("first", "latest"):
             response = await self.http.put("/api/documents/items/1", data={"description": name})

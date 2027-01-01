@@ -45,7 +45,7 @@ const THEMES = [
   {
     id: 'graphite', label: 'y2w 石墨', short: '石墨', kind: 'dark',
     desc: '中性深灰替代纯黑，收敛极端对比，久看更省力。',
-    swatch: ['#1B1D20', '#24272B', '#2ADB5C'],
+    swatch: ['#1B1D20', '#24272B', '#93D6C6'],
     ink: '#FFFFFF',
     shadow: '#000000',
     surface: '#23262A',
@@ -54,7 +54,8 @@ const THEMES = [
       '--y2w-bg': '#1B1D20', '--y2w-bg-elevated': '#212428', '--y2w-bg-card': '#24272B',
       '--y2w-bg-hover': '#2C3035', '--y2w-bg-input': '#2A2D31',
       '--y2w-panel-bg-solid': '#1B1D20',
-      '--y2w-green': '#2ADB5C', '--y2w-green-light': '#6AE97A', '--y2w-green-deep': '#1FAF48',
+      '--y2w-on-green': '#102C28',
+      '--y2w-green': '#93D6C6', '--y2w-green-light': '#B1E8DB', '--y2w-green-deep': '#73BEAF',
       /* 石墨仍是深色，蓝/金沿用暗夜的色调；写出来是为了让"漏映射"检查干净，
          而不是靠"和暗夜同值所以不输出"这种隐式继承。 */
       '--y2w-blue': '#7DB7FF', '--y2w-blue-light': '#C9DCFF',
@@ -67,7 +68,7 @@ const THEMES = [
   {
     id: 'read', label: 'y2w 阅读', short: '阅读', kind: 'light',
     desc: '暖米纸感，降低屏幕反光，适合长时间阅读长文。',
-    swatch: ['#F5F1E8', '#FDFBF6', '#197A3C'],
+    swatch: ['#F5F1E8', '#FDFBF6', '#185953'],
     ink: '#5A4B2D',        // 暖褐墨色：亮色主题里所有"叠加层/描边"都往这个方向压
     shadow: '#5A4B2D',
     surface: '#FDFBF6',
@@ -85,10 +86,10 @@ const THEMES = [
       '--y2w-text-bright': '#2A251D', '--y2w-text-bright-2': '#322C23',
       '--y2w-text-inverse': '#FDFBF6',
       '--y2w-border': '#E2DCCC', '--y2w-border-light': '#D6CEBC',
-      '--y2w-green': '#197A3C', '--y2w-green-light': '#1E8A45', '--y2w-green-deep': '#145C2C',
-      '--y2w-green-bright': '#145C2C', '--y2w-green-hover-text': '#0F4A22',
+      '--y2w-green': '#185953', '--y2w-green-light': '#237269', '--y2w-green-deep': '#104D47',
+      '--y2w-green-bright': '#104D47', '--y2w-green-hover-text': '#0D3A36',
       '--y2w-on-green': '#FFFFFF',
-      '--y2w-green-text-1': '#145C2C', '--y2w-green-text-2': '#1E8A45',
+      '--y2w-green-text-1': '#104D47', '--y2w-green-text-2': '#237269',
       /* 绿色文字的"渐弱档"在暗夜靠降 alpha 实现（0.52 / 0.55），
          这个手法到亮色主题会失效：同一个 alpha 压在米色底上得到的是极浅的绿，
          对比度从 3.4 掉到 2.1。所以亮色主题改成实色、靠提亮来渐弱。 */
@@ -100,9 +101,9 @@ const THEMES = [
       '--y2w-status-waiting': '#8A6A12',
       '--y2w-info': '#6F6759', '--y2w-blue': '#2A5C8F', '--y2w-blue-light': '#3D6FA8',
       '--y2w-gold': '#8A6A1E', '--y2w-gold-light': '#96742A',
-      '--y2w-inset-hi-green': 'rgba(25,122,60,0.22)', '--y2w-inset-hi-green-hover': 'rgba(25,122,60,0.30)',
+      '--y2w-inset-hi-green': 'rgba(24,89,83,0.22)', '--y2w-inset-hi-green-hover': 'rgba(24,89,83,0.30)',
       '--y2w-inset-hi-danger': 'rgba(192,57,43,0.18)', '--y2w-inset-hi-danger-hover': 'rgba(192,57,43,0.26)',
-      '--y2w-text-read-1': '#145C2C', '--y2w-text-read-2': 'rgba(58,53,44,0.62)',
+      '--y2w-text-read-1': '#104D47', '--y2w-text-read-2': 'rgba(58,53,44,0.62)',
       '--y2w-text-read-3': 'rgba(58,53,44,0.82)', '--y2w-text-read-4': '#544D40',
       '--y2w-color-scheme': 'light',
       '--y2w-font-size': '15px', '--y2w-line-height': '1.75', '--y2w-letter-spacing': '0.02em' } },
@@ -228,6 +229,8 @@ const OPAQUE = (T) => ({
 const rgbKey = (c) => `${c.r},${c.g},${c.b}`;
 
 function mapColor(name, v, T, base) {
+  // Paired ink/paper and illustration pigments are shared across themes.
+  if (['--y2w-ochre','--y2w-paper','--y2w-ink','--y2w-twilight','--y2w-whale-white'].includes(name)) return v;
   const c = parse(v);
   if (!c) return null;
   const n = name.replace(/^--y2w-/, '');

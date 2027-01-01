@@ -1017,12 +1017,12 @@ onUnmounted(() => {
 .text-content pre {
   white-space: pre-wrap;
   word-wrap: break-word;
-  line-height: 1.6;
-  font-size: 13px;
-  font-family: var(--y2w-font-mono);
+  line-height: 1.95;
+  font-size: clamp(15px, 1.15vw, 18px);
+  font-family: var(--y2w-font);
   background: var(--y2w-bg-2);
   color: var(--y2w-text-h);
-  padding: 12px;
+  padding: clamp(14px, 2.5vw, 34px);
   border-radius: var(--y2w-r-md);
   max-height: 600px;
   overflow-y: auto;

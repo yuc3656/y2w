@@ -1,6 +1,9 @@
 <template>
   <div class="doc-library-view" v-loading="loading">
 
+    <header class="river-hero library-hero">
+      <div class="river-copy"><p class="chapter">Y2W · 文集</p><h1>{{ activeTab === 'my' ? '我的文档库' : '共享文档库' }}</h1></div>
+    </header>
     <el-card class="library-main-card anim-fade-up" shadow="never">
       <template #header>
         <div class="card-header">
@@ -40,10 +43,10 @@
         <div
           v-for="lib in libraries" :key="lib.id"
           :class="['library-card', { 'library-card--deleted': lib.deleted }]"
-          @click="goLibrary(lib)"
+          role="link" tabindex="0" @keydown.enter.self="goLibrary(lib)" @click="goLibrary(lib)"
         >
           <div class="card-cover">
-            <img v-if="lib.cover_path" :src="lib.cover_path" class="cover-img" />
+            <img v-if="lib.cover_path" :src="lib.cover_path" class="cover-img" alt="" loading="lazy" />
             <div v-else class="cover-default">
               <svg viewBox="0 0 32 32" width="32" height="32" fill="none">
                 <rect x="4" y="2" width="24" height="28" rx="2" stroke="currentColor" stroke-width="1.5" fill="none" opacity="0.5"/>
@@ -51,6 +54,7 @@
                 <line x1="10" y1="15" x2="18" y2="15" stroke="currentColor" stroke-width="1.5" opacity="0.3"/>
               </svg>
             </div>
+            <span v-if="activeTab === 'my' && !lib.deleted" class="access-label">{{ lib.is_public ? '公开' : '私有' }}</span>
             <span v-if="lib.doc_count" class="card-count">{{ lib.doc_count }}篇</span>
             <div v-if="activeTab === 'my' && !lib.deleted" class="card-actions">
               <el-button size="small" class="action-btn" @click="openEdit(lib, $event)" title="编辑">
@@ -86,8 +90,6 @@
           <div v-if="lib.deleted" class="card-deleted-overlay">
             <span>已删除</span>
           </div>
-          <div v-if="lib.review_status === 'rejected' && !lib.deleted" class="card-review-tag rejected">审核未通过</div>
-          <div v-if="lib.review_status === 'pending' && !lib.deleted" class="card-review-tag pending">审核中</div>
         </div>
       </div>
 
@@ -106,22 +108,6 @@
 
     <!-- 创建/编辑弹窗 -->
     <el-dialog v-model="showFormDialog" :title="editingLib ? '编辑文档库' : '创建文档库'" width="520" class="doc-dialog" :show-close="false" :close-on-click-modal="false" :lock-scroll="false" @closed="resetForm">
-      <!-- AI审核蒙版 -->
-      <div v-if="submitting && form.is_public" class="review-overlay">
-        <div class="review-overlay-content">
-          <svg class="review-vortex" viewBox="0 0 32 32" width="40" height="40">
-            <defs><path id="rp" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
-            <g transform="rotate(-20,16,16)">
-              <use href="#rp" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)"/>
-              <use href="#rp" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)"/>
-              <use href="#rp" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)"/>
-              <use href="#rp" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)"/>
-            </g>
-            <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9"/>
-          </svg>
-          <p class="review-overlay-text">AI审核中，请稍候...</p>
-        </div>
-      </div>
       <el-form label-position="top" class="doc-form">
         <el-form-item label="封面" class="doc-form-item">
           <div class="cover-upload">
@@ -153,6 +139,7 @@
         <el-form-item label="权限" class="doc-form-item doc-form-item--switch">
           <div class="switch-row">
             <el-switch v-model="form.is_public" inline-prompt active-text="公开" inactive-text="私有" />
+            <span class="visibility-note">{{ form.is_public ? '保存后所有人都能阅读，包括未登录的访客。' : '仅自己和管理员可见。' }}</span>
           </div>
         </el-form-item>
       </el-form>
@@ -160,8 +147,7 @@
         <div class="doc-dialog-footer">
           <el-button class="action-btn action-btn-cancel" @click="showFormDialog = false">取消</el-button>
           <el-button class="action-btn action-btn-retry" @click="handleSubmit" :loading="submitting" :disabled="submitting">
-            <template v-if="submitting && form.is_public">AI审核中，请稍候...</template>
-            <template v-else>{{ submitting ? (editingLib ? '保存中...' : '创建中...') : (editingLib ? '保存' : '创建') }}</template>
+            {{ submitting ? (editingLib ? '保存中...' : '创建中...') : (editingLib ? '保存' : '创建') }}
           </el-button>
         </div>
       </template>
@@ -314,11 +300,7 @@ async function handleSubmit() {
       ElMessage.success(res.message || '文档库已更新')
     } else {
       const res = await api.post('/documents/libraries', formData)
-      if (res.review_pending) {
-        ElMessage.info('AI审核中，审核通过后将公开可见')
-      } else {
-        ElMessage.success(res.message || '文档库已创建')
-      }
+      ElMessage.success(res.message || '文档库已创建')
     }
     showFormDialog.value = false
     resetForm()
@@ -399,7 +381,7 @@ watch(() => route.query.search, (val) => {
 }
 
 /* -- 主卡片 -- */
-.library-main-card { margin-top: 4px; min-height: 95vh; }
+.library-main-card { margin-top: 4px; }
 .library-main-card :deep(.el-card__body) { padding: 0 16px 16px; }
 
 /* -- Card Header -- */
@@ -416,7 +398,7 @@ watch(() => route.query.search, (val) => {
 .mode-switch {
   position: relative; display: inline-flex; gap: 0;
   background: var(--y2w-bg-3);
-  padding: 3px; border-radius: var(--y2w-r-sm); margin-left: 12px;
+  padding: 3px; border-radius: var(--y2w-r-sm); margin-left: 0;
 }
 .mode-slider {
   position: absolute; top: 3px; left: 3px;
@@ -434,7 +416,7 @@ watch(() => route.query.search, (val) => {
 .mode-btn {
   position: relative; z-index: 1;
   display: inline-flex; align-items: center; gap: 4px;
-  padding: 4px 12px; font-size: 12px; font-weight: 500;
+  padding: 8px 14px; font-size: 14px; font-weight: 500;
   font-family: var(--y2w-font); color: var(--y2w-text-muted);
   background: transparent; border: none; border-radius: 6px;
   cursor: pointer; transition: color 0.25s var(--y2w-ease); line-height: 1.4;
@@ -518,8 +500,8 @@ watch(() => route.query.search, (val) => {
   background: var(--y2w-overlay-3); padding: 1px 8px; border-radius: 8px;
 }
 
-.card-body { padding: 8px 8px 8px; border-top: 1px solid var(--y2w-border-faint); }
-.card-title { font-size: 13px; font-weight: 600; color: var(--y2w-text); font-family: var(--y2w-font); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-body { padding: 14px; border-top: 1px solid var(--y2w-border-faint); }
+.card-title { font-size: 15px; font-weight: 600; color: var(--y2w-text); font-family: var(--y2w-font); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-desc-row { display: flex; align-items: baseline; gap: 6px; margin-top: 1px; }
 .card-desc { font-size: 11px; color: var(--y2w-text-muted); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .card-owner { font-size: 10px; color: var(--y2w-text-w-30); white-space: nowrap; flex-shrink: 0; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
@@ -528,13 +510,6 @@ watch(() => route.query.search, (val) => {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   background: var(--y2w-overlay-3); color: var(--y2w-text-half); font-size: 14px; font-weight: 600;
 }
-.card-review-tag {
-  position: absolute; top: 6px; left: 6px; font-size: 10px; padding: 1px 8px; border-radius: 8px;
-  background: var(--y2w-overlay-5); color: var(--y2w-text-w-70);
-}
-.card-review-tag.rejected { color: var(--y2w-danger); }
-.card-review-tag.pending { color: var(--y2w-warning); }
-
 .card-actions {
   position: absolute; top: 6px; right: 6px;
   display: flex; gap: 1px; opacity: 0;
@@ -573,18 +548,6 @@ watch(() => route.query.search, (val) => {
 
 .empty-state { text-align: center; color: var(--y2w-text-muted); min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
 .pagination { display: flex; justify-content: center; margin-top: 24px; }
-
-/* AI审核蒙版 */
-.review-overlay {
-  position: absolute; inset: 0; z-index: 10;
-  background: var(--y2w-overlay-7);
-  display: flex; align-items: center; justify-content: center;
-  border-radius: 12px;
-}
-.review-overlay-content { text-align: center; }
-.review-vortex { animation: review-spin 2s linear infinite; margin-bottom: 12px; }
-.review-overlay-text { font-size: 14px; font-weight: 600; color: var(--y2w-green); font-family: var(--y2w-font); }
-@keyframes review-spin { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }
 
 /* 弹窗表单 */
 .doc-form { padding: 32px 0 0; }

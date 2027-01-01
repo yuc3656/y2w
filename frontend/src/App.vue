@@ -4,36 +4,21 @@
     <header v-if="showHeader" class="app-header">
       <div class="header-content">
         <div class="header-left">
-          <div class="logo anim-fade-up" @click="$router.push('/')">
-            <!-- 漩涡图标 -->
-            <svg class="logo-vortex" viewBox="0 0 32 32" width="26" height="26">
-              <defs>
-                <path id="petal" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16" />
-              </defs>
-              <g transform="rotate(-20,16,16)">
-                <use href="#petal" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)" />
-                <use href="#petal" style="fill: var(--y2w-control-off)" opacity="0.55" transform="rotate(300,16,16)" />
-                <use href="#petal" style="fill: var(--y2w-green)" opacity="0.5" transform="rotate(210,16,16)" />
-                <use href="#petal" style="fill: var(--y2w-border-light)" opacity="0.35" transform="rotate(120,16,16)" />
-              </g>
-              <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9" />
-            </svg>
-            <span class="title">
-              <span class="title-char title-y" data-char="y">y</span>
-              <span class="title-char title-2" data-char="2">2</span>
-              <span class="title-char title-w" data-char="w">w</span>
-            </span>
-          </div>
-
+          <router-link class="logo ink-brand" to="/" aria-label="Y2W 首页">
+            <img src="/favicon.svg" width="36" height="36" alt="" />Y2W
+          </router-link>
           <!-- 导航菜单 -->
           <nav class="header-nav">
-            <router-link to="/" class="nav-link" active-class="nav-link--active">
+            <router-link to="/" aria-label="转写" class="nav-link" active-class="nav-link--active">
               <el-icon class="nav-icon"><Compass /></el-icon>
-              <span class="nav-text">转文本</span>
+              <span class="nav-text">转写</span>
             </router-link>
-            <router-link to="/library" class="nav-link" active-class="nav-link--active">
+            <router-link to="/library" aria-label="文集" class="nav-link" active-class="nav-link--active">
               <el-icon class="nav-icon"><Collection /></el-icon>
               <span class="nav-text">文集</span>
+            </router-link>
+            <router-link to="/search" class="nav-link mobile-find" active-class="nav-link--active" aria-label="搜索文档">
+              <el-icon><Search /></el-icon>
             </router-link>
           </nav>
         </div>
@@ -51,7 +36,7 @@
             @click="$router.push('/profile')"
           >认证手机号</button>
           <div class="header-search" :class="{ 'hide-on-mobile': hideSearchOnMobile }">
-            <el-input v-model="globalSearch" placeholder="搜索文档内容..." size="small" clearable class="header-search-input" autocomplete="off" @keyup.enter="doGlobalSearch">
+            <el-input v-model="globalSearch" placeholder="搜索文档、段落或关键词" size="small" clearable class="header-search-input" autocomplete="off" @keyup.enter="doGlobalSearch">
               <template #prefix><el-icon :size="14"><Search /></el-icon></template>
             </el-input>
           </div>
@@ -229,9 +214,6 @@
                   <el-dropdown-item divided command="profile">
                     <el-icon><User /></el-icon>个人主页
                   </el-dropdown-item>
-                  <el-dropdown-item command="reviews">
-                    <el-icon><DocumentChecked /></el-icon>我的审核
-                  </el-dropdown-item>
                   <el-dropdown-item command="logout">
                     <el-icon><SwitchButton /></el-icon>退出登录
                   </el-dropdown-item>
@@ -269,7 +251,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, User, SwitchButton, Search, Compass, Collection, ChatDotRound, Brush, Select, MoreFilled, DocumentChecked } from '@element-plus/icons-vue'
+import { ArrowDown, User, SwitchButton, Search, Compass, Collection, ChatDotRound, Brush, Select, MoreFilled } from '@element-plus/icons-vue'
 import { authState, logout, requireLogin } from './utils/auth'
 import { THEMES, themeState, setTheme } from './utils/theme'
 import { loadCaptchaConfig } from './utils/captcha'
@@ -429,8 +411,6 @@ function chooseTheme(id) {
 async function handleCommand(cmd) {
   if (cmd === 'profile') {
     router.push('/profile')
-  } else if (cmd === 'reviews') {
-    router.push('/reviews')
   } else if (cmd === 'logout') {
     try {
       await ElMessageBox.confirm('确定要退出登录吗？', '退出确认', {
@@ -505,69 +485,6 @@ onUnmounted(() => {
   margin: 0 auto;
 }
 
-.logo {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-  transition: opacity var(--y2w-duration) var(--y2w-ease);
-}
-.logo:hover {
-  opacity: 0.8;
-}
-.logo-vortex {
-  animation: spinSmooth 8s linear infinite;
-}
-
-.title {
-  display: inline-flex;
-  align-items: baseline;
-  font-weight: 800;
-  position: relative;
-}
-.title-char {
-  font-size: 22px;
-  line-height: 1;
-  letter-spacing: -1px;
-  transition: all var(--y2w-duration) var(--y2w-ease);
-  position: relative;
-}
-.title-y {
-  color: var(--y2w-text-w-90);
-  font-size: 26px;
-  z-index: 3;
-  text-shadow: 0 0 20px var(--y2w-green-ring);
-}
-.title-2 {
-  color: var(--y2w-green);
-  font-size: 20px;
-  z-index: 2;
-  margin-left: -4px;
-  margin-top: 2px;
-  opacity: 0.85;
-}
-.title-w {
-  color: var(--y2w-text-w-70);
-  font-size: 18px;
-  z-index: 1;
-  margin-left: -3px;
-  margin-top: 4px;
-  opacity: 0.65;
-}
-.logo:hover .title-y {
-  color: var(--y2w-text-h);
-  text-shadow: 0 0 24px var(--y2w-green-ring-max);
-}
-.logo:hover .title-2 {
-  opacity: 1;
-  text-shadow: 0 0 12px var(--y2w-green-ring);
-}
-.logo:hover .title-w {
-  opacity: 0.85;
-  color: var(--y2w-green-light);
-}
-
-/* 左侧区域：Logo + 导航 */
 .header-left {
   display: flex;
   align-items: center;

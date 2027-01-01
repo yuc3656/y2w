@@ -19,7 +19,6 @@ from app.services.document_service import (
     add_item, list_items, list_reader_items, update_item, delete_item,
     pin_item, update_item_sort,
     bookmark_library, remove_bookmark, list_bookmarks,
-    list_my_reviews, list_pending_reviews, approve_review, reject_review,
     search_completed_tasks, search_libraries,
     download_cover_from_oss,
 )
@@ -74,9 +73,7 @@ def _check_not_guest(user: SysUser):
         raise HTTPException(status_code=403, detail="请注册正式账号后使用文档库功能")
 
 
-def _check_admin_or_top(user: SysUser):
-    if user.user_type not in (UserType.ADMIN, UserType.TOP):
-        raise HTTPException(status_code=403, detail="仅管理员可操作")
+
 
 
 def _is_staff(user: Optional[SysUser]) -> bool:
@@ -127,12 +124,6 @@ def create_library_endpoint(
         cover_data, ext = None, ""
     lib = create_library(db, user.user_no, title, description, is_public, cover_data, ext)
     logger.info(f"文档库创建完成: lib_id={lib.id}")
-    if lib.review_status.value == "pending":
-        return {
-            "library": lib.to_dict(),
-            "review_pending": True,
-            "message": "文档库已创建，正在等待内容审核（审核期间仅自己可见）",
-        }
     return {"library": lib.to_dict(), "message": "文档库创建成功"}
 
 
@@ -423,56 +414,6 @@ def my_bookmarks(
 ):
     logger.info(f"获取收藏列表: page={page}")
     return list_bookmarks(db, user.user_no, page, page_size)
-
-
-# ---------- Review ----------
-
-@router.get("/reviews/my", summary="我发起的审核")
-def my_reviews(
-    page: int = 1, page_size: int = 20,
-    user: SysUser = Depends(get_current_user_dep),
-    db: Session = Depends(get_db),
-):
-    logger.info("获取我发起的审核")
-    return list_my_reviews(db, user.user_no, page, page_size)
-
-
-@router.get("/reviews/pending", summary="待我审批（管理员）")
-def pending_reviews(
-    page: int = 1, page_size: int = 20,
-    user: SysUser = Depends(get_current_user_dep),
-    db: Session = Depends(get_db),
-):
-    logger.info("获取待审批列表")
-    _check_admin_or_top(user)
-    return list_pending_reviews(db, page, page_size)
-
-
-@router.post("/reviews/{review_id}/approve", summary="审核通过")
-def do_approve(
-    review_id: int,
-    user: SysUser = Depends(get_current_user_dep),
-    db: Session = Depends(get_db),
-):
-    logger.info(f"审核通过: review_id={review_id}")
-    _check_admin_or_top(user)
-    approve_review(db, review_id, user.user_no)
-    logger.info(f"审核已通过: review_id={review_id}")
-    return {"message": "已审核通过"}
-
-
-@router.post("/reviews/{review_id}/reject", summary="审核驳回")
-def do_reject(
-    review_id: int,
-    reason: str = Query(..., description="驳回原因"),
-    user: SysUser = Depends(get_current_user_dep),
-    db: Session = Depends(get_db),
-):
-    logger.info(f"审核驳回: review_id={review_id}")
-    _check_admin_or_top(user)
-    reject_review(db, review_id, user.user_no, reason)
-    logger.info(f"审核已驳回: review_id={review_id}")
-    return {"message": "已驳回"}
 
 
 # ---------- Task search ----------

@@ -11,25 +11,25 @@
       这份表要同步改**，否则换肤后会先闪一下旧底色。
       只做两件事：给 <html> 打上 data-theme，并把加载页要用的底色/字色挂成自定义属性。
 
-      **这里的 'graphite' 是 theme.js 里 DEFAULT_THEME 的副本**，改默认主题时两处都要改 ——
+      **这里的 'read' 是 theme.js 里 DEFAULT_THEME 的副本**，改默认主题时两处都要改 ——
       这段必须同步跑完、早于 Vue 挂载，所以没法 import，只能抄一份。
     -->
     <script>
     (function () {
       var BG  = { night: '#000000', graphite: '#1B1D20', read: '#F5F1E8', eyecare: '#E0EAE0', light: '#F7F8FA' };
       var INK = { night: '#FFFFFF', graphite: '#EDF0F2', read: '#1F1B14', eyecare: '#1B241B', light: '#14181D' };
-      var id = 'graphite';
-      try { id = localStorage.getItem('y2w-theme') || 'graphite' } catch (e) { /* 隐私模式 */ }
-      if (!BG[id]) id = 'graphite';
+      var id = 'read';
+      try { id = localStorage.getItem('y2w-theme') || 'read' } catch (e) { /* 隐私模式 */ }
+      if (!BG[id]) id = 'read';
       var el = document.documentElement;
       el.setAttribute('data-theme', id);
       el.style.setProperty('--y2w-boot-bg', BG[id]);
       el.style.setProperty('--y2w-boot-ink', INK[id]);
     })();
     </script>
-    <!-- 搬砖底色 = 默认主题（石墨）的 --y2w-bg，与上面 BG.graphite 是同一个值；
+    <!-- 搬砖底色 = 默认主题（阅读）的 --y2w-bg，与上面 BG.read 是同一个值；
          applyTheme() 之后由 JS 按当前主题改写 -->
-    <meta name="theme-color" content="#1B1D20" />
+    <meta name="theme-color" content="#F5F1E8" />
     <meta name="description" content="Y2W 是免费的在线音视频转文字工具，支持 MP4/MP3/WAV/FLAC 等格式上传、B站视频链接提取，基于 AI 自动生成字幕、智能分段、一键导出。" />
     <meta name="keywords" content="音视频转文字,语音转文字,录音转文字,视频转文字,音频转文本,语音识别,ASR,字幕生成,B站视频转文字,免费语音转写,在线语音转文字" />
     <meta name="robots" content="index, follow" />
@@ -39,10 +39,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://www.ai-y2w.com/" />
     <meta property="og:locale" content="zh_CN" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Cdefs%3E%3Cpath id='petal' d='M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16'/%3E%3C/defs%3E%3Cg transform='rotate(-20,16,16)'%3E%3Cuse href='%23petal' fill='%232ADB5C' opacity='0.9' transform='rotate(30,16,16)'/%3E%3Cuse href='%23petal' fill='%23555555' opacity='0.55' transform='rotate(300,16,16)'/%3E%3Cuse href='%23petal' fill='%232ADB5C' opacity='0.5' transform='rotate(210,16,16)'/%3E%3Cuse href='%23petal' fill='%23444444' opacity='0.35' transform='rotate(120,16,16)'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%232ADB5C' opacity='0.9'/%3E%3C/svg%3E" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="icon" href="/favicon.svg" />
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -70,16 +67,7 @@
     <div id="app">
       <!-- 初始加载动画，Vue 挂载后自动替换 -->
       <div id="app-loader">
-        <svg class="loader-vortex" viewBox="0 0 32 32" width="40" height="40">
-          <defs><path id="lp" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
-          <g transform="rotate(-20,16,16)">
-            <use href="#lp" fill="#2ADB5C" opacity="0.9" transform="rotate(30,16,16)"/>
-            <use href="#lp" fill="#555555" opacity="0.55" transform="rotate(300,16,16)"/>
-            <use href="#lp" fill="#2ADB5C" opacity="0.5" transform="rotate(210,16,16)"/>
-            <use href="#lp" fill="#444444" opacity="0.35" transform="rotate(120,16,16)"/>
-          </g>
-          <circle cx="16" cy="16" r="2.5" fill="#2ADB5C" opacity="0.9"/>
-        </svg>
+        <img src="/favicon.svg" width="42" height="42" alt="" />
         <p class="loader-text">y2w</p>
       </div>
       <style>

@@ -3,6 +3,7 @@ import { installUi } from './ui'
 import './styles/tokens.css'
 import './style.css'
 import App from './App.vue'
+import './styles/river.css'
 import router from './router'
 import { initTheme } from './utils/theme'
 

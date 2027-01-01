@@ -15,10 +15,11 @@
     <template v-if="!deleted">
       <!-- 工具栏 -->
       <div class="toolbar anim-fade-up-d1">
+        <span class="chapter">{{ total }} 篇文档</span>
+        <div class="toolbar-spacer"></div>
         <el-button v-if="isOwner" class="add-btn" @click="openAddDialog">
           <el-icon :size="16"><Plus /></el-icon>添加文档
         </el-button>
-        <div class="toolbar-spacer"></div>
         <el-dropdown v-if="isOwner" @command="sortBy = $event; loadItems()">
           <el-button size="small" class="sort-btn">排序</el-button>
           <template #dropdown>
@@ -33,16 +34,10 @@
 
       <!-- 文档列表 -->
       <div v-if="items.length" class="item-list anim-fade-up-d2">
-        <div v-for="it in items" :key="it.id" class="item-row">
-          <div class="item-cover">
-            <img v-if="it.cover_path" :src="it.cover_path" class="item-cover-img" />
-            <div v-else class="item-cover-default">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3">
-                <path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/>
-              </svg>
-            </div>
-          </div>
-          <div class="item-body" @click="goTask(it)">
+        <div v-for="(it, index) in items" :key="it.id" class="item-row">
+          <img v-if="it.cover_path" :src="it.cover_path" class="item-cover" alt="" loading="lazy" />
+          <span v-else class="item-number" aria-hidden="true">{{ String((page - 1) * pageSize + index + 1).padStart(2, '0') }}</span>
+          <div class="item-body" role="link" tabindex="0" @click="goTask(it)" @keydown.enter="goTask(it)">
             <p class="item-title">
               <span v-if="it.asr_model === 'sensevoice'" class="asr-tag asr-y2w">Y2W</span>
               <span v-else-if="it.asr_model" class="asr-tag asr-doubao">豆包</span>
@@ -90,9 +85,9 @@
     <!-- 添加文档弹窗 -->
     <el-dialog v-model="showAddDialog" title="添加文档" width="800" top="8vh" class="doc-dialog" :show-close="false" :close-on-click-modal="false" :lock-scroll="false">
       <!-- 提交等待蒙版 -->
-      <div v-if="adding" class="review-overlay">
-        <div class="review-overlay-content">
-          <svg class="review-vortex" viewBox="0 0 32 32" width="40" height="40">
+      <div v-if="adding" class="saving-overlay">
+        <div class="saving-overlay-content">
+          <svg class="saving-vortex" viewBox="0 0 32 32" width="40" height="40">
             <defs><path id="rp2" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
             <g transform="rotate(-20,16,16)">
               <use href="#rp2" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)"/>
@@ -102,7 +97,7 @@
             </g>
             <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9"/>
           </svg>
-          <p class="review-overlay-text">处理中，请稍候...</p>
+          <p class="saving-overlay-text">处理中，请稍候...</p>
         </div>
       </div>
       <div class="add-step" v-if="!selectedTask">
@@ -145,7 +140,7 @@
               <label class="cover-upload-label">
                 <input type="file" accept="image/*" @change="onItemCoverChange" ref="itemCoverInput" hidden />
                 <div class="cover-preview item-cover-pv" v-if="itemCoverPreview">
-                  <img :src="itemCoverPreview" class="cover-preview-img" />
+                  <img :src="itemCoverPreview" class="cover-psaving-img" />
                 </div>
                 <div class="cover-placeholder item-cover-ph" v-else>
                   <div class="cover-placeholder-inner">
@@ -188,9 +183,9 @@
 
     <!-- 编辑文档弹窗 -->
     <el-dialog v-model="showEditDialog" title="编辑文档" width="520" top="8vh" class="doc-dialog" :show-close="false" :close-on-click-modal="false" :lock-scroll="false" @closed="resetItemEdit">
-      <div v-if="editing" class="review-overlay">
-        <div class="review-overlay-content">
-          <svg class="review-vortex" viewBox="0 0 32 32" width="40" height="40">
+      <div v-if="editing" class="saving-overlay">
+        <div class="saving-overlay-content">
+          <svg class="saving-vortex" viewBox="0 0 32 32" width="40" height="40">
             <defs><path id="rp3" d="M16,16 C18,8 28,2 31,16 C28,28 18,22 16,16"/></defs>
             <g transform="rotate(-20,16,16)">
               <use href="#rp3" style="fill: var(--y2w-green)" opacity="0.9" transform="rotate(30,16,16)"/>
@@ -200,7 +195,7 @@
             </g>
             <circle cx="16" cy="16" r="2.5" style="fill: var(--y2w-green)" opacity="0.9"/>
           </svg>
-          <p class="review-overlay-text">处理中，请稍候...</p>
+          <p class="saving-overlay-text">处理中，请稍候...</p>
         </div>
       </div>
       <el-form label-position="top" class="doc-form">
@@ -209,7 +204,7 @@
             <label class="cover-upload-label">
               <input type="file" accept="image/*" @change="onEditCoverChange" ref="editCoverInput" hidden />
               <div class="cover-preview item-cover-pv" v-if="editCoverPreview">
-                <img :src="editCoverPreview" class="cover-preview-img" />
+                <img :src="editCoverPreview" class="cover-psaving-img" />
               </div>
               <div class="cover-placeholder item-cover-ph" v-else>
                 <div class="cover-placeholder-inner">
@@ -569,53 +564,25 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
   color: var(--y2w-text-muted) !important;
 }
 
-.item-list { display: flex; flex-direction: column; gap: 8px; }
+.item-list { border-top:1px solid var(--line); }
 .item-row {
-  display: flex; align-items: center; gap: 12px;
-  padding: 10px 12px; border-radius: 10px;
-  background: var(--y2w-bg-2);
-  border: 1px solid var(--y2w-glass-border);
-  transition: all 0.25s ease;
+  display:flex; gap:20px; align-items:center; padding:18px 12px;
+  border-bottom:1px solid var(--line); transition:background .25s;
 }
-.item-row:hover { border-color: var(--y2w-green-muted); background: var(--y2w-green-glow); }
-
-.item-cover {
-  width: 80px; height: 60px; border-radius: 6px; overflow: hidden; flex-shrink: 0;
-  background: linear-gradient(135deg, var(--y2w-green-glow), var(--y2w-grad-dark-2));
+.item-row:hover { background:var(--paper-surface); }
+.item-cover { width:70px; height:54px; border-radius:7px; object-fit:cover; }
+.item-number { min-width:48px; color:var(--brass); font:italic 25px Georgia,serif; text-align:center; }
+.item-body { flex:1; min-width:0; cursor:pointer; }
+.item-title { font-weight:600; font-size:16px; line-height:1.65; overflow-wrap:anywhere; color:var(--y2w-text-h); }
+.item-desc { margin:3px 0; font-size:14px; color:var(--y2w-text); overflow-wrap:anywhere; }
+.item-meta { color:var(--y2w-text-muted); font-size:12px; }
+@media(max-width:640px) {
+  .item-row { padding:14px 0; gap:10px; flex-wrap:wrap; }
+  .item-body { min-width:60%; }
+  .item-number { min-width:32px; font-size:19px; }
+  .item-actions { margin-left:auto; }
+  .item-title { font-size:15px; }
 }
-.item-cover-img { width: 100%; height: 100%; object-fit: cover; }
-.item-cover-default { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--y2w-green); }
-
-.item-body { flex: 1; cursor: pointer; min-width: 0; }
-.item-title { font-size: 13px; font-weight: 600; color: var(--y2w-text); font-family: var(--y2w-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
-.asr-tag {
-  font-size: 10px;
-  padding: 0px 4px;
-  border-radius: 3px;
-  font-weight: 500;
-  flex-shrink: 0;
-}
-.asr-y2w {
-  color: var(--y2w-green);
-  background: var(--y2w-green-surface);
-  border: 1px solid var(--y2w-green-border);
-  box-shadow:
-    inset 0 1px 0 var(--y2w-green-glow-mid),
-    inset 0 -1px 0 var(--y2w-green-glow-faint),
-    0 1px 2px var(--y2w-shadow-soft);
-}
-.asr-doubao {
-  color: var(--y2w-warning);
-  background: var(--y2w-warning-bg-soft);
-  border: 1px solid var(--y2w-warning-border);
-  box-shadow:
-    inset 0 1px 0 var(--y2w-warning-glow-mid),
-    inset 0 -1px 0 var(--y2w-warning-glow-faint),
-    0 1px 2px var(--y2w-shadow-soft);
-}
-.item-desc { font-size: 11px; color: var(--y2w-text-muted); margin-top: 2px; }
-.item-meta { font-size: 10px; color: var(--y2w-text-faint); margin-top: 2px; }
-
 .item-actions { display: flex; gap: 0; flex-shrink: 0; align-items: center; }
 .item-actions > * { margin-left: 6px; }
 .item-actions > :first-child { margin-left: 0; }
@@ -719,7 +686,7 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
 .cover-upload { display: flex; flex-direction: column; gap: 6px; }
 .cover-upload-label { cursor: pointer; display: block; }
 .cover-preview { border-radius: 6px; overflow: hidden; }
-.cover-preview-img { width: 100%; height: 100%; object-fit: cover; }
+.cover-psaving-img { width: 100%; height: 100%; object-fit: cover; }
 .cover-placeholder {
   display: flex; align-items: center; justify-content: center;
   border-radius: 6px; border: 1px dashed var(--y2w-border-stronger);
@@ -735,16 +702,16 @@ onMounted(() => { loadLibrary(); nextTick(() => { document.querySelectorAll('.cl
 .cover-clear:hover { text-decoration: underline; }
 
 /* 提交蒙版 */
-.review-overlay {
+.saving-overlay {
   position: absolute; inset: 0; z-index: 10;
   background: var(--y2w-overlay-7);
   display: flex; align-items: center; justify-content: center;
   border-radius: 12px;
 }
-.review-overlay-content { text-align: center; }
-.review-vortex { animation: review-spin 2s linear infinite; margin-bottom: 12px; }
-.review-overlay-text { font-size: 14px; font-weight: 600; color: var(--y2w-green); font-family: var(--y2w-font); }
-@keyframes review-spin { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }
+.saving-overlay-content { text-align: center; }
+.saving-vortex { animation: saving-spin 2s linear infinite; margin-bottom: 12px; }
+.saving-overlay-text { font-size: 14px; font-weight: 600; color: var(--y2w-green); font-family: var(--y2w-font); }
+@keyframes saving-spin { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }
 
 .item-cover-ph, .item-cover-pv { width: 120px; height: 68px; }
 .item-cover-ph .cover-placeholder-icon { width: 20px; height: 20px; }

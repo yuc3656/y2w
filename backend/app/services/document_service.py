@@ -1,6 +1,5 @@
-"""文档库服务 — 文档库 CRUD + 文档条目管理 + 收藏 + 审核 + 搜索"""
+"""文档库服务 — 文档库 CRUD + 文档条目管理 + 收藏 + 搜索"""
 
-import json
 import logging
 import os
 from datetime import datetime, date
@@ -8,16 +7,15 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 from PIL import Image
-from sqlalchemy import desc, asc, and_
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models.document import (
-    DocLibrary, DocItem, DocBookmark, DocReview,
-    ReviewStatus, ReviewType, TitleType,
+    DocLibrary, DocItem, DocBookmark,
+    ReviewStatus, TitleType,
 )
 from app.models.task import TranscribeTask, TaskStatus
-from app.models.user import SysUser, UserType
+from app.models.user import SysUser
 from app.exceptions import BusinessException
 from app.services.search_jobs import enqueue_search
 
@@ -31,7 +29,6 @@ def search_libraries(db: Session, keyword: str, page: int = 1, page_size: int = 
     like = f"%{keyword}%"
     query = db.query(DocLibrary).filter(
         DocLibrary.is_public == True,
-        DocLibrary.review_status == ReviewStatus.APPROVED,
         DocLibrary.is_deleted == False,
         DocLibrary.doc_count > 0,
     ).filter(
@@ -123,7 +120,6 @@ def create_library(db: Session, user_no: int, title: str, description: str,
     lib = DocLibrary(
         user_no=user_no, title=title, description=description,
         is_public=is_public,
-        review_status=ReviewStatus.APPROVED if not is_public else ReviewStatus.PENDING,
     )
     db.add(lib)
     db.flush()
@@ -134,18 +130,17 @@ def create_library(db: Session, user_no: int, title: str, description: str,
     db.commit()
     db.refresh(lib)
 
-    if is_public:
-        _request_ai_review(db, lib)
     return lib
 
 
 def update_library(db: Session, lib_id: int, user_no: int, **kwargs) -> DocLibrary:
     lib = _get_library(db, lib_id, user_no)
-    changed_to_public = False
     for key in ("title", "description", "is_public"):
         if key in kwargs:
-            if key == "is_public" and kwargs[key] and not lib.is_public:
-                changed_to_public = True
+            if key == "is_public":
+                # 旧数据库有非空兼容列，显式发布后重启或回退也应保留作者的选择。
+                lib.review_status = ReviewStatus.APPROVED
+                lib.review_reason = None
             setattr(lib, key, kwargs[key])
     if "cover_data" in kwargs and kwargs["cover_data"]:
         lib.cover_path = _save_cover(
@@ -155,8 +150,6 @@ def update_library(db: Session, lib_id: int, user_no: int, **kwargs) -> DocLibra
     db.commit()
     db.refresh(lib)
 
-    if changed_to_public:
-        _request_ai_review(db, lib)
     return lib
 
 
@@ -181,11 +174,9 @@ def get_library_detail(
         return {"deleted": True, "library_id": lib_id, "title": lib.title, "message": "该文档库已被作者删除"}
     result = lib.to_dict()
 
-    # 权限：仅公开且审核通过，或属于查看者本人
+    # 权限：公开、本人或有管理权限
     is_owner = viewer_no and lib.user_no == viewer_no
-    if not is_staff and not is_owner and (
-        not lib.is_public or lib.review_status != ReviewStatus.APPROVED
-    ):
+    if not is_staff and not is_owner and not lib.is_public:
         if viewer_no is None:
             raise BusinessException("请登录后访问该文档库", 401)
         raise BusinessException("无权访问该文档库", 403)
@@ -227,7 +218,6 @@ def list_shared_libraries(db: Session, page: int = 1, page_size: int = 20,
                           sort_by: str = "created") -> dict:
     query = db.query(DocLibrary).filter(
         DocLibrary.is_public == True,
-        DocLibrary.review_status == ReviewStatus.APPROVED,
         DocLibrary.is_deleted == False,
         DocLibrary.doc_count > 0,
     )
@@ -304,11 +294,9 @@ def list_items(db: Session, library_id: int, viewer_no: Optional[int] = None,
     if lib.is_deleted:
         raise BusinessException("该文档库已被作者删除", 404)
 
-    # 权限：仅公开且审核通过，或属于查看者本人
+    # 权限：公开、本人或有管理权限
     is_owner = viewer_no and lib.user_no == viewer_no
-    if not is_staff and not is_owner and (
-        not lib.is_public or lib.review_status != ReviewStatus.APPROVED
-    ):
+    if not is_staff and not is_owner and not lib.is_public:
         if viewer_no is None:
             raise BusinessException("请登录后访问该文档库", 401)
         raise BusinessException("无权访问该文档库", 403)
@@ -444,11 +432,7 @@ def bookmark_library(db: Session, library_id: int, user_no: int) -> DocBookmark:
     lib = db.query(DocLibrary).filter(DocLibrary.id == library_id, DocLibrary.is_deleted == False).first()
     if not lib:
         raise BusinessException("文档库不存在", 404)
-    if lib.is_public and lib.review_status == ReviewStatus.APPROVED:
-        pass
-    elif lib.user_no == user_no:
-        pass
-    else:
+    if not lib.is_public and lib.user_no != user_no:
         raise BusinessException("无权收藏该文档库", 403)
 
     existing = db.query(DocBookmark).filter(
@@ -479,168 +463,16 @@ def list_bookmarks(db: Session, user_no: int, page: int = 1, page_size: int = 20
     items = []
     for bm in bookmarks:
         lib = db.query(DocLibrary).filter(DocLibrary.id == bm.library_id).first()
-        if lib and not lib.is_deleted:
+        if lib and not lib.is_deleted and (lib.is_public or lib.user_no == user_no):
             items.append({"bookmark_id": bm.id, **lib.to_dict(), "bookmarked_at": bm.created_at.isoformat()})
         else:
             items.append({
                 "bookmark_id": bm.id, "library_id": bm.library_id,
-                "deleted": True, "title": lib.title if lib else "未知文档库",
-                "message": "该文档库已被作者删除",
+                "deleted": True, "title": "文档库不可用",
+                "message": "该文档库已删除或设为私有",
                 "bookmarked_at": bm.created_at.isoformat(),
             })
     return {"total": total, "page": page, "page_size": page_size, "items": items}
-
-
-# ---------- Review ----------
-
-def _request_ai_review(db: Session, lib: DocLibrary):
-    """触发 AI 内容审核，同步等待结果"""
-    review = DocReview(
-        library_id=lib.id, submitter_no=lib.user_no,
-        review_type=ReviewType.AI, status=ReviewStatus.PENDING,
-    )
-    db.add(review)
-    title, description = lib.title, lib.description
-    db.commit()
-
-    try:
-        from app.config import settings as cfg
-        import httpx
-        llm_cfg = cfg.llm.get_provider_config()
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {llm_cfg.api_key}",
-        }
-        payload = {
-            "model": llm_cfg.model,
-            "messages": [
-                {"role": "system", "content": "你是内容审核助手。只返回JSON，不要有任何其他文字。"},
-                {"role": "user", "content": (
-                    "请审核以下文档库内容是否包含违规信息"
-                    "（政治敏感、色情、暴力、违法、广告/垃圾信息）。\n"
-                    "返回JSON格式：{\"approved\": true/false, \"reason\": \"不通过原因（通过时为空）\"}\n\n"
-                    f"标题：{title}\n描述：{description or '（无）'}"
-                )},
-            ],
-            "temperature": 0.1,
-        }
-        content = ""
-        last_err = None
-        for attempt in range(3):
-            try:
-                with httpx.Client(proxy=None, timeout=30) as client:
-                    resp = client.post(
-                        f"{llm_cfg.api_base}/chat/completions",
-                        json=payload, headers=headers,
-                    )
-                resp.raise_for_status()
-                body = resp.json()
-                content = (body["choices"][0]["message"]["content"] or "").strip()
-                if content:
-                    break
-                logger.warning(f"AI review attempt {attempt+1}: empty response")
-            except Exception as retry_err:
-                last_err = retry_err
-                logger.warning(f"AI review attempt {attempt+1} failed: {retry_err}")
-        if not content:
-            raise ValueError(f"AI审核3次均返回空内容" + (f"，最后错误: {last_err}" if last_err else ""))
-        # Strip markdown code fences if present
-        if content.startswith("```"):
-            content = content.split("\n", 1)[-1].rsplit("```", 1)[0]
-        result = json.loads(content)
-        approved = result.get("approved", True)
-        reason = result.get("reason", "")
-
-        if approved:
-            lib.review_status = ReviewStatus.APPROVED
-            review.status = ReviewStatus.APPROVED
-            review.review_type = ReviewType.AI
-        else:
-            lib.review_status = ReviewStatus.REJECTED
-            lib.review_reason = reason
-            review.status = ReviewStatus.REJECTED
-            review.reason = reason
-            review.review_type = ReviewType.AI
-        enqueue_search(db, "library", lib.id)
-        db.commit()
-    except Exception as e:
-        logger.error(f"AI review failed for library {lib.id}: {e}")
-        # AI 异常则保持 pending，管理员手动处理
-        lib.review_status = ReviewStatus.PENDING
-        review.status = ReviewStatus.PENDING
-        review.reason = f"AI审核异常：{str(e)[:200]}"
-        enqueue_search(db, "library", lib.id)
-        db.commit()
-
-
-def list_my_reviews(db: Session, user_no: int, page: int = 1, page_size: int = 20) -> dict:
-    query = db.query(DocReview).filter(DocReview.submitter_no == user_no)
-    query = query.order_by(DocReview.created_at.desc())
-    total = query.count()
-    reviews = query.offset((page - 1) * page_size).limit(page_size).all()
-
-    items = []
-    for r in reviews:
-        lib = db.query(DocLibrary).filter(DocLibrary.id == r.library_id).first()
-        entry = r.to_dict()
-        entry["library_title"] = lib.title if lib else "（已删除）"
-        items.append(entry)
-    return {"total": total, "page": page, "page_size": page_size, "items": items}
-
-
-def list_pending_reviews(db: Session, page: int = 1, page_size: int = 20) -> dict:
-    query = db.query(DocReview).filter(
-        DocReview.status != ReviewStatus.APPROVED,
-    )
-    query = query.order_by(DocReview.created_at.desc())
-    total = query.count()
-    reviews = query.offset((page - 1) * page_size).limit(page_size).all()
-
-    items = []
-    for r in reviews:
-        lib = db.query(DocLibrary).filter(DocLibrary.id == r.library_id).first()
-        submitter = db.query(SysUser).filter(SysUser.user_no == r.submitter_no).first()
-        entry = r.to_dict()
-        entry["library_title"] = lib.title if lib else "（已删除）"
-        entry["library_description"] = lib.description if lib else ""
-        entry["submitter_name"] = submitter.username if submitter else ""
-        items.append(entry)
-    return {"total": total, "page": page, "page_size": page_size, "items": items}
-
-
-def approve_review(db: Session, review_id: int, reviewer_no: int) -> DocReview:
-    review = db.query(DocReview).filter(DocReview.id == review_id).first()
-    if not review:
-        raise BusinessException("审核记录不存在", 404)
-    review.status = ReviewStatus.APPROVED
-    review.review_type = ReviewType.MANUAL
-    review.reviewer_no = reviewer_no
-
-    lib = db.query(DocLibrary).filter(DocLibrary.id == review.library_id).first()
-    if lib:
-        lib.review_status = ReviewStatus.APPROVED
-        lib.review_reason = None
-        enqueue_search(db, "library", lib.id)
-    db.commit()
-    return review
-
-
-def reject_review(db: Session, review_id: int, reviewer_no: int, reason: str) -> DocReview:
-    review = db.query(DocReview).filter(DocReview.id == review_id).first()
-    if not review:
-        raise BusinessException("审核记录不存在", 404)
-    review.status = ReviewStatus.REJECTED
-    review.review_type = ReviewType.MANUAL
-    review.reviewer_no = reviewer_no
-    review.reason = reason
-
-    lib = db.query(DocLibrary).filter(DocLibrary.id == review.library_id).first()
-    if lib:
-        lib.review_status = ReviewStatus.REJECTED
-        lib.review_reason = reason
-        enqueue_search(db, "library", lib.id)
-    db.commit()
-    return review
 
 
 def search_completed_tasks(db: Session, user_no: int, keyword: str = "",
