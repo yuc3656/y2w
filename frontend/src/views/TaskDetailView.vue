@@ -116,7 +116,7 @@
                 阅读模式
               </button>
             </div>
-            <article class="transcript-prose">
+            <article class="transcript-prose" :class="{ 'is-indented': optimizedCharCount }">
               <p v-for="(paragraph, index) in optimizedParagraphs" :key="index">{{ paragraph }}</p>
             </article>
             <small v-if="optimizedCharCount" class="text-meta">{{ optimizedCharCount.toLocaleString() }} 字</small>
@@ -201,6 +201,7 @@
       v-model:open="noteReadingOpen"
       :title="readingDoc.title"
       :content="readingDoc.content"
+      :indent-paragraphs="readingDoc.kind === 'optimized'"
     />
   </div>
 </template>
@@ -791,6 +792,7 @@ onUnmounted(() => {
   line-height:var(--y2w-prose-leading);
 }
 .transcript-prose p { white-space:pre-wrap; text-wrap:pretty }
+.transcript-prose.is-indented > p { text-indent:2em }
 .transcript-prose p + p { margin-top:var(--y2w-prose-gap) }
 .text-meta { display:block; color:var(--y2w-text-muted); text-align:right }
 .speech-line { display:flex; gap:30px; padding:15px 0; line-height:1.8; border-bottom:1px solid var(--line) }

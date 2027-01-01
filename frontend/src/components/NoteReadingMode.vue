@@ -4,6 +4,7 @@
       v-if="open"
       class="note-reading"
       :class="[
+        { 'is-indented': indentParagraphs },
         `is-align-${noteReadingState.align}`,
         `is-width-${noteReadingState.width}`,
       ]"
@@ -219,6 +220,7 @@ import {
 
 const props = defineProps({
   open: { type: Boolean, default: false },
+  indentParagraphs: Boolean,
   title: { type: String, default: '' },
   content: { type: String, default: '' },
 })
@@ -661,6 +663,10 @@ defineExpose({ getCatalogContext })
 /* 段落级对齐。**不能**写成 `.md-editor-preview { text-align: … }` ——
    text-align 会继承，代码块、表格单元格、mermaid 里的文本都会跟着变，
    代码块尤其难看。这里只点名块级文本元素，代码/表格/图表完全不受影响。 */
+.note-reading.is-indented.is-align-left :deep(.md-editor-preview > p) {
+  text-indent: 2em;
+}
+
 .note-reading.is-align-center :deep(.md-editor-preview :is(p, h1, h2, h3, h4, h5, h6, blockquote, li, figcaption)) {
   text-align: center;
 }

@@ -212,6 +212,8 @@ test('转写正文按空行分段，保留句内换行，阅读模式沿用中�
     const s = getComputedStyle(el)
     return [s.fontFamily, s.fontSize, s.lineHeight, s.letterSpacing]
   })
+  const indents = paragraphs => paragraphs.evaluateAll(nodes => nodes.map(el => getComputedStyle(el).textIndent))
+  assert.deepEqual(await indents(article.locator('p')), ['36px', '36px'])
   const initial = await measure(article)
   assert.match(initial[0], /Noto SC UI/)
   await page.locator('.text-content:visible [title*=阅读模式]').click()
@@ -220,8 +222,17 @@ test('转写正文按空行分段，保留句内换行，阅读模式沿用中�
   assert.deepEqual(await measure(reading), initial)
   await page.locator('.nr-btn-font').last().click()
   assert.equal((await measure(reading))[1], '20px')
+  assert.deepEqual(await indents(reading), ['40px'])
+  await page.getByTitle('段落对齐：居中').click()
+  assert.deepEqual(await indents(reading), ['0px'])
+  await page.getByTitle('段落对齐：靠左').click()
   await page.keyboard.press('Escape')
   assert.deepEqual(await measure(article), initial)
+  await page.getByRole('button', { name: '原始转写', exact: true }).click()
+  assert.deepEqual(await indents(article.locator('p')), ['0px'])
+  await page.locator('.text-content:visible [title*=阅读模式]').click()
+  await reading.waitFor()
+  assert.deepEqual(await indents(reading), ['0px'])
 })
 
 test('重新生成只轮询状态，慢响应不叠加，临时错误后取一次新正文', async t => {
