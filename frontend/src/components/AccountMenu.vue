@@ -12,11 +12,11 @@
         @click="toggle" @keydown.down.prevent="openKeyboard"
       >
         <span class="quota-avatar" :class="tone">
-          <svg v-if="quota" class="quota-ring" viewBox="0 0 44 44" aria-hidden="true">
-            <circle class="ring-track" cx="22" cy="22" r="20" />
-            <circle v-if="percent > 0" class="ring-progress" cx="22" cy="22" r="20"
+          <svg v-if="quota" class="quota-ring" viewBox="0 0 32 32" aria-hidden="true">
+            <circle class="ring-track" cx="16" cy="16" r="13" />
+            <circle v-if="percent > 0" class="ring-progress" cx="16" cy="16" r="13"
               pathLength="100" stroke-dasharray="100" :stroke-dashoffset="100 - percent"
-              transform="rotate(-90 22 22)" />
+              transform="rotate(-90 16 16)" />
           </svg>
           <span class="account-seal">{{ Array.from(name)[0] }}</span>
         </span>
@@ -212,7 +212,7 @@ onUnmounted(() => {
 <style scoped>
 .user-trigger {
   display:flex; align-items:center; gap:8px; border:0; background:none; cursor:pointer;
-  min-height:44px; color:var(--y2w-text); border-radius:24px;
+  min-width:44px; min-height:44px; justify-content:center; color:var(--y2w-text); border-radius:24px;
 }
 .user-trigger > .el-icon { font-size:13px; color:var(--y2w-text-muted); transition:transform .22s }
 .user-trigger[aria-expanded=true] > .el-icon { transform:rotate(180deg) }
@@ -223,26 +223,26 @@ onUnmounted(() => {
 .quota-avatar, .quota-summary { --meter:var(--y2w-green) }
 .low { --meter:var(--y2w-warning-2) }
 .critical { --meter:var(--y2w-danger-2) }
+/* 触控区留在按钮上。环与首字共用头像底色，外侧不再占位。 */
 .quota-avatar {
-  position:relative; display:grid; place-items:center; width:44px; height:44px;
-  flex:none; border-radius:50%; transition:box-shadow .25s;
+  position:relative; display:grid; place-items:center; width:32px; height:32px;
+  flex:none; border-radius:50%; background:var(--meter); color:var(--y2w-on-green);
+  font:600 14px/1 var(--y2w-font);
 }
-.user-trigger:is(:hover,[aria-expanded=true]) .quota-avatar { box-shadow:0 0 0 4px var(--y2w-green-glow) }
-.account-seal {
-  display:grid; place-items:center; width:32px; height:32px; border-radius:50%;
-  background:var(--y2w-green); color:var(--y2w-on-green); font:650 15px/1 var(--y2w-font);
+.quota-ring {
+  position:absolute; inset:0; width:100%; height:100%; fill:none;
+  stroke:currentColor; stroke-width:1.5; pointer-events:none;
 }
-.quota-ring { position:absolute; inset:0; width:100%; height:100%; fill:none; stroke-width:2.6 }
-.ring-track { stroke:color-mix(in srgb,var(--meter) 20%,transparent) }
-.ring-progress { stroke:var(--meter); stroke-linecap:round }
+.ring-track { opacity:.18 }
+.ring-progress { opacity:.86; stroke-linecap:round }
+.user-trigger:is(:hover,[aria-expanded=true]) .ring-progress { opacity:1 }
 @media (max-width:1130px) {
   .user-name { display:none }
   .user-trigger { gap:3px }
 }
-@media (max-width:800px) {
+@media (max-width:800px), (max-width:1024px) and (max-height:500px) {
   .user-trigger > .el-icon { display:none }
-  .account-seal { width:28px; height:28px; font-size:14px }
-  .quota-ring { width:40px; height:40px; inset:2px }
+  .quota-avatar { width:26px; height:26px; font-size:12px }
 }
 :global(.el-popper.el-popover.account-popover) {
   max-width:calc(100vw - 22px); padding:0; overflow:hidden;
@@ -286,7 +286,8 @@ onUnmounted(() => {
 .dropdown-links :is(a,button) { min-height:36px; justify-content:center; gap:5px }
 .dropdown-links :is(a,button):hover { color:var(--y2w-green) }
 @media (prefers-reduced-motion:no-preference) {
-  .ring-progress { transition:stroke-dashoffset .45s ease,stroke .25s }
+  .quota-avatar { transition:background .25s }
+  .ring-progress { transition:stroke-dashoffset .45s ease,opacity .2s }
   .quota-track span { transition:width .45s ease }
 }
 </style>
