@@ -15,6 +15,19 @@
               <el-icon class="nav-icon"><Collection /></el-icon>
               <span class="nav-text">文集</span>
             </router-link>
+            <a class="hub-link" :href="hubUrl" aria-label="CreateHubs 作品展厅（新标签页打开）"
+              target="_blank" rel="noopener noreferrer">
+              <svg width="22" height="22" viewBox="0 0 40 40" fill="currentColor" aria-hidden="true">
+                <path v-for="n in 16" :key="n" :transform="`rotate(${n * 22.5} 20 20)`"
+                  d="M19.5 14.6C18.2 10.1 14.4 4.3 11 2.8L16.4 1C19.4 4.5 21.2 10.5 21 14.5Z" />
+              </svg>
+              <span class="hub-hint" aria-hidden="true">
+                <b>CreateHubs</b> 作品展厅
+                <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                  <path d="M4 16 16 4M5 4h11v11" />
+                </svg>
+              </span>
+            </a>
             <router-link to="/search" class="nav-link mobile-find" active-class="nav-link--active" aria-label="搜索文档">
               <el-icon><Search /></el-icon>
             </router-link>
@@ -318,6 +331,10 @@ watch(
 function goLogin() {
   router.push({ name: 'Login', query: { redirect: route.fullPath } })
 }
+
+const hubUrl = ['127.0.0.1', 'localhost'].includes(location.hostname) && location.port === '3000'
+  ? 'http://' + location.hostname + ':5000/?from=y2w'
+  : 'https://private.ai-y2w.com/?from=y2w'
 
 const showHeader = computed(() => route.name !== 'Login')
 // 助手指需要登录用户（游客也算登录），登录页不显示

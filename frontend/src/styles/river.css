@@ -41,6 +41,32 @@ body .app-header {
   border-bottom-color:var(--line);
 }
 .app-header .header-content { max-width:var(--river-width) }
+.hub-link {
+  position:relative; display:inline-grid; place-items:center; flex:none;
+  width:40px; height:40px; margin-left:3px; border-radius:50%;
+  color:var(--brass); transition:color .2s, background .25s;
+}
+.hub-link > svg { transition:transform .6s cubic-bezier(.2,.7,.25,1) }
+.hub-hint {
+  position:absolute; left:50%; top:calc(100% + 8px); display:flex; align-items:center;
+  gap:6px; width:max-content; padding:8px 12px; font-size:12px; white-space:nowrap;
+  background:var(--y2w-bg-card); border:1px solid var(--line); border-radius:10px;
+  color:var(--y2w-text); box-shadow:0 6px 24px var(--y2w-shadow-soft);
+  pointer-events:none; opacity:0; visibility:hidden; transform:translate(-50%,-4px);
+  transition:opacity .18s, transform .18s, visibility .18s;
+}
+.hub-hint b { font:600 13px 'Segoe UI',sans-serif; color:var(--y2w-text-h) }
+.hub-hint svg { color:var(--brass) }
+.hub-link:is(:hover,:focus-visible) { color:var(--y2w-green); background:var(--y2w-green-surface) }
+.hub-link:is(:hover,:focus-visible) > svg { transform:rotate(45deg) }
+.hub-link:focus-visible .hub-hint { visibility:visible; opacity:1; transform:translate(-50%,0) }
+@media (hover:hover) {
+  .hub-link:hover .hub-hint { visibility:visible; opacity:1; transform:translate(-50%,0); transition-delay:.12s }
+}
+@media (max-width:640px) {
+  .hub-link { width:32px; height:38px; margin-left:0 }
+  .hub-link > svg { width:19px; height:19px }
+}
 .app-header .login-trigger,.login-card .submit-btn,.home-view .start-btn {
   background:var(--y2w-green); border:1px solid transparent; border-radius:10px;
   color:var(--y2w-on-green,var(--y2w-bg)); box-shadow:none; cursor:pointer;
@@ -107,19 +133,6 @@ html[data-theme=graphite] .home-view .river-hero::before {
   50% { opacity:.85 }
   100% { transform:translate(12px,-23px) }
 }
-.hub-link {
-  display:inline-flex; gap:6px; align-items:center; margin-top:23px; padding:0 14px 0 11px; min-height:37px;
-  font-size:12px; color:var(--y2w-text-h); border-radius:99px; text-decoration:none;
-  border:1px solid color-mix(in srgb,var(--brass) 42%,transparent);
-  background:color-mix(in srgb,var(--paper-surface) 70%,transparent); backdrop-filter:blur(10px);
-  transition:background .25s,border-color .25s,box-shadow .25s;
-}
-.hub-link b { font:650 13px/1.2 'Segoe UI',sans-serif; letter-spacing:-.035em }
-.hub-link svg:first-child { width:19px; color:var(--brass); transition:transform .65s }
-.hub-link svg:last-child { width:13px; margin-left:3px; transition:transform .25s }
-.hub-link:hover { background:var(--paper-surface); border-color:var(--brass); box-shadow:var(--river-shadow) }
-.hub-link:hover svg:first-child { transform:rotate(45deg) }
-.hub-link:hover svg:last-child { transform:translate(1px,-1px) }
 @keyframes river-arrive { from { opacity:0;transform:translateY(8px) } }
 .chapter { font-size:13px; font-weight:600; letter-spacing:.22em; color:var(--brass); display:flex; align-items:center; gap:14px }
 .chapter::before { content:''; width:38px; height:1px; background:currentColor }
@@ -283,12 +296,12 @@ a.smart-title:hover { color:var(--y2w-green) }
 .visibility-note { color:var(--y2w-text-muted); font-size:12px; line-height:1.6; margin-left:6px }
 @media (max-width: 940px) {
   .river-sub { max-width:310px; font-size:14px }
+  .river-sub span { display:inline-block }
   .river-hero::before { background-position:58% center }
 }
 @media (max-width: 640px) {
   body .app-main:not(.app-main--full) { padding:16px 14px 54px }
   .river-hero { height:264px; align-items:flex-start; padding-top:32px }
-  .hub-link { margin-top:14px; min-height:34px }
   .river-copy h1 { font-size:clamp(27px,7.7vw,38px); margin:10px 0 }
   .chapter { font-size:11px; gap:8px }
   .chapter::before { width:22px }
@@ -321,7 +334,7 @@ a.smart-title:hover { color:var(--y2w-green) }
 .app-header .header-right { gap:16px }
 .app-header .quota-battery { padding:8px 0 }
 .app-header .nav-link--active { color:var(--y2w-green) }
-.app-header .nav-link { align-items:center; justify-content:center; gap:8px }
+.app-header .nav-link { align-items:center; justify-content:center; gap:8px; white-space:nowrap }
 .app-header .header-search .el-input__wrapper { border-radius:10px!important }
 @media(min-width:801px) {
   .app-header .nav-link:not(.mobile-find) { display:inline-flex }
@@ -333,6 +346,14 @@ a.smart-title:hover { color:var(--y2w-green) }
   .app-header .header-nav { margin-left:18px }
   .app-header .user-name { display:none }
 }
+@media(min-width:641px) and (max-width:900px) {
+  .app-header .ink-brand { --mark:36px }
+  .app-header .header-nav { margin-left:14px }
+  .app-header .nav-link { padding-inline:10px }
+  .app-header .header-search { width:clamp(144px,19vw,170px) }
+  .app-header .finder-shortcut { display:none }
+  .app-header .user-name { display:none }
+}
 @media(max-width:800px) {
   .app-header .header-right { gap:10px; margin-left:6px }
   .app-header .header-actions-toggle { margin-left:0 }
@@ -341,6 +362,8 @@ a.smart-title:hover { color:var(--y2w-green) }
 }
 @media(max-width:640px) {
   body .app-header { min-height:54px }
+  .app-header .header-search { display:none }
+  .app-header .login-trigger { white-space:nowrap; padding-inline:9px }
   .app-header .user-trigger > .el-icon { display:none }
   .app-header .nav-link .nav-icon { width:18px; height:18px }
   .app-header .nav-link--active::after { left:8px; right:8px }

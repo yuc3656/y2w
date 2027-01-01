@@ -643,3 +643,28 @@ test('首页展示飞鸟和连笔字标，窄屏保留可用的主页入口', as
   assert.equal((await signature())[2], 'none')
   await brand.click({ trial: true })
 })
+
+test('CreateHubs 只在文集右侧显示，键盘可识别并在新标签页打开', async t => {
+  const page = await openPage(t, '/', url => {
+    if (url.pathname === '/api/auth/me') return { status: 401, json: {} }
+  })
+  const hub = page.getByRole('link', { name: /CreateHubs 作品展厅/ })
+  await hub.waitFor()
+  assert.equal(await hub.count(), 1)
+  assert.equal(await page.locator('.header-nav a[href="/library"] + .hub-link').count(), 1)
+  assert.equal(await hub.getAttribute('href'), 'https://private.ai-y2w.com/?from=y2w')
+  assert.equal(await hub.getAttribute('target'), '_blank')
+  assert.match(await hub.getAttribute('rel'), /noopener/)
+  await page.getByRole('link', { name: '文集', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await hub.locator('.hub-hint').waitFor()
+  for (const width of [801, 641, 390, 376, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await hub.click({ trial: true })
+    const fits = await page.locator('.login-trigger').evaluate(button => {
+      const box = button.getBoundingClientRect()
+      return box.right <= innerWidth && box.height < 40
+    })
+    assert.ok(fits, '登录入口在 ' + width + 'px 宽度下应完整显示')
+  }
+})
