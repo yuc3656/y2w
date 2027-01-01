@@ -52,7 +52,7 @@ async function openPage(t, routePath, respond) {
       const result = await respond(url, req)
       return route.fulfill(result ?? { json: fixtures[url.pathname] ?? {} })
     }
-    const file = url.pathname.startsWith('/assets/') || ['/favicon.svg', '/signature.css', '/wordmark.svg', '/river-voice.webp', '/river-moon.webp', '/river-dawn.webp', '/river-serif.woff2'].includes(url.pathname)
+    const file = url.pathname.startsWith('/assets/') || ['/favicon.svg', '/signature.css', '/manrope-latin.woff2', '/river-voice.webp', '/river-moon.webp', '/river-dawn.webp', '/river-serif.woff2'].includes(url.pathname)
       ? url.pathname : 'index.html'
     if (/\.(js|css)$/.test(file)) pageAssets.get(page).add(file)
     return route.fulfill({ path: path.join(dist, file) })
@@ -648,28 +648,34 @@ test('斜杠聚焦搜索，在转写输入中保留原按键', async t => {
   assert.equal(await page.locator('.url-input input').inputValue(), '/')
 })
 
-test('首页展示飞鸟和连笔字标，窄屏保留可用的主页入口', async t => {
+test('首页使用 Manrope 字标，导航区分当前栏目，窄屏保留主页入口', async t => {
   const page = await openPage(t, '/', () => {})
   const brand = page.getByRole('link', { name: 'Y2W 首页' })
   await brand.waitFor()
   const signature = () => brand.evaluate(el => {
     const symbol = getComputedStyle(el, '::before')
     const letters = getComputedStyle(el, '::after')
-    return [symbol.backgroundImage, letters.maskImage, letters.display]
+    return [symbol.backgroundImage, letters.content, letters.display]
   })
   const [icon, wordmark, display] = await signature()
   assert.match(icon, /favicon\.svg/)
-  assert.match(wordmark, /wordmark\.svg/)
+  assert.equal(wordmark, '"y2w"')
   assert.notEqual(display, 'none')
   assert.equal(await brand.getAttribute('href'), '/')
   assert.equal(await page.locator('link[rel=icon]').getAttribute('href'), '/favicon.svg?flight')
-  await page.evaluate(async () => {
-    for (const src of ['/favicon.svg?flight', '/wordmark.svg']) {
-      const img = new Image()
-      img.src = src
-      await img.decode()
-    }
+  const fonts = await page.evaluate(async () => {
+    const img = new Image()
+    img.src = '/favicon.svg?flight'
+    await img.decode()
+    const faces = await document.fonts.load('800 24px "Manrope Variable"', 'y2w')
+    return faces.map(face => face.status)
   })
+  assert.deepEqual(fonts, ['loaded'])
+  const nav = await page.locator('.nav-text').evaluateAll(items => items.map(item => {
+    const style = getComputedStyle(item)
+    return [style.fontSize, style.fontWeight, style.letterSpacing]
+  }))
+  assert.deepEqual(nav, [['15px', '600', '0.75px'], ['15px', '400', '0.75px']])
   await page.setViewportSize({ width: 320, height: 720 })
   assert.equal((await signature())[2], 'none')
   await brand.click({ trial: true })

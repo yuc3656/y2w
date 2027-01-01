@@ -179,7 +179,7 @@
   --y2w-scrollbar-thumb-hover: rgba(242, 193, 126, 0.12);
 
   /* -- 排版 ------------------------------------------------------------------ */
-  --y2w-font:           'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --y2w-font:           var(--interface-font, sans-serif);
   --y2w-font-mono:      'DM Mono', ui-monospace, Consolas, monospace;
   --y2w-font-size:      14px;
   --y2w-line-height:    1.6;

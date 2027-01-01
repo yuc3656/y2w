@@ -26,6 +26,10 @@ button {
   appearance: none;
 }
 
+button, input, select, textarea {
+  font-family: inherit;
+}
+
 html {
   background: var(--y2w-bg);
   scroll-behavior: smooth;
@@ -44,8 +48,6 @@ body {
   line-height: var(--y2w-line-height);
   font-size: var(--y2w-font-size);
   letter-spacing: var(--y2w-letter-spacing);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
   scrollbar-gutter: stable;
 }

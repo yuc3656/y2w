@@ -1,27 +1,36 @@
+/* Manrope Latin variable, @fontsource-variable/manrope 6.0.0 (see manrope-OFL.txt). */
+@font-face {
+  font-family: 'Manrope Variable';
+  src: url('./manrope-latin.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+:root {
+  --interface-font: 'Manrope Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+}
+
 /* Keep the symbol and lettering in proportion wherever the signature is used. */
 .ink-brand {
-  --mark: 43px;
+  --mark: 39px;
   display: inline-flex;
   flex: none;
   width: max-content;
   align-items: center;
-  gap: calc(var(--mark) * .19);
+  gap: calc(var(--mark) * .18);
   color: var(--y2w-text-h, var(--y2w-boot-ink, #312722));
   text-decoration: none;
 }
-.ink-brand::before, .ink-brand::after { content: ""; display: block }
 .ink-brand::before {
+  content: "";
   width: var(--mark);
   height: var(--mark);
   background: url("./favicon.svg?flight") center / contain no-repeat;
 }
 .ink-brand::after {
-  width: calc(var(--mark) * 1.72);
-  aspect-ratio: 100 / 48;
-  background: currentColor;
-  -webkit-mask: url("./wordmark.svg") center / contain no-repeat;
-  mask: url("./wordmark.svg") center / contain no-repeat;
-  transform: translateY(2%);
+  content: 'y2w';
+  font: 800 calc(var(--mark) * .72)/1 var(--interface-font);
+  letter-spacing: -.055em;
+  padding-bottom: .08em;
 }
 .ink-brand:hover { color: var(--y2w-green, #904a28) }
 @media (prefers-reduced-motion: no-preference) {

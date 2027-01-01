@@ -31,7 +31,7 @@ body::before { background:none }
 #app-layout .doc-detail-view { max-width:1120px }
 #app-layout .doc-detail-view .el-page-header__content { min-width:0; line-height:1.5; overflow-wrap:anywhere }
 #app-layout .doc-detail-view .el-page-header__left { white-space:normal; min-width:0 }
-#app-layout .feedback-page-head h1 { font:650 26px/1.45 var(--y2w-serif) }
+#app-layout .feedback-page-head h1 { font:700 24px/1.45 var(--y2w-font) }
 #app-layout :is(.history-view,.search-results-view,.profile-page) { max-width:1120px; margin-inline:auto }
 
 body .app-header {
@@ -55,7 +55,7 @@ body .app-header {
   pointer-events:none; opacity:0; visibility:hidden; transform:translate(-50%,-4px);
   transition:opacity .18s, transform .18s, visibility .18s;
 }
-.hub-hint b { font:600 13px 'Segoe UI',sans-serif; color:var(--y2w-text-h) }
+.hub-hint b { font:800 13px var(--y2w-font); letter-spacing:-.045em; color:var(--y2w-text-h) }
 .hub-hint svg { color:var(--brass) }
 .hub-link:is(:hover,:focus-visible) { color:var(--y2w-green); background:var(--y2w-green-surface) }
 .hub-link:is(:hover,:focus-visible) > svg { transform:rotate(45deg) }
@@ -76,13 +76,12 @@ body .app-header {
   background:var(--y2w-green); color:var(--y2w-on-green,var(--y2w-bg));
   filter:brightness(1.08); transform:translateY(-2px); box-shadow:var(--river-shadow);
 }
-.app-header .nav-link--active::after { background:var(--y2w-green); box-shadow:none; filter:none; height:2px }
 .app-header .header-search .el-input__wrapper {
   box-shadow:none!important; border-color:var(--line)!important; background:var(--y2w-bg-2)!important;
 }
 @media (min-width: 901px) {
   body .app-header { min-height:72px }
-  .app-header .nav-link { font-size:15px; padding:10px 16px }
+  .app-header .nav-link { font-size:15px; line-height:1.6; padding:10px 20px }
   .app-header .header-search { width:clamp(182px,19vw,280px) }
   .app-header .header-search .el-input__wrapper { padding:5px 15px!important }
   .app-header .login-trigger { padding:9px 20px; font-size:14px }
@@ -96,7 +95,7 @@ body .app-main:not(.app-main--full) { max-width:1400px; padding:26px 24px 60px }
 }
 #app-layout .el-card__header { background:none!important; border-bottom-color:var(--line)!important }
 #app-layout :is(.page-title,.hero-copy h1,.river-title) {
-  font:650 24px/1.4 var(--y2w-serif); letter-spacing:.045em; color:var(--y2w-text-h);
+  font:700 23px/1.4 var(--y2w-font); letter-spacing:.025em; color:var(--y2w-text-h);
 }
 #app-layout :is(.page-title,.hero-copy h1) { font-size:clamp(18px,2.1vw,26px) }
 :where(button,a,[role="link"]):focus-visible { outline:2px solid var(--y2w-green); outline-offset:3px }
@@ -166,14 +165,14 @@ html[data-theme=graphite] .home-view .river-hero::before {
   padding:6px 0; border:0; background:transparent; cursor:pointer; white-space:nowrap;
   transition:color .22s,background .22s;
 }
-.ink-tabs button { font-size:16px; padding:18px 0; position:relative }
+.ink-tabs button { font-size:16px; letter-spacing:.04em; font-weight:400; padding:18px 0; position:relative }
 .ink-tabs button::after {
   content:''; position:absolute; left:0; bottom:-1px; width:100%; height:2px;
   background:currentColor; transform:scaleX(0); transition:transform .28s;
 }
 .ink-tabs button:is([aria-pressed=true],.active)::after { transform:scaleX(1) }
 .ink-tabs button:is([aria-pressed=true],.active),.ink-tabs button:hover,.quiet-action:hover,.url-input button:hover { color:var(--y2w-green) }
-.ink-tabs button:is([aria-pressed=true],.active) { font-weight:650 }
+.ink-tabs button:is([aria-pressed=true],.active) { font-weight:600 }
 .ink-tabs .el-icon { font-size:19px }
 .composer .engine { width:270px }
 .composer .engine .el-select__wrapper {
@@ -216,8 +215,8 @@ html[data-theme=graphite] .home-view .river-hero::before {
 .composer .el-upload-dragger small { display:block; color:var(--y2w-text-muted); font-size:12px; margin-top:4px }
 .jobs { margin-top:44px }
 .section-heading { gap:22px; padding-bottom:16px; border-bottom:1px solid var(--line) }
-.section-heading h2 { font:650 25px/1.5 var(--y2w-serif); color:var(--y2w-text-h); margin-right:auto; letter-spacing:.045em }
-.section-heading h2 small { font:italic 18px Georgia,serif; color:var(--brass); margin-left:6px }
+.section-heading h2 { font:700 22px/1.5 var(--y2w-font); color:var(--y2w-text-h); margin-right:auto; letter-spacing:.025em }
+.section-heading h2 small { font:650 16px var(--y2w-font); color:var(--brass); margin-left:6px }
 .section-heading a { text-decoration:none }
 .quiet-action .el-icon { font-size:16px }
 .empty-jobs,.job-message { padding:36px 4px; display:flex; gap:12px; align-items:center; color:var(--y2w-text-muted); font-size:14px }
@@ -330,15 +329,15 @@ a.smart-title:hover { color:var(--y2w-green) }
   padding:8px; height:36px; gap:6px; border-radius:9px;
 }
 .app-header .header-actions button .el-icon { font-size:18px }
+.app-header .header-actions :is(.theme-label,.feedback-label,.history-header-btn span) { font-size:13px }
+.app-header .header-search .el-input__inner { font-size:13px }
 .app-header .header-actions button:hover,.app-header .header-actions-toggle:hover { color:var(--y2w-green); background:var(--y2w-green-glow); box-shadow:none }
 .app-header .header-right { gap:16px }
 .app-header .quota-battery { padding:8px 0 }
-.app-header .nav-link--active { color:var(--y2w-green) }
 .app-header .nav-link { align-items:center; justify-content:center; gap:8px; white-space:nowrap }
 .app-header .header-search .el-input__wrapper { border-radius:10px!important }
 @media(min-width:801px) {
   .app-header .nav-link:not(.mobile-find) { display:inline-flex }
-  .app-header .nav-link .nav-icon { display:inline-flex; font-size:18px }
   .app-header .header-right { padding-left:18px; margin-left:12px; border-left:1px solid var(--line) }
 }
 @media(min-width:801px) and (max-width:1130px) {
@@ -366,7 +365,6 @@ a.smart-title:hover { color:var(--y2w-green) }
   .app-header .login-trigger { white-space:nowrap; padding-inline:9px }
   .app-header .user-trigger > .el-icon { display:none }
   .app-header .nav-link .nav-icon { width:18px; height:18px }
-  .app-header .nav-link--active::after { left:8px; right:8px }
   .app-header .header-nav { margin-left:12px }
   .app-header .header-actions-toggle { padding:5px }
   .app-header .user-name { display:none }
@@ -411,14 +409,12 @@ a.smart-title:hover { color:var(--y2w-green) }
 /* Finish shared controls and section headings across the workspace. */
 .finder-shortcut {
   display:grid; place-items:center; width:19px; height:20px;
-  font:13px Georgia,serif; border:1px solid var(--line); border-radius:5px;
+  font:500 13px var(--y2w-font); border:1px solid var(--line); border-radius:5px;
   background:var(--paper-surface); color:var(--y2w-text-muted);
 }
 .header-search .el-input__wrapper.is-focus .finder-shortcut { visibility:hidden }
 .app-header .header-search .el-input__wrapper { border-radius:40px!important; transition:background .25s,box-shadow .25s }
 .app-header .header-search .el-input__wrapper.is-focus { background:var(--paper-surface)!important; box-shadow:0 0 0 3px var(--y2w-green-glow)!important }
-.app-header .nav-link { transition:color .22s,transform .22s }
-.app-header .nav-link:hover { transform:translateY(-1px) }
 .app-header .user-trigger { border-radius:30px; transition:box-shadow .22s }
 .app-header .user-trigger[aria-expanded=true] { box-shadow:0 0 0 5px var(--y2w-green-glow) }
 .app-header .login-trigger { border-radius:40px }
@@ -439,7 +435,7 @@ a.smart-title:hover { color:var(--y2w-green) }
 #app-layout .doc-detail-view .clean-back::before { opacity:.34 }
 #app-layout .feedback-page-head::before { opacity:.24 }
 #app-layout .feedback-page-head { padding-block:19px }
-#app-layout .profile-card h2 { font:650 21px/1.6 var(--y2w-serif); letter-spacing:.04em }
+#app-layout .profile-card h2 { font:700 20px/1.6 var(--y2w-font); letter-spacing:.04em }
 #app-layout .doc-detail-view .item-row { transition:background .24s,box-shadow .24s; border-radius:12px }
 #app-layout .doc-detail-view .item-row:hover { background:var(--paper-surface); box-shadow:var(--river-shadow) }
 #app-layout .search-hero {
