@@ -201,7 +201,7 @@ async def lifespan(app: FastAPI):
 
     # 启动定时任务调度器（过期清理 + 失败预警等）
     from app.tasks import start_scheduler
-    scheduler_tasks = await start_scheduler()
+    scheduler_tasks = await start_scheduler(production=bool(_release_version))
 
     yield
 

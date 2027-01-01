@@ -337,6 +337,12 @@ YAML 支持两种占位符：
 | --- | --- | --- |
 | `Y2W_SERVER_PORT` | 开发 `8001`，生产 `3000` | 后端端口，也决定日志文件名和 Cookie 名 |
 | `Y2W_STORAGE_BASE_PATH` | 自定义目录 | 上传、音频、结果和反馈附件的根目录 |
+| `Y2W_ARCHIVE_ENABLED` | `false` | 仅在生产发布包中启用内置定时归档 |
+| `Y2W_ARCHIVE_ROOT` | 空 | 独立归档目录的绝对路径，例如 `E:\move-u-work\y2w` |
+| `Y2W_ARCHIVE_DISK_ID` | 空 | 首次初始化生成的移动盘标识，须与归档目录内的 `.archive-id` 一致 |
+| `Y2W_ARCHIVE_HOUR` | `4` | 本地时间 0～23 点整，错过当次不补跑 |
+| `Y2W_ARCHIVE_KEEP_DAYS` | `7` | 任务最后更新时间和每份媒体的修改时间都须超过此天数 |
+| `Y2W_ARCHIVE_RESERVE_MB` | `1024` | 归档盘最少保留的可用空间（MiB） |
 | `Y2W_SEARCH_URL` | `http://127.0.0.1:7700` | Meilisearch 服务地址 |
 | `Y2W_SEARCH_API_KEY` | 本地开发密钥 | Meilisearch 鉴权密钥，生产环境必须替换为随机强密钥 |
 | `Y2W_SEARCH_INDEX_NAME` | `document_search_v1` | 文档全文搜索索引名称 |
@@ -378,6 +384,28 @@ YAML 支持两种占位符：
 | --- | --- | --- | --- | --- |
 | 开发 | Vite `3001` | FastAPI `8001` | `y2w_token_8001` | `.\restart-dev.ps1` |
 | 生产 | FastAPI 静态托管 `3000` | FastAPI `3000` | `y2w_token_3000` | `.\restart-prod.ps1` |
+
+## 历史音视频归档与恢复
+
+生产发布包由 Y2W 内置调度器按本地时间每天触发一次。服务停机、电脑休眠错过执行分钟时不补跑，也不唤醒电脑。移动盘缺失或标识不符会记日志并跳过当天，下一次会扫描所有积压任务。开发服务不执行定时归档。
+
+仅处理已完成任务的原始上传、下载文件、提取音频和可明确归属的旧版音频切片。失败任务保留原文件供重试。转写结果、笔记和封面仍在原处。归档后删除站内任务不会删除移动盘副本，处理用户数据删除请求时需单独考虑归档。**本地清理后，移动盘可能是媒体的唯一副本。**
+
+首次使用时在 `backend/.env` 设置 `Y2W_ARCHIVE_ROOT`，要求上级目录存在，目标目录为空或不存在。仅在绑定新盘时执行一次 `--init`，将输出的 `Y2W_ARCHIVE_DISK_ID` 填回配置。已绑定的盘只改盘符时保留原标识。先预览再试跑，设置 `Y2W_ARCHIVE_ENABLED=true` 并重新发布后自动执行。手动命令与定时执行共用本地互斥锁，手动操作不受开关限制。
+
+```powershell
+Set-Location backend
+..\.venv\Scripts\python.exe -m app.scripts.archive_media --init
+# 写入上一步输出的标识后执行
+..\.venv\Scripts\python.exe -m app.scripts.archive_media --dry-run
+..\.venv\Scripts\python.exe -m app.scripts.archive_media --execute --limit 3
+..\.venv\Scripts\python.exe -m app.scripts.archive_media --execute
+..\.venv\Scripts\python.exe -m app.scripts.archive_media --restore <task_id>
+```
+
+预览只统计源文件，不试写。执行时逐任务复制到归档盘的 `.staging`，刷盘并回读校验字节数和 SHA-256，再按原相对路径发布。已有文件内容不同会保留两边并记录冲突。整组通过校验后写入 `manifests/<task_id>.json` 和本机 `{Y2W_STORAGE_BASE_PATH}/.media-archive/index.sqlite3` 的 `task_media_archive` 表，再检查任务状态和文件是否变化，逐文件清理本地副本。中断时保留已发布的归档，下次自动复核并继续。运行统计见生产日志中的「媒体归档」。
+
+请保留本机索引。恢复命令依赖本机索引及对应移动盘，只恢复媒体，不重建已删除的业务记录，不覆盖内容不同的文件。恢复中断后可重跑同一命令。新恢复的文件按本机修改时间重新计算保留期。旧版含冒号的 NTFS 备用数据流在归档盘上保存为普通文件，清单的 `archive_path` 记录实际位置，恢复时写回原数据流。
 
 ## 生产发布与回滚
 

@@ -1,6 +1,6 @@
 """定时任务调度器
 
-所有定时任务统一注册在 TASK_REGISTRY 中，应用启动时调用 start_scheduler() 启动。
+间隔任务注册在 TASK_REGISTRY 中。每天定点任务独立计算执行时间，启动时不补跑。
 """
 
 import asyncio
@@ -55,7 +55,7 @@ async def _sync_search_jobs():
         pass
 
 
-async def start_scheduler():
+async def start_scheduler(*, production=False):
     """启动所有定时任务"""
     _load_tasks()
 
@@ -67,6 +67,10 @@ async def start_scheduler():
         task = asyncio.create_task(_run_task_loop(name, interval, handler))
         tasks.append(task)
 
+    if production and settings.archive.enabled:
+        from app.tasks.archive_task import schedule_archive
+
+        tasks.append(asyncio.create_task(schedule_archive()))
     if settings.search.enabled:
         tasks.append(asyncio.create_task(
             _run_task_loop("search_sync", settings.search.index_poll_seconds, _sync_search_jobs)

@@ -82,6 +82,15 @@ class StorageConfig(BaseModel):
             d.mkdir(parents=True, exist_ok=True)
 
 
+class ArchiveConfig(BaseModel):
+    enabled: bool = False
+    root: str = ""
+    disk_id: str = ""
+    hour: int = Field(default=4, ge=0, le=23)
+    keep_days: int = Field(default=7, ge=1)
+    reserve_mb: int = Field(default=1024, ge=0)
+
+
 class ASRConfig(BaseModel):
     """豆包 ASR 配置"""
     app_id: str = ""
@@ -385,6 +394,7 @@ class AppConfig(BaseModel):
     server: ServerConfig = ServerConfig()
     database: DatabaseConfig = DatabaseConfig()
     storage: StorageConfig = StorageConfig()
+    archive: ArchiveConfig = ArchiveConfig()
     asr: ASRConfig = ASRConfig()
     sensevoice: SenseVoiceConfig = SenseVoiceConfig()
     llm: LLMConfig = LLMConfig()

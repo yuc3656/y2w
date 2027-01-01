@@ -18,6 +18,14 @@ storage:
   upload_chunk_max_retries: "${Y2W_UPLOAD_CHUNK_MAX_RETRIES}"
   upload_stale_timeout_seconds: "${Y2W_UPLOAD_STALE_TIMEOUT_SECONDS}"
 
+archive:
+  enabled: "${Y2W_ARCHIVE_ENABLED:false}"
+  root: "${Y2W_ARCHIVE_ROOT:}"
+  disk_id: "${Y2W_ARCHIVE_DISK_ID:}"
+  hour: "${Y2W_ARCHIVE_HOUR:4}"
+  keep_days: "${Y2W_ARCHIVE_KEEP_DAYS:7}"
+  reserve_mb: "${Y2W_ARCHIVE_RESERVE_MB:1024}"
+
 asr:
   # 豆包录音文件识别模型2.0（0.8元/小时）
   app_id: "${Y2W_ASR_APP_ID}"
