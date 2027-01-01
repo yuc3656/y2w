@@ -2,9 +2,9 @@
   <div class="search-results-view">
     <section class="search-hero anim-fade-up">
       <div class="hero-copy">
-        <p class="hero-kicker">全文检索</p>
+        <p class="chapter">全文检索</p>
         <h1>搜索文档</h1>
-        <p>覆盖文档与未归档转写的标题、描述和正文</p>
+        <p>用标题、原文片段或一句话查找文稿</p>
       </div>
       <form class="page-search" @submit.prevent="submitSearch">
         <el-input
@@ -20,7 +20,8 @@
       </form>
     </section>
 
-    <section class="results-panel anim-fade-up" v-loading="loading">
+    <SharedShelf v-if="!keyword" />
+    <section v-else class="results-panel anim-fade-up" v-loading="loading">
       <div v-if="errorMessage && !loading" class="search-error">
         <el-icon><WarningFilled /></el-icon>
         <h2>暂时无法搜索</h2>
@@ -118,6 +119,7 @@ import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowRight, Collection, Document, Search, User, WarningFilled } from '@element-plus/icons-vue'
+import SharedShelf from '../components/SharedShelf.vue'
 import api from '../utils/api.js'
 
 const route = useRoute()
@@ -225,7 +227,9 @@ watch(
   ([queryValue, pageValue]) => {
     const nextKeyword = String(queryValue || '').trim()
     if (!nextKeyword) {
-      router.replace({ path: '/library', query: { tab: 'shared' } })
+      ++requestSequence
+      inputKeyword.value = keyword.value = ''
+      loading.value = false
       return
     }
     inputKeyword.value = nextKeyword
@@ -243,41 +247,14 @@ watch(
   margin: 0 auto;
 }
 
-.search-hero {
-  display: grid;
-  grid-template-columns: minmax(220px, 0.7fr) minmax(360px, 1.3fr);
-  align-items: end;
-  gap: 40px;
-  padding: 34px 36px;
-  border: 1px solid var(--y2w-border-soft);
-  border-radius: 18px;
-  background:
-    radial-gradient(circle at 12% 18%, var(--y2w-green-muted), transparent 38%),
-    var(--y2w-panel-read-4);
-  box-shadow: 0 20px 55px var(--y2w-shadow-color);
-}
-
-.hero-kicker {
-  margin: 0 0 8px;
-  color: var(--y2w-green);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-}
-
-.hero-copy h1 {
-  margin: 0;
-  color: var(--y2w-text-h);
-  font-size: clamp(27px, 4vw, 38px);
-}
-
-.hero-copy > p:last-child {
-  margin: 10px 0 0;
-  color: var(--y2w-text-dim);
-  font-size: 14px;
-}
-
+.search-hero { display:flex; flex-direction:column; align-items:center; gap:25px; padding:46px 0 32px }
+.hero-copy { text-align:center }
+.hero-copy .chapter { justify-content:center }
+.hero-copy .chapter::after { content:''; width:38px; height:1px; background:currentColor }
+.hero-copy h1 { margin:12px 0 }
+.hero-copy p:last-child { color:var(--y2w-text-muted); font-size:14px }
 .page-search {
+  width:min(720px,100%);
   display: flex;
   gap: 10px;
 }
@@ -305,15 +282,7 @@ watch(
   background: var(--y2w-green-muted);
 }
 
-.results-panel {
-  min-height: 260px;
-  margin-top: 18px;
-  padding: 24px;
-  border: 1px solid var(--y2w-glass-border);
-  border-radius: 16px;
-  background: var(--y2w-panel-read-2);
-}
-
+.results-panel { min-height:260px; margin-top:26px }
 .results-heading {
   display: flex;
   align-items: center;
@@ -347,34 +316,12 @@ watch(
   white-space: nowrap;
 }
 
-.result-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 .result-card {
-  display: grid;
-  grid-template-columns: 118px minmax(0, 1fr) 24px;
-  align-items: center;
-  gap: 18px;
-  width: 100%;
-  padding: 15px;
-  border: 1px solid var(--y2w-glass-border);
-  border-radius: 13px;
-  color: inherit;
-  text-align: left;
-  background: var(--y2w-bg-1);
-  cursor: pointer;
-  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+  display:grid; width:100%; grid-template-columns:118px minmax(0,1fr) 24px; gap:22px; align-items:center;
+  text-align:left; padding:22px 0; background:transparent; border:0; border-top:1px solid var(--line);
+  cursor:pointer; color:var(--y2w-text); font-family:var(--y2w-font);
 }
-
-.result-card:hover {
-  transform: translateY(-1px);
-  border-color: var(--y2w-green-border);
-  background: var(--y2w-green-glow);
-}
-
+.result-card:hover .result-title { color:var(--y2w-green) }
 .result-cover {
   width: 118px;
   aspect-ratio: 16 / 9;

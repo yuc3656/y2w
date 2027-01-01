@@ -391,6 +391,10 @@ defineExpose({ noteSlotEl, openPanel, showPanel, panel })
 .reader-sidebar { position: sticky; top: 62px; align-self: flex-start; height: calc(100vh - 78px); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--y2w-border-soft); border-radius: 14px; background: var(--y2w-surface-6); box-shadow: 0 12px 35px var(--y2w-shadow-color), inset 0 1px 0 var(--y2w-bg-3); backdrop-filter: blur(18px); transition: opacity .2s ease, background .2s ease, box-shadow .2s ease; }
 .reader-sidebar button, .reader-sidebar input { font-family: var(--y2w-font); }
 .reader-sidebar svg, .reader-quick-rail svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (min-width:901px) {
+  .reader-sidebar-host.is-collapsed .reader-sidebar { position:absolute; height:0; width:0; overflow:hidden; }
+  .reader-sidebar-host:not(.is-collapsed) .reader-sidebar { top:84px; height:calc(100dvh - 102px); background:var(--paper-surface); box-shadow:none }
+}
 .is-collapsed .reader-sidebar { visibility: hidden; pointer-events: none; opacity: 0; }
 .reader-quick-rail { position: fixed; z-index: 60; top: 50%; left: 0; width: 38px; display: none; flex-direction: column; align-items: center; gap: 3px; padding: 5px 3px; border: 1px solid var(--y2w-border-soft); border-left: 0; border-radius: 0 11px 11px 0; background: var(--y2w-surface-1); box-shadow: 0 8px 22px var(--y2w-inset-lo), inset 0 1px 0 var(--y2w-bg-3); opacity: .46; backdrop-filter: blur(12px); transform: translateY(-50%); transition: left .2s ease, width .2s ease, opacity .2s ease, background .2s ease, box-shadow .2s ease; }
 .is-collapsed .reader-quick-rail { display: flex; }

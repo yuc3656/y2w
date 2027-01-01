@@ -1,11 +1,8 @@
 <template>
   <div class="task-detail-view" v-loading="loading">
-    <el-page-header @back="handleBack" class="anim-fade-up clean-back">
-      <template #icon><el-icon><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg></el-icon></template>
-      <template #content>
-        <span class="page-title">{{ readerLibrary?.title || '任务详情' }}</span>
-      </template>
-    </el-page-header>
+    <button class="quiet-action back-link" @click="handleBack">
+      <el-icon><Back /></el-icon>{{ readerLibrary?.title || '返回任务列表' }}
+    </button>
 
     <div v-if="task || readerActive" class="reader-layout">
       <!-- 阅读快捷栏现在常驻：文档集里那套（文档目录 / 笔记目录 / 上一篇 /
@@ -33,79 +30,27 @@
       />
 
       <div v-if="task" ref="taskContentRef" class="task-content">
-      <!-- 基本信息 -->
-      <el-card class="info-card anim-fade-up-d1" shadow="hover">
-        <template #header>
-          <div class="card-header">
-            <div class="card-header-icon">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-                <path d="M5 3 H15 L19 7 V20 C19 20.55 18.55 21 18 21 H6 C5.45 21 5 20.55 5 20 V4 C5 3.45 5.45 3 6 3Z" style="fill: var(--y2w-green); stroke: var(--y2w-green)" opacity="0.15" stroke-width="1.8" stroke-linejoin="round" />
-                <path d="M15 3 V7 H19" style="fill: var(--y2w-control-off); stroke: var(--y2w-control-off)" opacity="0.1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-                <line x1="8" y1="10.5" x2="16" y2="10.5" style="stroke: var(--y2w-green)" stroke-width="2" stroke-linecap="round" opacity="0.6" />
-                <line x1="8" y1="14" x2="13" y2="14" style="stroke: var(--y2w-control-off)" stroke-width="2" stroke-linecap="round" opacity="0.35" />
-                <line x1="8" y1="17.5" x2="15" y2="17.5" style="stroke: var(--y2w-green)" stroke-width="2" stroke-linecap="round" opacity="0.45" />
-              </svg>
-            </div>
-            <span>基本信息</span>
-            <button class="info-toggle-btn" @click="infoExpanded = !infoExpanded">
-              {{ infoExpanded ? '收起' : '展开' }}
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" :class="{ rotated: infoExpanded }">
-                <polyline points="6 9 12 15 18 9"/>
-              </svg>
-            </button>
-          </div>
-        </template>
-        <div class="info-summary">
-          <div class="info-summary-item" v-if="task.smart_title">
-            <span class="info-summary-label">智能标题</span>
-            <el-tooltip :content="task.smart_title" placement="top" :show-after="300" :popper-options="{ modifiers: [{ name: 'computeStyles', options: { adaptive: false } }] }">
-              <span class="info-summary-value">{{ task.smart_title }}</span>
-            </el-tooltip>
-          </div>
-          <div class="info-summary-item">
-            <span class="info-summary-label">原始标题</span>
-            <el-tooltip :content="task.original_filename" placement="top" :show-after="300" :popper-options="{ modifiers: [{ name: 'computeStyles', options: { adaptive: false } }] }">
-              <span class="info-summary-value">{{ task.original_filename }}</span>
-            </el-tooltip>
-          </div>
+      <header class="document-title">
+        <h1>{{ task.smart_title || task.original_filename }}</h1>
+        <div class="document-meta">
+          <span>{{ statusLabel(task.status) }}</span>
+          <span v-if="task.duration">{{ formatDuration(task.duration) }}</span>
+          <span v-if="task.created_at">{{ formatTime(task.created_at) }}</span>
+          <button class="quiet-action info-toggle-btn" :aria-expanded="infoExpanded" @click="infoExpanded = !infoExpanded">
+            {{ infoExpanded ? '收起信息' : '任务信息' }} <el-icon><ArrowDown /></el-icon>
+          </button>
         </div>
-        <div v-if="infoExpanded" class="info-detail">
-          <el-descriptions :column="2" border>
-            <el-descriptions-item label="任务ID">
-              <span class="mono-text">{{ task.task_id }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="类型">
-              <span class="task-type-badge" :class="task.task_type === 'url' ? 'type-url' : 'type-upload'">
-                {{ task.task_type === 'url' ? '网址提取' : '文件上传' }}
-              </span>
-            </el-descriptions-item>
-            <el-descriptions-item label="来源网址" v-if="task.source_url">
-              <el-tooltip :content="task.source_url" placement="top" :show-after="300">
-                <a :href="task.source_url" target="_blank" class="source-url">{{ task.source_url }}</a>
-              </el-tooltip>
-            </el-descriptions-item>
-            <el-descriptions-item label="文件大小">
-              <span class="mono-text">{{ formatFileSize(task.file_size) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="时长">
-              <span class="mono-text">{{ task.duration ? formatDuration(task.duration) : '-' }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="ASR模型">{{ task.asr_model || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="状态">{{ statusLabel(task.status) }}</el-descriptions-item>
-            <el-descriptions-item label="创建时间">
-              <span class="mono-text">{{ formatTime(task.created_at) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="更新时间">
-              <span class="mono-text">{{ formatTime(task.updated_at) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="错误信息" v-if="task.error_message">
-              <el-tooltip :content="task.error_message" placement="top" :show-after="300">
-                <span class="error-text">{{ task.error_message }}</span>
-              </el-tooltip>
-            </el-descriptions-item>
-          </el-descriptions>
-        </div>
-      </el-card>
+        <p v-if="task.error_message" class="failure-message">{{ task.error_message }}</p>
+        <dl v-if="infoExpanded" class="document-data">
+          <div><dt>任务ID</dt><dd>{{ task.task_id }}</dd></div>
+          <div><dt>原始标题</dt><dd>{{ task.original_filename }}</dd></div>
+          <div><dt>类型</dt><dd>{{ task.task_type === 'url' ? '网址提取' : '上传文件' }}</dd></div>
+          <div><dt>文件大小</dt><dd>{{ formatFileSize(task.file_size) }}</dd></div>
+          <div><dt>识别引擎</dt><dd>{{ task.asr_model || '-' }}</dd></div>
+          <div><dt>更新时间</dt><dd>{{ task.updated_at ? formatTime(task.updated_at) : '-' }}</dd></div>
+          <div v-if="task.source_url"><dt>来源网址</dt><dd><a :href="task.source_url" target="_blank" rel="noopener noreferrer">{{ task.source_url }}</a></dd></div>
+        </dl>
+      </header>
 
       <!-- 失败任务重试 -->
       <div v-if="task.status === 'failed' && canManageTask" class="retry-action-bar anim-fade-up-d1">
@@ -140,36 +85,12 @@
         </div>
       </el-card>
 
-      <!-- 转写结果 -->
-      <el-card v-if="task.status === 'completed'" class="result-card anim-fade-up-d1" shadow="hover">
-        <template #header>
-          <div class="card-header">
-            <div class="card-header-icon">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-                <!-- 声波转文字：粗实心声波条+粗文字行 -->
-                <rect x="3" y="6" width="3.5" height="12" rx="1.75" style="fill: var(--y2w-green)" opacity="0.65" />
-                <rect x="7" y="4" width="3.5" height="16" rx="1.75" style="fill: var(--y2w-green)" opacity="0.8" />
-                <rect x="11" y="7" width="3.5" height="10" rx="1.75" style="fill: var(--y2w-green)" opacity="0.55" />
-                <line x1="16" y1="8" x2="21" y2="8" style="stroke: var(--y2w-green)" stroke-width="2" stroke-linecap="round" opacity="0.6" />
-                <line x1="16" y1="12" x2="20" y2="12" style="stroke: var(--y2w-control-off)" stroke-width="2" stroke-linecap="round" opacity="0.35" />
-                <line x1="16" y1="16" x2="21" y2="16" style="stroke: var(--y2w-green)" stroke-width="2" stroke-linecap="round" opacity="0.5" />
-              </svg>
-            </div>
-            <span>转写结果</span>
-            <div class="header-actions">
-              <div class="view-mode-tabs">
-                <div class="view-mode-slider" :style="{ left: `calc(3px + ${viewTabIndex} * (100% - 6px) / 4)` }"></div>
-                <button
-                  v-for="(tab, idx) in viewTabs"
-                  :key="tab.value"
-                  class="view-mode-tab"
-                  :class="{ active: viewMode === tab.value }"
-                  @click="changeViewMode(tab.value)"
-                >{{ tab.label }}</button>
-              </div>
-            </div>
-          </div>
-        </template>
+      <section v-if="task.status === 'completed'" class="result-card">
+        <nav class="view-mode-tabs ink-tabs" aria-label="转写结果">
+          <button v-for="tab in viewTabs" :key="tab.value" class="view-mode-tab"
+            :class="{ active: viewMode === tab.value }" :aria-pressed="viewMode === tab.value"
+            @click="changeViewMode(tab.value)">{{ tab.label }}</button>
+        </nav>
 
           <!-- 笔记 -->
           <TaskNotePanel
@@ -223,39 +144,18 @@
             <small v-if="rawCharCount" class="text-meta">{{ rawCharCount.toLocaleString() }} 字</small>
           </div>
           <div v-show="viewMode === 'utterances'" class="utterances-content">
-            <el-timeline v-if="task.utterances && task.utterances.length">
-              <el-timeline-item
-                v-for="(utt, index) in task.utterances"
-                :key="index"
-                :timestamp="formatMsToTime(utt.start_time) + ' - ' + formatMsToTime(utt.end_time)"
-                placement="top"
-              >
-                {{ utt.text }}
-              </el-timeline-item>
-            </el-timeline>
+            <div v-for="(utt, index) in task.utterances" :key="index" class="speech-line">
+              <time>{{ formatMsToTime(utt.start_time) }} – {{ formatMsToTime(utt.end_time) }}</time>
+              <p>{{ utt.text }}</p>
+            </div>
             <div v-if="!(task.utterances && task.utterances.length)" class="empty-text">
               暂无时间轴数据<template v-if="task.asr_model === 'sensevoice'">（y2w ASR 不支持时间轴，可切换豆包 ASR 重新提交转写任务）</template>
             </div>
           </div>
-      </el-card>
+      </section>
 
-      <!-- 导出按钮 -->
-      <el-card v-if="task.status === 'completed'" class="export-card anim-fade-up-d2" shadow="hover">
-        <template #header>
-          <div class="card-header">
-            <div class="card-header-icon">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-                <!-- 向外释放：粗弧形托盘+粗向上箭头 -->
-                <path d="M4 16 C4 16 8 19 12 19 C16 19 20 16 20 16" style="stroke: var(--y2w-control-off)" stroke-width="2.2" stroke-linecap="round" opacity="0.35" />
-                <path d="M4 19.5 C4 19.5 8 22.5 12 22.5 C16 22.5 20 19.5 20 19.5" style="stroke: var(--y2w-green)" stroke-width="2.2" stroke-linecap="round" opacity="0.5" />
-                <path d="M12 14 L12 4" style="stroke: var(--y2w-green)" stroke-width="2.2" stroke-linecap="round" opacity="0.7" />
-                <path d="M12 4 L8.5 7.5" style="stroke: var(--y2w-green)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.55" />
-                <path d="M12 4 L15.5 7.5" style="stroke: var(--y2w-control-off)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.3" />
-              </svg>
-            </div>
-            <span>导出下载</span>
-          </div>
-        </template>
+      <footer v-if="task.status === 'completed'" class="export-card">
+        <h2>导出文稿</h2>
         <div class="export-actions">
           <el-button type="success" @click="downloadResult('txt')" class="export-btn">
             <el-icon><Document /></el-icon>
@@ -283,10 +183,10 @@
             下载 JSON
           </el-button>
         </div>
-      </el-card>
-
+      </footer>
       </div>
     </div>
+    <SharedShelf :exclude="libId" />
 
     <!-- 全屏阅读浮层。挂在视图层而不是笔记面板里：面板带 :key="taskId:libId"，
          从快捷栏翻上一篇/下一篇时会被整体重建，浮层跟着卸载就会出现
@@ -311,13 +211,14 @@
 </template>
 
 <script setup>
-import { RefreshRight, ChatDotRound, Document, Notebook, Memo, Film, Coin } from '@element-plus/icons-vue'
+import { Back, ArrowDown, RefreshRight, ChatDotRound, Document, Notebook, Memo, Film, Coin } from '@element-plus/icons-vue'
 import { ref, computed, defineAsyncComponent, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useOptimizationPolling } from '../composables/useOptimizationPolling'
 import api from '../utils/api.js'
 import { authState, isAdmin } from '../utils/auth'
+import SharedShelf from '../components/SharedShelf.vue'
 import ReaderSidebar from '../components/ReaderSidebar.vue'
 import { useLibraryReaderContext } from '../composables/useLibraryReaderContext.js'
 /* 纯文本 → Markdown 的转换刻意不放在 utils/markdown.js：那边顶层就 import 了
@@ -359,7 +260,6 @@ const viewTabs = [
   { value: 'utterances', label: '逐句时间轴' },
 ]
 const viewPriority = viewTabs.map(tab => tab.value)
-const viewTabIndex = computed(() => viewTabs.findIndex(t => t.value === viewMode.value))
 /* 标签页 → 阅读内容类型。逐句时间轴暂时不进阅读模式，所以没有映射（空串）。 */
 const TAB_TO_READING_KIND = { note: 'note', optimized: 'optimized', raw: 'raw', utterances: '' }
 /* 右下角字数徽标：只做展示，不计空白（空格/换行），与「字数」的直觉一致 */
@@ -853,266 +753,45 @@ onUnmounted(() => {
   margin-top: 24px;
 }
 
-.page-title {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--y2w-text-h);
-  letter-spacing: 0.02em;
+.task-content { flex:1; min-width:0 }
+.back-link { max-width:100%; white-space:normal; text-align:left; overflow-wrap:anywhere }
+.document-title h1 { color:var(--y2w-text-h); font-size:clamp(23px,2.2vw,35px); line-height:1.55; font-weight:650; overflow-wrap:anywhere }
+.document-meta { display:flex; align-items:center; flex-wrap:wrap; gap:4px 20px; color:var(--y2w-text-muted); font-size:13px; margin:10px 0 22px }
+.document-meta span:first-child,.document-data a { color:var(--y2w-green) }
+.info-toggle-btn { margin-left:auto; font-size:13px }
+.info-toggle-btn[aria-expanded=true] .el-icon { transform:rotate(180deg) }
+.failure-message { color:var(--y2w-danger); overflow-wrap:anywhere }
+.document-data { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr)); gap:16px; font-size:14px; padding:16px 0 26px; overflow-wrap:anywhere }
+.document-data dt { font-size:12px; color:var(--y2w-text-muted); margin-bottom:4px }
+.result-card { background:var(--paper-surface); border-radius:16px; padding:0 clamp(20px,3vw,46px) 22px; box-shadow:var(--river-shadow) }
+.view-mode-tabs { border-bottom:1px solid var(--line); margin-bottom:14px }
+.view-mode-tab { flex-shrink:0 }
+.hover-actions,.export-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+.text-act-btn { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; color:var(--y2w-green); background:transparent; border:0; cursor:pointer; border-radius:7px }
+.text-act-btn:hover { background:var(--y2w-green-glow) }
+.text-act-btn:disabled { opacity:.55; cursor:wait }
+.text-content pre { white-space:pre-wrap; overflow-wrap:anywhere; font:400 clamp(16px,1.18vw,19px)/2 var(--y2w-font); color:var(--y2w-text-h); padding:24px 0; max-width:48em; margin:auto }
+.text-meta { display:block; color:var(--y2w-text-muted); text-align:right }
+.speech-line { display:flex; gap:30px; padding:15px 0; line-height:1.8; border-bottom:1px solid var(--line) }
+.speech-line time { font-size:13px; white-space:nowrap; color:var(--brass); font-variant-numeric:tabular-nums }
+.speech-line p { overflow-wrap:anywhere }
+.empty-text { text-align:center; color:var(--y2w-text-muted); padding:24px 0 }
+.export-card { display:flex; flex-wrap:wrap; align-items:center; gap:20px; margin-top:26px }
+.export-card h2 { font-size:16px; color:var(--y2w-text-h) }
+.export-actions .export-btn { border:0!important; border-radius:9px!important; color:var(--y2w-green)!important; background:var(--y2w-green-glow)!important; box-shadow:none!important; margin:0; padding:10px; gap:5px; height:auto }
+.export-actions .export-btn:hover { background:var(--y2w-green-muted)!important }
+.export-actions .export-btn:disabled { opacity:.5 }
+@media (max-width:900px) {
+  .reader-layout { display:block; margin-top:12px }
+  .speech-line { display:block }
+  .result-card { padding:0 14px 18px }
+  .view-mode-tabs { justify-content:space-between; gap:0 }
+  .view-mode-tabs button { font-size:clamp(12px,3.5vw,15px) }
+  .document-meta { gap:6px 12px }
+  .document-meta .info-toggle-btn { margin-left:0 }
+  .export-card { gap:10px }
+  .text-act-btn { padding:6px }
 }
-
-.task-content {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-/* -- Card Header -- */
-.card-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--y2w-text-h);
-  letter-spacing: 0.02em;
-}
-.card-header-icon {
-  width: 22px;
-  height: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--y2w-green);
-}
-
-.header-actions {
-  margin-left: auto;
-}
-
-/* -- Info Toggle -- */
-.info-toggle-btn {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  font-size: 12px;
-  font-family: var(--y2w-font);
-  color: var(--y2w-text-muted);
-  background: var(--y2w-bg-4);
-  border: 1px solid var(--y2w-border-soft);
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all var(--y2w-duration) var(--y2w-ease);
-}
-.info-toggle-btn:hover {
-  color: var(--y2w-green-light);
-  border-color: var(--y2w-green-border-strong);
-}
-.info-toggle-btn svg {
-  transition: transform 0.25s var(--y2w-ease);
-}
-.info-toggle-btn svg.rotated {
-  transform: rotate(180deg);
-}
-
-.info-summary {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 32px;
-  padding: 4px 0;
-}
-.info-summary-item {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
-}
-.info-summary-label {
-  color: var(--y2w-text-muted);
-  font-size: 13px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.info-summary-value {
-  color: var(--y2w-text-h);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.5;
-  min-width: 0;
-  max-width: 100%;
-  display: inline-block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: bottom;
-}
-
-.info-detail {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--y2w-glass-border);
-}
-
-/* -- View Mode Tabs -- 滑块式 */
-.view-mode-tabs {
-  position: relative;
-  display: inline-flex;
-  gap: 0;
-  background: var(--y2w-bg-2);
-  padding: 3px;
-  border-radius: var(--y2w-r-sm);
-}
-.view-mode-slider {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: calc((100% - 6px) / 4);
-  height: calc(100% - 6px);
-  background: var(--y2w-bg-6);
-  border: 1px solid var(--y2w-border-stronger);
-  border-radius: 6px;
-  box-shadow:
-    inset 0 1px 0 var(--y2w-bg-8),
-    inset 0 -1px 0 var(--y2w-bg-3),
-    0 1px 4px var(--y2w-inset-lo);
-  transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  z-index: 0;
-  pointer-events: none;
-}
-.view-mode-tab {
-  position: relative;
-  z-index: 1;
-  flex: 1;
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px 12px;
-  font-size: 12px;
-  font-weight: 500;
-  font-family: var(--y2w-font);
-  color: var(--y2w-text-muted);
-  background: transparent;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: color 0.25s var(--y2w-ease);
-  line-height: 1.4;
-  white-space: nowrap;
-}
-.view-mode-tab:hover {
-  color: var(--y2w-text);
-}
-.view-mode-tab.active {
-  color: var(--y2w-text-h);
-}
-
-/* -- Text Content -- */
-.text-content {
-  position: relative;
-}
-.text-content pre {
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  line-height: 1.95;
-  font-size: clamp(15px, 1.15vw, 18px);
-  font-family: var(--y2w-font);
-  background: var(--y2w-bg-2);
-  color: var(--y2w-text-h);
-  padding: clamp(14px, 2.5vw, 34px);
-  border-radius: var(--y2w-r-md);
-  max-height: 600px;
-  overflow-y: auto;
-  border: 1px solid var(--y2w-glass-border);
-}
-.hover-actions {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  opacity: 0;
-  pointer-events: none;
-  transition: all var(--y2w-duration) var(--y2w-ease);
-}
-.text-content:hover .hover-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-/* 右下角字数：显隐逻辑与左上角复制按钮一致，只随面板 hover 出现；
-   半透明 + 不接收鼠标事件，避免遮挡文字、干扰滚动和选字。 */
-.text-meta {
-  position: absolute;
-  right: 18px;
-  bottom: 12px;
-  z-index: 2;
-  padding: 1px 7px;
-  font-size: 11px;
-  font-family: var(--y2w-font);
-  line-height: 1.5;
-  color: var(--y2w-text-muted);
-  background: var(--y2w-surface-5);
-  border: 1px solid var(--y2w-glass-border);
-  border-radius: var(--y2w-r-sm);
-  backdrop-filter: blur(8px);
-  opacity: 0;
-  pointer-events: none;
-  user-select: none;
-  transition: opacity var(--y2w-duration) var(--y2w-ease);
-}
-.text-content:hover .text-meta {
-  opacity: 0.7;
-}
-/* 触屏没有 hover，否则永远看不到，给一个更淡的常显兜底 */
-@media (hover: none) {
-  .text-meta {
-    opacity: 0.55;
-  }
-}
-.text-act-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 8px;
-  font-size: 11px;
-  font-family: var(--y2w-font);
-  color: var(--y2w-text-h);
-  background: var(--y2w-surface-7);
-  border: 1px solid var(--y2w-border-stronger);
-  border-radius: var(--y2w-r-sm);
-  cursor: pointer;
-  transition: all var(--y2w-duration) var(--y2w-ease);
-  backdrop-filter: blur(8px);
-}
-.text-act-btn:hover {
-  color: var(--y2w-text-h);
-  border-color: var(--y2w-green-deep-border);
-  background: var(--y2w-green-deep-bg);
-}
-.retry-opt-btn {
-  color: var(--y2w-text-h);
-}
-.retry-opt-btn:hover {
-  background: var(--y2w-warning-bg);
-  border-color: var(--y2w-warning-border-strong);
-}
-.retry-opt-btn:disabled {
-  opacity: 0.5;
-  cursor: wait;
-}
-
-/* -- Utterances -- */
-.utterances-content {
-  max-height: 600px;
-  overflow-y: auto;
-  padding: 4px;
-}
-
 /* -- Processing -- */
 .processing-info {
   text-align: center;
@@ -1144,177 +823,6 @@ onUnmounted(() => {
   font-size: 12px;
   color: var(--y2w-text-muted);
   margin-top: 8px;
-}
-
-/* -- Export -- */
-.export-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.export-btn {
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  background: var(--y2w-bg-5) !important;
-  border: 1px solid var(--y2w-border-strong) !important;
-  border-radius: var(--y2w-r-sm) !important;
-  color: var(--y2w-text) !important;
-  box-shadow: inset 0 1px 0 var(--y2w-inset-hi), inset 0 -1px 0 var(--y2w-bg-3), inset 1px 0 0 var(--y2w-bg-3), inset -1px 0 0 var(--y2w-bg-3), 0 1px 3px var(--y2w-inset-lo) !important;
-}
-.el-button.export-btn:hover {
-  background: var(--y2w-bg-7) !important;
-  border-color: var(--y2w-border-strongest) !important;
-  color: var(--y2w-text-h) !important;
-  box-shadow: inset 0 1px 0 var(--y2w-bg-8), inset 0 -1px 0 var(--y2w-bg-5), inset 1px 0 0 var(--y2w-bg-5), inset -1px 0 0 var(--y2w-bg-5), 0 2px 6px var(--y2w-shadow-color) !important;
-}
-
-@media (max-width: 560px) {
-  .card-header {
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-  .header-actions {
-    width: 100%;
-    margin-left: 0;
-  }
-  .view-mode-tabs {
-    display: flex;
-    width: 100%;
-  }
-  .view-mode-tab {
-    padding: 5px 3px;
-    font-size: 11px;
-  }
-  .export-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-  .export-btn {
-    width: 100% !important;
-    margin-left: 0 !important;
-  }
-}
-
-@media (max-width: 900px) {
-  .reader-layout { display: block; }
-}
-
-/* -- Misc -- */
-.mono-text {
-  font-family: var(--y2w-font-mono);
-  font-size: 12px;
-}
-
-.error-text {
-  color: var(--y2w-text-muted);
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.empty-text {
-  text-align: center;
-  color: var(--y2w-text-muted);
-  padding: 20px;
-}
-
-/* Progress card */
-.progress-card {
-  border-color: var(--y2w-green-border) !important;
-}
-
-/* -- Task Type Badge -- */
-.task-type-badge {
-  display: inline-block;
-  padding: 1px 6px;
-  font-size: 11px;
-  font-weight: 500;
-  border-radius: 4px;
-  line-height: 1.4;
-}
-.type-upload {
-  background: var(--y2w-info-bg);
-  color: var(--y2w-text-muted);
-}
-.type-url {
-  background: var(--y2w-green-surface);
-  color: var(--y2w-green-deep);
-}
-
-/* -- Source URL -- */
-.source-url {
-  font-size: 12px;
-  display: inline-block;
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: bottom;
-}
-
-/* -- Smart Title -- */
-.smart-title-detail {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--y2w-text);
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 详情表格：两列布局，毛玻璃标签 */
-.info-detail :deep(.el-descriptions) {
-  --el-descriptions-table-border: transparent !important;
-}
-.info-detail :deep(.el-descriptions__body) {
-  background: transparent !important;
-}
-.info-detail :deep(.el-descriptions__table) {
-  table-layout: fixed;
-  width: 100%;
-  border: none !important;
-  border-collapse: separate !important;
-  border-spacing: 4px 6px;
-}
-.info-detail :deep(.el-descriptions__label) {
-  position: relative;
-  width: 70px;
-  background: transparent !important;
-  color: var(--y2w-text-muted);
-  font-size: 12px;
-  font-weight: 500;
-  padding: 5px 8px !important;
-  vertical-align: middle;
-}
-.info-detail :deep(.el-descriptions__content) {
-  background: transparent !important;
-  border: none !important;
-  color: var(--y2w-text-h);
-  font-size: 13px;
-  padding: 5px 8px !important;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.info-detail :deep(.el-descriptions__cell) {
-  border: none !important;
-}
-.info-detail :deep(.el-descriptions__label)::before {
-  content: '';
-  position: absolute;
-  inset: 2px 0;
-  background: var(--y2w-bg-3);
-  border: 1px solid var(--y2w-glass-border);
-  border-bottom-color: var(--y2w-glass-border);
-  border-radius: 6px;
-  box-shadow: 0 1px 4px var(--y2w-shadow-color), inset 0 1px 0 var(--y2w-bg-3);
-  z-index: -1;
-  pointer-events: none;
 }
 
 /* -- Retry action bar -- */

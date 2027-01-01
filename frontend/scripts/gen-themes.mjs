@@ -230,7 +230,7 @@ const rgbKey = (c) => `${c.r},${c.g},${c.b}`;
 
 function mapColor(name, v, T, base) {
   // Paired ink/paper and illustration pigments are shared across themes.
-  if (['--y2w-ochre','--y2w-paper','--y2w-ink','--y2w-twilight','--y2w-whale-white'].includes(name)) return v;
+  if (['--y2w-slate','--y2w-ochre','--y2w-paper','--y2w-ink','--y2w-twilight','--y2w-whale-white'].includes(name)) return v;
   const c = parse(v);
   if (!c) return null;
   const n = name.replace(/^--y2w-/, '');

@@ -24,6 +24,7 @@
   --y2w-serif: 'River Serif', 'Songti SC', 'STSong', 'SimSun', serif;
   --y2w-whale-white: #ffffff;
   --y2w-ochre: #98642f;
+  --y2w-slate: #45586b;
   --y2w-river-fade: rgba(0,0,0,.13);
   --y2w-ink: #173f3b;
   --y2w-paper: #fffaf1;
@@ -366,6 +367,7 @@
 html[data-theme="graphite"] {
   --y2w-whale-white: #ffffff;
   --y2w-ochre: #98642f;
+  --y2w-slate: #45586b;
   --y2w-river-fade: rgba(0, 0, 0, 0.13);
   --y2w-ink: #173f3b;
   --y2w-paper: #fffaf1;
@@ -590,6 +592,7 @@ html[data-theme="graphite"] {
 html[data-theme="read"] {
   --y2w-whale-white: #ffffff;
   --y2w-ochre: #98642f;
+  --y2w-slate: #45586b;
   --y2w-river-fade: rgba(90, 75, 45, 0.13);
   --y2w-ink: #173f3b;
   --y2w-paper: #fffaf1;
@@ -817,6 +820,7 @@ html[data-theme="read"] {
 html[data-theme="eyecare"] {
   --y2w-whale-white: #ffffff;
   --y2w-ochre: #98642f;
+  --y2w-slate: #45586b;
   --y2w-river-fade: rgba(45, 70, 45, 0.13);
   --y2w-ink: #173f3b;
   --y2w-paper: #fffaf1;
@@ -1044,6 +1048,7 @@ html[data-theme="eyecare"] {
 html[data-theme="light"] {
   --y2w-whale-white: #ffffff;
   --y2w-ochre: #98642f;
+  --y2w-slate: #45586b;
   --y2w-river-fade: rgba(20, 24, 29, 0.13);
   --y2w-ink: #173f3b;
   --y2w-paper: #fffaf1;

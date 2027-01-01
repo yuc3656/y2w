@@ -52,7 +52,7 @@
             </div>
             <span v-if="item.unread_count" class="unread-badge">{{ item.unread_count > 99 ? '99+' : item.unread_count }}</span>
           </button>
-          <el-empty v-if="!listLoading && !feedbacks.length" description="暂无反馈" :image-size="72" />
+          <p v-if="!listLoading && !feedbacks.length" class="inbox-empty">暂无反馈记录</p>
         </div>
 
         <el-pagination
@@ -134,8 +134,8 @@
         </template>
         <div v-else class="conversation-empty">
           <el-icon :size="46"><ChatDotRound /></el-icon>
-          <h2>选择一条反馈</h2>
-          <p>查看完整对话，或者新建反馈</p>
+          <h2>{{ feedbacks.length ? '选择一条反馈' : '有什么想法？' }}</h2>
+          <p>{{ feedbacks.length ? '从左侧选择对话，查看回复。' : '提交遇到的问题或建议，回复会保存在这里。' }}</p>
         </div>
       </section>
     </div>
@@ -445,6 +445,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.inbox-empty { padding:28px 16px; text-align:center; font-size:14px; color:var(--y2w-text-muted) }
 .feedback-view { min-height: calc(100vh - 110px); }
 .landscape-portrait-tip { display: none; }
 .feedback-page-head { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 16px; }

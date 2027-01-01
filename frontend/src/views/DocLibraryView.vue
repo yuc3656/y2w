@@ -2,30 +2,19 @@
   <div class="doc-library-view" v-loading="loading">
 
     <header class="river-hero library-hero">
-      <div class="river-copy"><p class="chapter">Y2W · 文集</p><h1>{{ activeTab === 'my' ? '我的文档库' : '共享文档库' }}</h1></div>
+      <div class="river-copy"><p class="chapter">阅读与收藏</p><h1>文集</h1></div>
     </header>
-    <el-card class="library-main-card anim-fade-up" shadow="never">
-      <template #header>
-        <div class="card-header">
-          <!-- Tab 滑块切换 -->
-          <div class="mode-switch">
-            <div class="mode-slider" :style="{ transform: activeTab === 'my' ? 'translateX(0)' : 'translateX(100%)' }"></div>
-            <button
-              class="mode-btn" :class="{ active: activeTab === 'my' }"
-              @click="selectTab('my')"
-            >我的文档库</button>
-            <button
-              class="mode-btn" :class="{ active: activeTab === 'shared' }"
-              @click="selectTab('shared')"
-            >共享文档库</button>
-          </div>
-          <!-- 右侧操作 -->
-          <div class="header-actions">
+    <section class="library-main-card anim-fade-up">
+      <header class="library-tools">
+        <nav class="ink-tabs" aria-label="文集范围">
+          <button v-for="(label,key) in {my:'我的文档库', shared:'共享文档库'}" :key="key"
+            class="mode-btn" :aria-pressed="activeTab === key" @click="selectTab(key)">{{ label }}</button>
+        </nav>
             <el-button v-if="activeTab === 'my'" size="small" class="create-btn" @click="openCreate">
               <el-icon :size="14"><Plus /></el-icon>创建文档库
             </el-button>
             <el-dropdown v-if="activeTab === 'shared'" @command="sortBy = $event; loadData()">
-              <el-button size="small" class="sort-btn">排序</el-button>
+              <el-button size="small" class="sort-btn">{{ {created:'按时间', title:'按标题', doc_count:'按文档数'}[sortBy] || '排序' }} <el-icon><ArrowDown /></el-icon></el-button>
               <template #dropdown>
                 <el-dropdown-menu>
                   <el-dropdown-item command="created">按时间</el-dropdown-item>
@@ -34,11 +23,8 @@
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
-          </div>
-        </div>
-      </template>
+      </header>
 
-    <!-- 卡片网格 -->
       <div v-if="libraries.length" class="library-grid">
         <div
           v-for="lib in libraries" :key="lib.id"
@@ -47,15 +33,17 @@
         >
           <div class="card-cover">
             <img v-if="lib.cover_path" :src="lib.cover_path" class="cover-img" alt="" loading="lazy" />
-            <div v-else class="cover-default">
-              <svg viewBox="0 0 32 32" width="32" height="32" fill="none">
-                <rect x="4" y="2" width="24" height="28" rx="2" stroke="currentColor" stroke-width="1.5" fill="none" opacity="0.5"/>
-                <line x1="10" y1="10" x2="22" y2="10" stroke="currentColor" stroke-width="1.5" opacity="0.4"/>
-                <line x1="10" y1="15" x2="18" y2="15" stroke="currentColor" stroke-width="1.5" opacity="0.3"/>
-              </svg>
+            <span v-else class="cover-default"></span>
+          </div>
+          <div class="card-body">
+            <div class="volume-credit">
+              <span>{{ lib.doc_count || 0 }} 篇文档</span>
+              <span v-if="activeTab === 'my' && !lib.deleted" class="access-label">{{ lib.is_public ? '公开' : '私有' }}</span>
             </div>
-            <span v-if="activeTab === 'my' && !lib.deleted" class="access-label">{{ lib.is_public ? '公开' : '私有' }}</span>
-            <span v-if="lib.doc_count" class="card-count">{{ lib.doc_count }}篇</span>
+            <h2 class="card-title" :title="lib.title">{{ lib.title }}</h2>
+            <p v-if="lib.description && lib.description !== lib.title" class="card-desc">{{ lib.description }}</p>
+            <footer>
+              <span class="card-owner">{{ lib.owner_name }}</span>
             <div v-if="activeTab === 'my' && !lib.deleted" class="card-actions">
               <el-button size="small" class="action-btn" @click="openEdit(lib, $event)" title="编辑">
                 <el-icon :size="14"><Edit /></el-icon>
@@ -73,26 +61,10 @@
                 <el-icon :size="14"><Promotion /></el-icon>
               </el-button>
             </div>
-          </div>
-          <div class="card-body">
-            <el-tooltip :content="lib.title" placement="top" :show-after="500" :disabled="lib.title.length <= 10">
-              <p class="card-title">{{ lib.title }}</p>
-            </el-tooltip>
-            <div class="card-desc-row">
-              <el-tooltip :content="lib.description || '暂无描述'" placement="top" :show-after="500" :disabled="!lib.description || lib.description.length <= 20">
-                <span class="card-desc">{{ lib.description || '暂无描述' }}</span>
-              </el-tooltip>
-              <el-tooltip v-if="lib.owner_name" :content="lib.owner_name" placement="top" :show-after="500" :disabled="lib.owner_name.length <= 6">
-                <span class="card-owner">{{ lib.owner_name }}</span>
-              </el-tooltip>
-            </div>
-          </div>
-          <div v-if="lib.deleted" class="card-deleted-overlay">
-            <span>已删除</span>
+            </footer>
           </div>
         </div>
       </div>
-
       <div v-else-if="!loading" class="empty-state">
         <p>{{ activeTab === 'my' ? '还没有创建任何文档库' : '暂无可浏览的共享文档库' }}</p>
         <el-button v-if="activeTab === 'my'" type="primary" class="create-btn" @click="openCreate">
@@ -104,7 +76,7 @@
       <div class="pagination" v-if="total > pageSize">
         <el-pagination layout="prev, pager, next" :total="total" :page-size="pageSize" v-model:current-page="page" @current-change="loadData" />
       </div>
-    </el-card>
+    </section>
 
     <!-- 创建/编辑弹窗 -->
     <el-dialog v-model="showFormDialog" :title="editingLib ? '编辑文档库' : '创建文档库'" width="520" class="doc-dialog" :show-close="false" :close-on-click-modal="false" :lock-scroll="false" @closed="resetForm">
@@ -159,7 +131,7 @@
 import { ref, reactive, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Search, Promotion, Plus, Edit, Delete } from '@element-plus/icons-vue'
+import { ArrowDown, Promotion, Plus, Edit, Delete } from '@element-plus/icons-vue'
 import api from '../utils/api.js'
 import { authState, requireLogin } from '../utils/auth.js'
 import { showCaptcha } from '../utils/captcha.js'
@@ -380,151 +352,33 @@ watch(() => route.query.search, (val) => {
   margin: 0 auto;
 }
 
-/* -- 主卡片 -- */
-.library-main-card { margin-top: 4px; }
-.library-main-card :deep(.el-card__body) { padding: 0 16px 16px; }
-
-/* -- Card Header -- */
-.card-header {
-  display: flex; align-items: center; gap: 8px;
-  font-size: 14px; font-weight: 600; color: var(--y2w-text-h); letter-spacing: 0.02em;
+.library-tools { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); flex-wrap:wrap }
+.library-main-card { position:relative }
+.library-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 clamp(28px,4vw,65px) }
+.library-card { display:flex; align-items:center; gap:22px; padding:27px 0; cursor:pointer; border-bottom:1px solid var(--line) }
+.card-cover { width:35%; aspect-ratio:16/9; overflow:hidden; border-radius:10px; flex:none; background:var(--y2w-bg-3) }
+.cover-img,.cover-default { display:block; width:100%; height:100%; object-fit:cover; transition:transform .45s }
+.cover-default { background:url('/river-voice.webp') 85% center/cover }
+.library-card:hover .cover-img,.library-card:hover .cover-default { transform:scale(1.05) }
+.card-body { flex:1; min-width:0 }
+.volume-credit,.card-body footer { display:flex; align-items:center; gap:12px; font-size:13px; color:var(--y2w-text-muted) }
+.volume-credit { color:var(--brass) }
+.access-label { color:var(--y2w-text-muted) }
+.card-title { font:600 17px/1.55 var(--y2w-font); margin:6px 0; color:var(--y2w-text-h); overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+.library-card:hover .card-title { color:var(--y2w-green) }
+.card-desc,.card-owner { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:13px; color:var(--y2w-text-muted) }
+.card-actions { margin-left:auto; display:flex }
+.card-actions :deep(.action-btn) { color:var(--y2w-green)!important; background:none!important; border:none!important; box-shadow:none!important; width:32px; height:32px; margin:0 }
+.card-actions :deep(.action-btn:hover) { background:var(--y2w-green-muted)!important }
+@media(max-width:880px) { .library-grid { grid-template-columns:1fr } .card-cover { max-width:220px } }
+@media(max-width:640px) {
+  .library-card { gap:14px; padding:18px 0 }
+  .card-cover { width:38% }
+  .card-title { font-size:15px }
+  .card-desc { display:none }
+  .library-tools .ink-tabs { gap:14px }
+  .library-tools .mode-btn { font-size:14px }
 }
-.card-header-icon {
-  width: 22px; height: 22px;
-  display: flex; align-items: center; justify-content: center; color: var(--y2w-green);
-}
-
-/* -- 滑块切换 -- */
-.mode-switch {
-  position: relative; display: inline-flex; gap: 0;
-  background: var(--y2w-bg-3);
-  padding: 3px; border-radius: var(--y2w-r-sm); margin-left: 0;
-}
-.mode-slider {
-  position: absolute; top: 3px; left: 3px;
-  width: calc(50% - 3px); height: calc(100% - 6px);
-  background: var(--y2w-bg-6);
-  border: 1px solid var(--y2w-border-stronger);
-  border-radius: 6px;
-  box-shadow:
-    inset 0 1px 0 var(--y2w-bg-8),
-    inset 0 -1px 0 var(--y2w-bg-3),
-    0 1px 4px var(--y2w-inset-lo);
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  z-index: 0; pointer-events: none;
-}
-.mode-btn {
-  position: relative; z-index: 1;
-  display: inline-flex; align-items: center; gap: 4px;
-  padding: 8px 14px; font-size: 14px; font-weight: 500;
-  font-family: var(--y2w-font); color: var(--y2w-text-muted);
-  background: transparent; border: none; border-radius: 6px;
-  cursor: pointer; transition: color 0.25s var(--y2w-ease); line-height: 1.4;
-}
-.mode-btn:hover { color: var(--y2w-text); }
-.mode-btn.active { color: var(--y2w-text-h); }
-
-/* -- 右侧操作 -- */
-.header-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-
-.create-btn {
-  background: var(--y2w-bg-5) !important;
-  border: 1px solid var(--y2w-border-strong) !important;
-  color: var(--y2w-text) !important; font-weight: 600;
-  border-radius: var(--y2w-r-sm) !important;
-  box-shadow:
-    inset 0 1px 0 var(--y2w-inset-hi),
-    inset 0 -1px 0 var(--y2w-bg-3),
-    inset 1px 0 0 var(--y2w-bg-3),
-    inset -1px 0 0 var(--y2w-bg-3),
-    0 1px 3px var(--y2w-inset-lo) !important;
-}
-.el-button.create-btn:hover {
-  background: var(--y2w-bg-7) !important;
-  border-color: var(--y2w-border-strongest) !important;
-  color: var(--y2w-text-h) !important;
-  box-shadow:
-    inset 0 1px 0 var(--y2w-bg-8),
-    inset 0 -1px 0 var(--y2w-bg-5),
-    inset 1px 0 0 var(--y2w-bg-5),
-    inset -1px 0 0 var(--y2w-bg-5),
-    0 2px 6px var(--y2w-shadow-color) !important;
-}
-
-.sort-btn {
-  background: var(--y2w-bg-5) !important; border-color: var(--y2w-border-strong) !important;
-  color: var(--y2w-text-muted) !important;
-}
-
-.search-bar { display: flex; gap: 8px; margin-bottom: 16px; align-items: center; }
-.search-input { flex: 1; }
-.search-btn { flex-shrink: 0; }
-
-.library-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-}
-@media (max-width: 1000px) { .library-grid { grid-template-columns: repeat(3, 1fr); } }
-@media (max-width: 680px) { .library-grid { grid-template-columns: repeat(2, 1fr); } }
-
-.library-card {
-  cursor: pointer;
-  overflow: hidden;
-  border: 1px solid var(--y2w-glass-border);
-  border-radius: 8px;
-  background: var(--y2w-bg-2);
-  transition: transform 0.2s, box-shadow 0.2s;
-}
-.library-card:hover {
-  border-color: var(--y2w-green-border);
-  box-shadow: 0 0 20px var(--y2w-green-glow);
-  transform: translateY(-2px);
-}
-.library-card--deleted { cursor: default; opacity: 0.5; filter: grayscale(0.6); }
-.library-card--deleted:hover { transform: none; box-shadow: none; }
-
-.card-cover {
-  position: relative; aspect-ratio: 16/9; overflow: hidden;
-  background: linear-gradient(135deg, var(--y2w-green-glow) 0%, var(--y2w-grad-dark-1) 100%);
-  border-radius: 8px 8px 0 0;
-}
-.cover-img { width: 100%; height: 100%; object-fit: cover; }
-.cover-default {
-  display: flex; align-items: center; justify-content: center;
-  width: 100%; height: 100%; color: var(--y2w-green); opacity: 0.3;
-}
-.card-count {
-  position: absolute; bottom: 6px; right: 8px;
-  font-size: 11px; color: var(--y2w-text-w-70);
-  background: var(--y2w-overlay-3); padding: 1px 8px; border-radius: 8px;
-}
-
-.card-body { padding: 14px; border-top: 1px solid var(--y2w-border-faint); }
-.card-title { font-size: 15px; font-weight: 600; color: var(--y2w-text); font-family: var(--y2w-font); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card-desc-row { display: flex; align-items: baseline; gap: 6px; margin-top: 1px; }
-.card-desc { font-size: 11px; color: var(--y2w-text-muted); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
-.card-owner { font-size: 10px; color: var(--y2w-text-w-30); white-space: nowrap; flex-shrink: 0; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
-
-.card-deleted-overlay {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  background: var(--y2w-overlay-3); color: var(--y2w-text-half); font-size: 14px; font-weight: 600;
-}
-.card-actions {
-  position: absolute; top: 6px; right: 6px;
-  display: flex; gap: 1px; opacity: 0;
-  transition: opacity 0.2s;
-}
-.library-card:hover .card-actions { opacity: 1; }
-.card-actions .action-btn { min-width: 24px !important; height: 24px !important; padding: 0 !important; font-size: 12px !important; }
-.card-actions .action-btn + .action-btn { margin-left: 1.5px !important; }
-.card-actions .action-btn-delete:hover { color: var(--y2w-text-muted) !important; }
-.card-actions .action-btn-share:hover {
-  background: var(--y2w-green-deep-bg) !important;
-  border-color: var(--y2w-green-deep-border) !important;
-  color: var(--y2w-text-muted) !important;
-}
-
 /* 封面上传 */
 .cover-upload { display: flex; flex-direction: column; gap: 6px; width: 65%; }
 .cover-upload-label { cursor: pointer; display: block; width: 100%; }
@@ -546,7 +400,7 @@ watch(() => route.query.search, (val) => {
 .cover-clear { font-size: 11px; color: var(--y2w-danger); cursor: pointer; }
 .cover-clear:hover { text-decoration: underline; }
 
-.empty-state { text-align: center; color: var(--y2w-text-muted); min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+.empty-state { text-align: center; color: var(--y2w-text-muted); min-height: 34vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
 .pagination { display: flex; justify-content: center; margin-top: 24px; }
 
 /* 弹窗表单 */

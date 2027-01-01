@@ -761,19 +761,9 @@ defineExpose({ confirmDiscard, getReadingNote })
 
 /* ===== 多笔记 Tab 栏 ===== */
 .note-tabs-bar {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-bottom: 10px;
-  padding: 3px;
-  border: 1px solid var(--y2w-glass-border);
-  border-radius: var(--y2w-r-md);
-  background: var(--y2w-glass-bg);
-  overflow-x: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--y2w-bg-8) transparent;
+  display:flex; gap:8px; align-items:center; overflow-x:auto; margin-bottom:12px;
+  scrollbar-width:thin; padding-bottom:4px;
 }
-
 .note-tabs-bar::-webkit-scrollbar { height: 4px; }
 .note-tabs-bar::-webkit-scrollbar-track { background: transparent; }
 .note-tabs-bar::-webkit-scrollbar-thumb {
@@ -789,7 +779,7 @@ defineExpose({ confirmDiscard, getReadingNote })
   border: 1px solid transparent;
   border-radius: var(--y2w-r-sm);
   color: var(--y2w-text-muted);
-  font: 500 12px var(--y2w-font);
+  font: 500 13px var(--y2w-font);
   cursor: pointer;
   white-space: nowrap;
   transition: all var(--y2w-duration) var(--y2w-ease);
@@ -967,18 +957,10 @@ defineExpose({ confirmDiscard, getReadingNote })
 }
 
 .note-btn {
-  min-height: 30px;
-  padding: 4px 12px;
-  border: 1px solid var(--y2w-border-strong);
-  border-radius: var(--y2w-r-sm);
-  color: var(--y2w-text);
-  background: var(--y2w-bg-5);
-  box-shadow: inset 0 1px 0 var(--y2w-inset-hi), inset 0 -1px 0 var(--y2w-bg-3), inset 1px 0 0 var(--y2w-bg-3), inset -1px 0 0 var(--y2w-bg-3), 0 1px 3px var(--y2w-inset-lo);
-  font: 500 12px var(--y2w-font);
-  cursor: pointer;
-  transition: all var(--y2w-duration) var(--y2w-ease);
+  min-height:34px; padding:5px 11px; border-radius:7px; border:0;
+  font:500 13px var(--y2w-font); background:transparent; color:var(--y2w-green);
+  cursor:pointer; white-space:nowrap; transition:background .2s;
 }
-
 .note-btn:hover:not(:disabled) {
   color: var(--y2w-text-h);
   background: var(--y2w-bg-6);
@@ -1062,7 +1044,7 @@ defineExpose({ confirmDiscard, getReadingNote })
 }
 
 /* ===== 编辑器 / 预览 ===== */
-.note-preview-shell,
+.note-preview-shell { max-width:54em; margin:0 auto; overflow:hidden }
 .note-md-editor {
   overflow: hidden;
   border: 1px solid var(--y2w-glass-border) !important;
@@ -1121,7 +1103,7 @@ defineExpose({ confirmDiscard, getReadingNote })
    (0,3,0)，压过库那条 (0,2,0)。编辑器侧不受影响：那里没有 .md-editor-previewOnly，
    库自己给的 10/20px 内边距照常生效。 */
 .note-preview-shell :deep(.md-editor-preview) {
-  padding: 20px 24px !important;
+  padding: 16px 0 !important;
   min-height: 220px;
 }
 

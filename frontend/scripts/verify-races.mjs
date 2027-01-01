@@ -510,3 +510,43 @@ test('文档库默认私有，作者主动公开后直接保存', async t => {
   await dialog.waitFor({ state: 'hidden' })
   assert.ok(requests.every(url => !url.includes('/reviews')))
 })
+
+const sharedVolumes = [1, 2, 3, 4, 5].map(id => ({ id, title: '公开文集' + id, is_public: true, doc_count: 12 }))
+for (const role of ['anonymous', 'guest', 'user', 'admin', 'top']) {
+  test('共享推荐和任务列表独立显示 · ' + role, async t => {
+    const page = await openPage(t, '/', url => {
+      if (url.pathname === '/api/auth/me') return role === 'anonymous'
+        ? { status: 401, json: { detail: '未登录' } }
+        : { json: { ...fixtures['/api/auth/me'], user_type: role } }
+      if (url.pathname === '/api/tasks/list') return { json: { items: [task('VOICE')], total: 1 } }
+      if (url.pathname === '/api/documents/libraries/shared') return {
+        json: { items: [{ id: 9, title: '私人文集', doc_count: 1, is_public: false }, ...sharedVolumes] },
+      }
+    })
+    const books = page.locator('.shared-shelf .volume')
+    await books.first().waitFor()
+    if (role !== 'anonymous') {
+      await page.locator('.jobs .job').first().waitFor()
+      assert.equal(await page.locator('.jobs + .shared-shelf').count(), 1)
+    } else {
+      assert.equal(await page.locator('.jobs').count(), 0)
+    }
+    assert.equal(await books.count(), 3)
+    assert.match(await books.first().innerText(), /公开文集1/)
+    await page.getByText('换一组').click()
+    assert.match(await books.first().innerText(), /公开文集3/)
+    assert.equal(await books.first().getAttribute('href'), '/library/3?tab=shared')
+  })
+}
+
+test('任务详情底部也有共享推荐，加载失败可重试', async t => {
+  let attempt = 0
+  const page = await openPage(t, '/task/NOTE', url => {
+    if (url.pathname === '/api/documents/libraries/shared') {
+      return ++attempt === 1 ? { status: 503, json: { detail: '服务暂不可用' } } : { json: { items: sharedVolumes } }
+    }
+  })
+  await page.locator('.task-detail-view .shared-shelf button').filter({hasText:'重新加载'}).click()
+  await page.locator('.shared-shelf .volume').first().waitFor()
+  assert.equal(await page.locator('.result-card').count(), 1)
+})

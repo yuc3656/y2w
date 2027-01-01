@@ -10,7 +10,7 @@
           <!-- 导航菜单 -->
           <nav class="header-nav">
             <router-link to="/" aria-label="转写" class="nav-link" active-class="nav-link--active">
-              <el-icon class="nav-icon"><Compass /></el-icon>
+              <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 10v4m4.5-9v14M12 2v20m4.5-16v12M21 9v6"/></svg>
               <span class="nav-text">转写</span>
             </router-link>
             <router-link to="/library" aria-label="文集" class="nav-link" active-class="nav-link--active">
@@ -25,18 +25,8 @@
 
         <!-- 搜索区域：按钮 + 搜索框，整体右对齐 -->
         <div class="header-search-area">
-          <button
-            v-if="authState.user && authState.user.user_type === 'guest'"
-            class="upgrade-btn"
-            @click="$router.push('/profile')"
-          >游客转正</button>
-          <button
-            v-if="showPhoneBadge"
-            class="phone-badge-btn"
-            @click="$router.push('/profile')"
-          >认证手机号</button>
-          <div class="header-search" :class="{ 'hide-on-mobile': hideSearchOnMobile }">
-            <el-input v-model="globalSearch" placeholder="搜索文档、段落或关键词" size="small" clearable class="header-search-input" autocomplete="off" @keyup.enter="doGlobalSearch">
+          <div class="header-search">
+            <el-input v-model="globalSearch" aria-label="搜索文档" placeholder="搜索文档或关键词" size="small" clearable class="header-search-input" autocomplete="off" @keyup.enter="doGlobalSearch">
               <template #prefix><el-icon :size="14"><Search /></el-icon></template>
             </el-input>
           </div>
@@ -192,24 +182,18 @@
             </el-dialog>
 
             <el-dropdown trigger="click" @command="handleCommand">
-              <span class="user-trigger">
-                <!-- 手机上名字让位给这个头像图标（见下面的媒体查询）：
-                     名字 + 用户类型标签 + 箭头在 360px 的页眉里放不下 -->
-                <el-icon class="user-avatar"><User /></el-icon>
+              <span class="user-trigger" :aria-label="authState.user.display_name + '，打开账号菜单'">
+                <span class="account-seal">{{ (authState.user.display_name || userTypeLabel).slice(0, 1) }}</span>
                 <span class="user-name">{{ authState.user.display_name }}</span>
-                <el-tag
-                  class="user-type-tag"
-                  :type="userTagType"
-                  size="small"
-                  effect="dark"
-                  round
-                >{{ userTypeLabel }}</el-tag>
                 <el-icon><ArrowDown /></el-icon>
               </span>
               <template #dropdown>
                 <el-dropdown-menu>
                   <el-dropdown-item disabled>
-                    <span class="dropdown-info">{{ authState.user.username }}</span>
+                    <span class="dropdown-info">{{ authState.user.username }} · {{ userTypeLabel }}</span>
+                  </el-dropdown-item>
+                  <el-dropdown-item v-if="authState.user.user_type === 'guest' || showPhoneBadge" command="profile">
+                    {{ showPhoneBadge ? '认证手机号' : '游客转正' }}
                   </el-dropdown-item>
                   <el-dropdown-item divided command="profile">
                     <el-icon><User /></el-icon>个人主页
@@ -251,7 +235,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, User, SwitchButton, Search, Compass, Collection, ChatDotRound, Brush, Select, MoreFilled } from '@element-plus/icons-vue'
+import { ArrowDown, User, SwitchButton, Search, Collection, ChatDotRound, Brush, Select, MoreFilled } from '@element-plus/icons-vue'
 import { authState, logout, requireLogin } from './utils/auth'
 import { THEMES, themeState, setTheme } from './utils/theme'
 import { loadCaptchaConfig } from './utils/captcha'
@@ -338,21 +322,12 @@ const userTypeLabel = computed(() => {
   return map[authState.user?.user_type] || ''
 })
 
-const userTagType = computed(() => {
-  const map = { guest: 'info', user: '', admin: 'warning', top: 'danger' }
-  return map[authState.user?.user_type] || 'info'
-})
 
 const showPhoneBadge = computed(() => {
   const u = authState.user
   return u && u.user_type !== 'guest' && u.user_type !== 'top' && !u.phone_verified
 })
 
-const hideSearchOnMobile = computed(() => {
-  const u = authState.user
-  if (!u) return false
-  return u.user_type === 'guest' || (u.user_type !== 'top' && !u.phone_verified)
-})
 
 function copyShare() {
   const text = '分享一个超好用的音视频转文本工具！上传文件或粘贴B站链接就能自动转写成文字，支持SRT字幕、Markdown等多格式导出。点击试用：https://www.ai-y2w.com/landing.html'
@@ -770,47 +745,6 @@ onUnmounted(() => {
 }
 
 /* 游客转正按钮 */
-.upgrade-btn {
-  background: var(--y2w-green-surface);
-  border: 1px solid var(--y2w-green-border);
-  border-radius: var(--y2w-r-sm);
-  color: var(--y2w-green);
-  padding: 4px 12px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all var(--y2w-duration) var(--y2w-ease);
-  white-space: nowrap;
-  box-shadow: inset 0 1px 0 var(--y2w-green-glow);
-}
-.upgrade-btn:hover {
-  background: var(--y2w-green-surface-hover);
-  border-color: var(--y2w-green-border-hover);
-  color: var(--y2w-text-h);
-  box-shadow: inset 0 1px 0 var(--y2w-green-glow-strong);
-}
-
-.phone-badge-btn {
-  background: var(--y2w-warning-2-bg);
-  border: 1px solid var(--y2w-warning-2-border);
-  border-radius: var(--y2w-r-sm);
-  color: var(--y2w-warning-2);
-  padding: 4px 12px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all var(--y2w-duration) var(--y2w-ease);
-  white-space: nowrap;
-  box-shadow: inset 0 1px 0 var(--y2w-warning-2-glow);
-}
-.phone-badge-btn:hover {
-  background: var(--y2w-warning-2-bg-2);
-  border-color: var(--y2w-warning-2-border-hover);
-  color: var(--y2w-text-h);
-  box-shadow: inset 0 1px 0 var(--y2w-warning-2-inset);
-}
-
-/* 额度电池 */
 .quota-battery {
   display: flex;
   align-items: center;
@@ -1105,9 +1039,6 @@ onUnmounted(() => {
   .header-nav { margin-left: 8px; }
   .nav-link { width: 32px; }
 
-  /* 搜索框在竖屏一律让位。游客和未认证用户本来就已被 hideSearchOnMobile 隐掉，
-     这里把认证手机号的用户也一并收掉 —— 120px 是页眉里最贵的一项。
-     代价：手机竖屏上不能直接搜，得进列表页再搜。 */
   .header-search { display: none; }
   /* 搜索框没了，.header-search-area 在竖屏就是个空盒子，它那 6px 右边距成了死空间 */
   .header-search-area { margin-right: 0; }

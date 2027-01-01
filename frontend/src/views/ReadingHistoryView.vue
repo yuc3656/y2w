@@ -8,7 +8,7 @@
       <el-input v-model="keyword" clearable placeholder="搜索标题或文档描述" class="history-search">
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
-      <div class="period-tabs" aria-label="时间范围">
+      <div class="period-tabs ink-tabs" aria-label="时间范围">
         <button v-for="option in periodOptions" :key="option.value" :class="{ active: period === option.value }" @click="selectPeriod(option.value)">{{ option.label }}</button>
       </div>
       <el-date-picker
@@ -27,7 +27,10 @@
     <div class="history-summary">{{ loading ? '正在加载...' : `共 ${total} 条阅读记录` }}</div>
 
     <div v-loading="loading" class="history-content">
-      <el-empty v-if="!loading && !items.length" :description="keyword || period !== 'all' ? '没有匹配的阅读记录' : '还没有阅读记录'" :image-size="76" />
+      <div v-if="!loading && !items.length" class="empty-jobs">
+        <span>{{ keyword || period !== 'all' ? '没有匹配的阅读记录' : '读过的文稿会按时间收录在这里。' }}</span>
+        <router-link to="/library?tab=shared" class="quiet-action">浏览文集 →</router-link>
+      </div>
       <section v-for="group in groups" :key="group.key" class="history-group anim-fade-up">
         <h2>{{ group.label }} <span>{{ group.items.length }}</span></h2>
         <div class="history-list">
@@ -199,19 +202,17 @@ onMounted(() => {
 <style scoped>
 .history-view { width: min(1040px, 100%); margin: 0 auto; }
 .page-title { color: var(--y2w-text-h); font-size: 18px; font-weight: 700; }
-.history-toolbar { display: flex; align-items: center; gap: 12px; margin-top: 22px; padding: 14px; border: 1px solid var(--y2w-border-soft); border-radius: 12px; background: var(--y2w-surface-2); }
+.history-toolbar { display:flex; align-items:center; gap:24px; padding:20px 0; flex-wrap:wrap; border-bottom:1px solid var(--line) }
 .history-search { width: 280px; }
-.period-tabs { display: flex; align-items: center; padding: 3px; border: 1px solid var(--y2w-glass-border); border-radius: 9px; background: var(--y2w-overlay-2); }
-.period-tabs button { height: 30px; padding: 0 12px; border: 0; border-radius: 6px; color: var(--y2w-text-muted); background: transparent; cursor: pointer; font-size: 12px; }
-.period-tabs button:hover { color: var(--y2w-text); }
-.period-tabs button.active { color: var(--y2w-green-light); background: var(--y2w-green-surface-soft); }
+.period-tabs { gap:18px }
+.period-tabs button { font-size:14px; padding:10px 0 }
 .history-date-picker { width: 250px !important; margin-left: auto; }
 .history-summary { margin: 18px 2px 10px; color: var(--y2w-text-muted); font-size: 11px; }
 .history-content { min-height: 240px; }
 .history-group { margin-bottom: 24px; }
 .history-group h2 { display: flex; align-items: center; gap: 7px; margin: 0 0 9px; color: var(--y2w-text-h); font-size: 14px; }
 .history-group h2 span { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; padding: 0 5px; border-radius: 9px; color: var(--y2w-text-muted); background: var(--y2w-bg-5); font-size: 9px; font-weight: 500; }
-.history-list { overflow: hidden; border: 1px solid var(--y2w-border-soft); border-radius: 12px; background: var(--y2w-surface-1); }
+.history-list { border-top:1px solid var(--line) }
 .history-item { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 78px; padding: 13px 16px; border: 0; border-bottom: 1px solid var(--y2w-glass-border); text-align: left; color: inherit; background: transparent; cursor: pointer; transition: background .18s ease; }
 .history-item:last-child { border-bottom: 0; }
 .history-item:hover { background: var(--y2w-green-glow); }
@@ -227,5 +228,5 @@ onMounted(() => {
 .history-item-arrow { color: var(--y2w-text-muted-3); }
 .history-item:hover .history-item-arrow { color: var(--y2w-green-light); }
 @media (max-width: 800px) { .history-toolbar { flex-wrap: wrap; } .history-search { width: 100%; } .history-date-picker { width: 100% !important; margin-left: 0; } }
-@media (max-width: 640px) { .history-toolbar { padding: 10px; } .period-tabs { width: 100%; } .period-tabs button { flex: 1; padding: 0 4px; } .history-item { gap: 10px; padding: 11px; } .history-item-icon { width: 38px; height: 38px; flex-basis: 38px; } .history-item-meta { width: 82px; flex-basis: 82px; } .history-item-meta span { display: none; } }
+@media (max-width: 640px) { .history-toolbar { padding:18px 0; gap:14px } .period-tabs { width: 100%; } .period-tabs button { flex: 1; padding: 0 4px; } .history-item { gap: 10px; padding: 11px; } .history-item-icon { width: 38px; height: 38px; flex-basis: 38px; } .history-item-meta { width: 82px; flex-basis: 82px; } .history-item-meta span { display: none; } }
 </style>

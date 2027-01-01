@@ -1,23 +1,14 @@
 <template>
   <div class="login-page">
-    <div class="login-card anim-fade-up">
+    <aside class="login-art">
       <router-link class="ink-brand" to="/"><img src="/favicon.svg" width="40" height="40" alt="" />Y2W</router-link>
-      <p class="login-subtitle">登录后同步转写任务、笔记和文集</p>
-
-      <!-- 游客访问按钮 -->
-      <button class="guest-btn" @click="handleGuestLogin" :disabled="loading">
-        <svg v-if="!loading" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg>
-        <svg v-else class="guest-btn-spin" viewBox="0 0 24 24" width="18" height="18">
-          <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round" />
-        </svg>
-        <span>游客访问</span>
-      </button>
-
-      <div class="auth-divider"><span>或</span></div>
-
-      <!-- Tab 切换 -->
-      <div class="auth-tabs">
-        <div class="auth-tab-slider" :style="authSliderStyle"></div>
+      <h1>让声音落笔成文</h1>
+    </aside>
+    <div class="login-card anim-fade-up">
+      <router-link to="/" class="quiet-action">← 返回转写</router-link>
+      <h2>{{ { login: '登录', register: '注册', reset: '找回密码' }[activeTab] }}</h2>
+      <p>同步你的转写任务、文集与笔记</p>
+      <div class="auth-tabs ink-tabs">
         <button class="auth-tab" :class="{ active: activeTab === 'login' }" @click="activeTab = 'login'">登录</button>
         <button class="auth-tab" :class="{ active: activeTab === 'register' }" @click="activeTab = 'register'">注册</button>
         <button class="auth-tab" :class="{ active: activeTab === 'reset' }" @click="activeTab = 'reset'">忘记密码</button>
@@ -91,12 +82,21 @@
           {{ registerLoading ? '注册中...' : '注册' }}
         </button>
       </div>
+      <!-- 游客访问按钮 -->
+      <button v-if="activeTab === 'login'" class="guest-btn" @click="handleGuestLogin" :disabled="loading">
+        <svg v-if="!loading" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg>
+        <svg v-else class="guest-btn-spin" viewBox="0 0 24 24" width="18" height="18">
+          <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round" />
+        </svg>
+        <span>游客访问</span>
+      </button>
+
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock, UserFilled } from '@element-plus/icons-vue'
@@ -107,11 +107,6 @@ import { showCaptcha } from '../utils/captcha'
 const router = useRouter()
 const route = useRoute()
 const activeTab = ref('login')
-const tabKeys = ['login', 'register', 'reset']
-const authSliderStyle = computed(() => {
-  const idx = tabKeys.indexOf(activeTab.value)
-  return { transform: `translateX(${idx * 100}%)` }
-})
 const loading = ref(false)
 const loginLoading = ref(false)
 const registerLoading = ref(false)
@@ -300,143 +295,30 @@ async function handleResetPassword() {
 </script>
 
 <style scoped>
-.login-page {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--y2w-bg);
-  position: relative;
+.login-page { min-height:100dvh; display:grid; grid-template-columns:1.2fr 1fr; align-items:center; gap:6vw; padding:22px }
+.login-art { align-self:stretch; min-height:600px; position:relative; isolation:isolate; overflow:hidden; padding:clamp(28px,5vw,76px); border-radius:20px; display:flex; flex-direction:column; gap:10vh }
+.login-art::before { content:''; position:absolute; inset:0; z-index:-1; background:url('/river-voice.webp') 72% center / cover; filter:var(--art-filter); mask-image:linear-gradient(transparent,black 55%) }
+.login-art h1,.login-card h2 { color:var(--y2w-text-h); font:650 clamp(32px,3vw,54px)/1.5 var(--y2w-serif); letter-spacing:.04em }
+.login-card { width:min(100%,420px); padding:28px 0; min-width:0 }
+.login-card h2 { margin-top:30px; font-size:32px }
+.login-card p { font-size:14px; color:var(--y2w-text-muted); margin:6px 0 22px }
+.auth-tabs { border-bottom:1px solid var(--line); margin-bottom:20px }
+.login-mode-tabs { display:flex; gap:18px }
+.login-mode-tab { color:var(--y2w-text-muted); font-size:14px; border:0; background:none; cursor:pointer; padding:5px 0 }
+.login-mode-tab.active { color:var(--y2w-green); font-weight:600 }
+.guest-btn { display:flex; align-items:center; justify-content:center; gap:8px; background:none; border:1px solid var(--line); color:var(--y2w-text); width:100%; height:46px; margin-top:12px; border-radius:10px; cursor:pointer }
+.guest-btn:hover { background:var(--y2w-green-glow) }
+.login-card .submit-btn { font-size:16px; min-height:46px; margin-top:6px }
+.login-card :deep(.el-input__wrapper) { min-height:48px }
+@media(max-width:820px) {
+  .login-page { display:flex; flex-direction:column; gap:0; padding:0 24px 34px; overflow:hidden }
+  .login-art { min-height:170px; margin:0 -24px; border-radius:0; padding:22px 24px; gap:18px }
+  .login-art::before { background-position:55% center; mask-image:linear-gradient(90deg,transparent,black) }
+  .login-art h1 { font-size:25px }
+  .login-card { padding-top:8px }
+  .login-card h2 { margin-top:14px; font-size:27px }
+  .login-card p { margin-bottom:6px }
 }
-.login-page::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 500px 400px at 30% 30%, var(--y2w-deco-1) 0%, transparent 70%),
-    radial-gradient(ellipse 400px 400px at 75% 75%, var(--y2w-deco-2) 0%, transparent 70%);
-}
-
-.login-card {
-  width: 420px;
-  background: var(--y2w-glass-bg);
-  border: 1px solid var(--y2w-border-soft);
-  border-radius: var(--y2w-r-lg);
-  padding: 36px 32px 28px;
-  box-shadow: 0 4px 20px var(--y2w-shadow-color), inset 0 1px 0 var(--y2w-bg-4), 0 0 0 1px var(--y2w-green-glow);
-  position: relative;
-  z-index: 1;
-}
-
-/* Logo 行 */
-.login-card .ink-brand { display:flex; justify-content:center; margin-bottom:12px; }
-.login-subtitle {
-  text-align: center;
-  color: var(--y2w-text-muted);
-  font-size: 13px;
-  margin-bottom: 24px;
-}
-
-/* 游客访问按钮 */
-.guest-btn {
-  width: 100%;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: var(--y2w-bg-3);
-  border: 1px solid var(--y2w-border-soft);
-  border-radius: var(--y2w-r-sm);
-  color: var(--y2w-text-h);
-  font-size: 15px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all var(--y2w-duration) var(--y2w-ease);
-}
-.guest-btn:hover:not(:disabled) {
-  border-color: var(--y2w-green-border-hover);
-  color: var(--y2w-green);
-  background: var(--y2w-green-surface-soft);
-  box-shadow: 0 0 12px var(--y2w-green-glow);
-}
-.guest-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.guest-btn-vortex { animation: spinSmooth 8s linear infinite; }
-.guest-btn-spin { animation: spinSmooth 1s linear infinite; color: var(--y2w-green); }
-
-/* 分隔线 */
-.auth-divider {
-  display: flex;
-  align-items: center;
-  margin: 16px 0;
-  color: var(--y2w-text-muted);
-  font-size: 12px;
-}
-.auth-divider::before, .auth-divider::after {
-  content: ''; flex: 1; height: 1px; background: var(--y2w-border);
-}
-.auth-divider span { padding: 0 12px; }
-
-/* Tab 切换 */
-.auth-tabs {
-  position: relative; display: flex;
-  margin-bottom: 16px;
-  background: var(--y2w-bg-2);
-  border-radius: var(--y2w-r-sm);
-  padding: 3px;
-}
-.auth-tab-slider {
-  position: absolute; top: 3px; left: 3px;
-  width: calc(100% / 3 - 2px); height: calc(100% - 6px);
-  background: var(--y2w-bg-6);
-  border: 1px solid var(--y2w-border-stronger);
-  border-radius: 6px;
-  box-shadow: inset 0 1px 0 var(--y2w-bg-8), inset 0 -1px 0 var(--y2w-bg-3), 0 1px 4px var(--y2w-inset-lo);
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  z-index: 0; pointer-events: none;
-}
-.auth-tab {
-  flex: 1; position: relative; z-index: 1;
-  padding: 8px 0;
-  background: transparent;
-  border: none;
-  border-radius: 6px;
-  color: var(--y2w-text-muted);
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: color 0.25s ease;
-}
-.auth-tab.active {
-  color: var(--y2w-text-h);
-}
-
-/* 登录方式切换 */
-.login-mode-tabs {
-  display: flex;
-  margin-bottom: 12px;
-  background: var(--y2w-bg-2);
-  border-radius: var(--y2w-r-sm);
-  padding: 2px;
-}
-.login-mode-tab {
-  flex: 1;
-  padding: 5px 0;
-  background: transparent;
-  border: none;
-  border-radius: calc(var(--y2w-r-sm) - 2px);
-  color: var(--y2w-text-muted);
-  font-size: 13px;
-  cursor: pointer;
-  transition: all var(--y2w-duration) var(--y2w-ease);
-}
-.login-mode-tab.active {
-  background: var(--y2w-green-surface);
-  color: var(--y2w-green);
-}
-
-/* 表单 */
 .auth-form { display: flex; flex-direction: column; gap: 12px; }
 
 /* 验证码行 */
@@ -463,24 +345,6 @@ async function handleResetPassword() {
 .captcha-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* 提交按钮 */
-.submit-btn {
-  width: 100%;
-  height: 42px;
-  background: var(--y2w-green-muted);
-  border: 1px solid var(--y2w-green-border-strong);
-  border-radius: var(--y2w-r-sm);
-  color: var(--y2w-green);
-  font-size: 15px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all var(--y2w-duration) var(--y2w-ease);
-  box-shadow: 0 0 8px var(--y2w-green-glow), inset 0 1px 0 var(--y2w-deco-1);
-}
-.submit-btn:hover:not(:disabled) { background: var(--y2w-green-surface-hover); border-color: var(--y2w-green-border-active); color: var(--y2w-text-h); box-shadow: 0 0 12px var(--y2w-green-glow-strong), inset 0 1px 0 var(--y2w-green-glow-strong); }
-.submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-@keyframes spinSmooth {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
-}
+.submit-btn { width:100% }
+button:disabled { opacity:.55; cursor:wait }
 </style>

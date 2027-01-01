@@ -10,7 +10,7 @@ export function useTaskList() {
 
   const total = ref(0)
   const currentPage = ref(1)
-  const pageSize = 20
+  const pageSize = 6
 
   // 已弹出过失败提示的任务ID集合，避免轮询时重复弹窗
   const notifiedFailures = new Set()

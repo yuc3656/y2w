@@ -70,7 +70,7 @@ try {
 
   // 失败任务在列表里也要有「查看」入口
   const failedRow = await page.evaluate(() => {
-    const rows = Array.from(document.querySelectorAll('.el-table__row'))
+    const rows = Array.from(document.querySelectorAll('.jobs .job'))
     const failed = rows.find(r => (r.innerText || '').includes('失败'))
     if (!failed) return null
     const btns = Array.from(failed.querySelectorAll('button')).map(b => (b.innerText || '').trim())
@@ -710,7 +710,7 @@ try {
     await fpage.waitForTimeout(1500)
 
     const row = await fpage.evaluate(() => {
-      const r = Array.from(document.querySelectorAll('.el-table__row'))
+      const r = Array.from(document.querySelectorAll('.jobs .job'))
         .find(el => (el.innerText || '').includes('打桩的失败任务'))
       if (!r) return null
       return { buttons: Array.from(r.querySelectorAll('button')).map(b => (b.innerText || '').trim()) }
@@ -720,7 +720,7 @@ try {
       row ? row.buttons.join(' / ') : '-')
 
     if (row && row.buttons.some(t => t.includes('查看'))) {
-      await fpage.locator('.el-table__row', { hasText: '打桩的失败任务' })
+      await fpage.locator('.jobs .job', { hasText: '打桩的失败任务' })
         .getByRole('button', { name: /查看/ }).click()
       await fpage.waitForTimeout(1200)
       const path = new URL(fpage.url()).pathname

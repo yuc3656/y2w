@@ -7,327 +7,114 @@
         <p class="river-sub">从录音到逐字稿、字幕和笔记，<span>留住每一段思考。</span></p>
       </div>
     </header>
-    <el-card class="upload-card anim-fade-up" shadow="never">
-      <template #header>
-        <div class="card-header">
-          <!-- 模式切换 -->
-          <div class="mode-switch">
-            <button
-              v-for="m in modeOptions"
-              :key="m.value"
-              class="mode-btn"
-              :class="{ active: inputMode === m.value }"
-              :aria-pressed="inputMode === m.value"
-              @click="switchMode(m.value)"
-            >
-              <el-icon :size="13"><component :is="m.icon" /></el-icon>
-              {{ m.label }}
-            </button>
-          </div>
-          <!-- ASR 模型选择 -->
-          <el-select
-            ref="asrModelSelectRef"
-            v-model="selectedAsrModel"
-            size="small"
-            class="asr-model-select"
-            aria-label="语音识别引擎" placeholder="选择识别引擎"
-            @change="onAsrModelChange"
-          >
-            <el-option
-              v-for="model in asrModels"
-              :key="model.id"
-              :label="model.name"
-              :value="model.id"
-            />
-          </el-select>
-        </div>
-      </template>
-
-      <!-- 网址提取模式 -->
-      <div v-if="inputMode === 'url'" class="url-input-area">
-        <div class="url-input-wrapper">
-          <el-input
-            v-model="videoUrl"
-            aria-label="视频链接或分享文案" placeholder="粘贴哔哩哔哩视频链接或分享文案"
-            size="large"
-            clearable
-            class="url-input"
-            @keyup.enter="handleUrlSubmit"
-          >
-            <template #prefix>
-              <el-icon><Link /></el-icon>
-            </template>
-          </el-input>
-        </div>
-        <div class="url-hint">
-          <el-icon :size="12"><InfoFilled /></el-icon>
-          <span>支持 B 站视频和短链接，按 Enter 开始转写</span>
-        </div>
-      </div>
-
-      <!-- 上传文件模式 -->
-      <el-upload
-        v-show="inputMode === 'upload'"
-        ref="uploadRef"
-        class="upload-area"
-        drag
-        multiple
-        :auto-upload="false"
-        :limit="3"
-        :on-change="handleFileChange"
-        :on-remove="handleFileRemove"
-        :on-exceed="handleExceed"
-        accept=".mp4,.avi,.mkv,.mov,.mp3,.wav,.flac,.m4a"
-      >
-        <!-- 左上角提示 -->
-        <a class="upload-tip" href="https://snapany.com/zh" target="_blank" @click.stop title="转视频工具推荐">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-        </a>
-        <div class="upload-icon-area">
-          <svg width="36" height="36" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.45" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18a5 5 0 0 1 0-10 7 7 0 0 1 13.5 2A4 4 0 0 1 18 18M12 21V10m-4 4 4-4 4 4"/></svg>
-          <p class="upload-hint">拖拽文件到此处，或 <em>点击上传</em></p>
-          <p class="upload-sub">MP4、AVI、MKV、MOV、MP3、WAV、FLAC、M4A · 每次最多 3 个文件</p>
-        </div>
-      </el-upload>
-
-      <!-- OSS 加速开关（仅上传模式可见） -->
-      <div v-if="inputMode === 'upload'" class="oss-accel-toggle">
-        <el-switch
-          v-model="ossAccelerated"
-          inline-prompt
-          active-text="加速"
-          inactive-text="直连"
-          @change="onOssToggleChange"
-        />
-        <span class="oss-accel-hint">加速模式文件直传云端，跨地域更快</span>
-      </div>
-
-      <div class="upload-actions">
-        <button
-          class="start-btn"
-          :class="{ 'is-loading': uploading, 'is-disabled': inputMode === 'upload' ? !selectedFiles.length : !videoUrl }"
-          :disabled="uploading"
-          @click="inputMode === 'upload' ? handleUpload() : handleUrlSubmit()"
-        >
-          <svg v-if="uploading" class="start-btn-spin" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="8" stroke-dasharray="36 16"/></svg>
-          <svg v-else width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 10v4m5-8v12m5-16v20m5-14v8m5-6v4"/></svg>
-          <span>{{ uploading ? (inputMode === 'upload' ? '上传中...' : '处理中...') : '开始转写' }}</span>
+    <section class="composer anim-fade-up" aria-label="新建转写">
+      <header>
+        <nav class="ink-tabs" aria-label="转写方式">
+          <button v-for="m in modeOptions" :key="m.value" class="mode-btn" :aria-pressed="inputMode === m.value"
+            @click="switchMode(m.value)" :disabled="uploading">
+            <el-icon><component :is="m.icon" /></el-icon>{{ m.label }}
+          </button>
+        </nav>
+        <el-select ref="asrModelSelectRef" v-model="selectedAsrModel" class="engine"
+          aria-label="语音识别引擎" placeholder="选择识别引擎" @change="onAsrModelChange">
+          <template #prefix><el-icon><SetUp /></el-icon></template>
+          <el-option v-for="model in asrModels" :key="model.id" :label="model.name" :value="model.id" />
+        </el-select>
+      </header>
+      <div class="compose-line">
+        <label v-if="inputMode === 'url'" class="url-input">
+          <input v-model="videoUrl" type="text" inputmode="url" autocomplete="off" aria-label="视频链接或分享文案"
+            placeholder="粘贴 B 站视频链接或分享文案" @keyup.enter="handleUrlSubmit" />
+          <button v-if="videoUrl" aria-label="清空链接" @click="videoUrl = ''"><el-icon><Close /></el-icon></button>
+        </label>
+        <el-upload v-show="inputMode === 'upload'" ref="uploadRef" class="upload-area" drag multiple
+          :auto-upload="false" :limit="3" :on-change="handleFileChange" :on-remove="handleFileRemove"
+          :on-exceed="handleExceed" accept=".mp4,.avi,.mkv,.mov,.mp3,.wav,.flac,.m4a">
+          <el-icon><Upload /></el-icon>拖入音视频文件，或 <strong>点击选择</strong>
+          <small>MP4、AVI、MKV、MOV、MP3、WAV、FLAC、M4A · 最多 3 个</small>
+        </el-upload>
+        <button class="start-btn" :disabled="uploading" @click="inputMode === 'upload' ? handleUpload() : handleUrlSubmit()">
+          <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M2 10v4m5-8v12m5-16v20m5-14v8m5-6v4"/>
+          </svg>
+          {{ uploading ? (inputMode === 'upload' ? '上传中…' : '处理中…') : '开始转写' }}
         </button>
       </div>
-    </el-card>
+      <footer v-if="inputMode === 'url'">
+        <span>支持 bilibili.com 和 b23.tv 短链接</span>
+        <span class="enter-tip">按 Enter 提交 ↵</span>
+      </footer>
+      <footer v-else class="oss-accel-toggle">
+        <el-switch v-model="ossAccelerated" aria-label="云端直传加速" @change="onOssToggleChange" />
+        <span>云端直传加速</span>
+        <a href="https://snapany.com/zh" target="_blank" rel="noopener noreferrer">视频提取工具 ↗</a>
+      </footer>
+    </section>
 
-    <SharedShelf v-if="!authState.user" />
-    <el-card v-else class="task-list-card anim-fade-up-d2" shadow="never">
-      <template #header>
-        <div class="card-header">
-          <h2 class="river-title">转写任务</h2>
-          <span class="task-total">{{ total }} 条</span>
-          <button type="button" class="task-columns" :aria-pressed="expanded" @click="expanded = !expanded">{{ expanded ? '精简列' : '全部列' }}</button>
-          <el-button size="small" @click="loadTasks" class="refresh-btn">
-            <el-icon><Refresh /></el-icon>
-            刷新
-          </el-button>
+    <section v-if="authState.user" class="jobs" aria-labelledby="jobs-title" :aria-busy="loading">
+      <header class="section-heading">
+        <h2 id="jobs-title">转写任务 <small>{{ total }}</small></h2>
+        <button type="button" class="quiet-action task-columns" :aria-pressed="expanded" @click="expanded = !expanded">
+          <el-icon><Operation /></el-icon>{{ expanded ? '精简' : '详细' }}
+        </button>
+        <button class="quiet-action refresh-btn" @click="loadTasks()" :disabled="loading"><el-icon :class="{ rotating: loading }"><Refresh /></el-icon>刷新</button>
+      </header>
+      <p v-if="Object.keys(uploadingTasks).length" class="job-message" role="status">正在上传，请保持页面打开。</p>
+      <div v-if="!tasks.length" class="empty-jobs">
+        <el-icon><Headset /></el-icon>{{ loading ? '正在获取转写任务…' : '提交第一段音视频后，就能在这里查看进度和阅读文稿。' }}
+      </div>
+      <article v-for="row in tasks" :key="row.task_id" class="job">
+        <div class="job-source"><el-icon><component :is="row.task_type === 'url' ? VideoPlay : Headset" /></el-icon></div>
+        <div class="job-copy">
+          <router-link v-if="['completed','failed'].includes(row.status)" class="smart-title"
+            :to="'/task/' + row.task_id" :title="row.smart_title || row.original_filename">{{ row.smart_title || row.original_filename }}</router-link>
+          <span v-else class="smart-title">{{ row.smart_title || row.original_filename }}</span>
+          <div class="job-byline">
+            <span v-if="isAdmin() && row.user_display_name" :title="'用户号 ' + row.user_no">{{ row.user_display_name }}</span>
+            <time>{{ formatTime(row.created_at) }}</time>
+            <span v-if="row.duration">{{ formatDuration(row.duration) }}</span>
+            <span>{{ row.asr_model === 'sensevoice' ? 'Y2W' : '豆包' }}</span>
+            <button v-if="!row.smart_title && row.status === 'completed'" class="quiet-action action-btn-retry"
+              :disabled="retryingTitles.has(row.task_id)" @click="handleRetrySmartTitle(row.task_id)">
+              {{ retryingTitles.has(row.task_id) ? '生成中…' : '重试智能标题' }}
+            </button>
+          </div>
         </div>
-      </template>
-
-      <!-- 上传中提示条 -->
-      <div v-if="Object.keys(uploadingTasks).length > 0" class="upload-warn-bar">
-        <el-icon><WarningFilled /></el-icon>
-        <span>文件上传中，请勿刷新或关闭页面</span>
-      </div>
-
-      <div v-if="!loading && !tasks.length" class="river-empty">还没有转写任务。提交链接或上传文件后，可以在这里查看进度。</div>
-      <el-table v-else :data="tasks" style="width: 100%" v-loading="loading" class="dark-table" row-key="task_id">
-        <el-table-column label="状态" width="80" align="center">
-          <template #default="{ row }">
-            <!-- 上传中：旋转边框+进度弧长 -->
-            <div v-if="row.status === 'uploading'" class="status-spin-wrapper">
-              <div class="status-spin-border status-spin-upload" :style="{ '--progress': getUploadProgress(row.task_id) + '%' }"></div>
-              <transition name="status-fade" mode="out-in">
-                <span v-if="isUploadConfirming(row.task_id)" :key="'c'" class="status-badge status-uploading">确认中</span>
-                <span v-else-if="shouldShowProgress(row.task_id)" :key="'p'" class="status-badge status-uploading">{{ getUploadProgress(row.task_id) }}%</span>
-                <span v-else :key="'t'" class="status-badge status-uploading">上传中</span>
-              </transition>
-            </div>
-            <!-- 转写中：旋转边框+毛玻璃 -->
-            <div v-else-if="row.status === 'processing'" class="status-spin-wrapper">
-              <div class="status-spin-border"></div>
-              <span class="status-badge status-processing">转写中</span>
-            </div>
-            <!-- 排队中/等待中：旋转边框（更慢更淡）+毛玻璃 -->
-            <div v-else-if="row.status === 'pending' || row.status === 'queued'" class="status-spin-wrapper status-spin-slow">
-              <div class="status-spin-border status-spin-border-muted"></div>
-              <span class="status-badge status-pending">{{ row.status === 'queued' ? '排队中' : '等待中' }}</span>
-            </div>
-            <!-- 失败：悬浮显示错误信息 -->
-            <el-tooltip
-              v-else-if="row.status === 'failed' && row.error_message"
-              :content="row.error_message"
-              placement="top"
-              effect="dark"
-              :show-after="300"
-            >
-              <span class="status-badge" :class="statusClass(row.status)">
-                {{ statusLabel(row.status) }}
-              </span>
-            </el-tooltip>
-            <!-- 其他状态 -->
-            <span v-else class="status-badge" :class="statusClass(row.status)">
-              {{ statusLabel(row.status) }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column label="ASR" width="70" align="center">
-          <template #default="{ row }">
-            <span v-if="row.asr_model === 'sensevoice'" class="asr-tag asr-y2w">Y2W</span>
-            <span v-else class="asr-tag asr-doubao">豆包</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="标题" min-width="200" show-overflow-tooltip align="left" header-align="center">
-          <template #default="{ row }">
-            <span class="smart-title">{{ row.smart_title || row.original_filename }}</span>
-            <el-button
-              v-if="!row.smart_title && row.status === 'completed'"
-              size="small"
-              :disabled="retryingTitles.has(row.task_id)"
-              @click="handleRetrySmartTitle(row.task_id)"
-              class="action-btn action-btn-retry"
-            >
-              <el-icon><RefreshRight /></el-icon>
-              {{ retryingTitles.has(row.task_id) ? '生成中...' : '重试' }}
-            </el-button>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="expanded" label="原生标题" min-width="200" show-overflow-tooltip align="left" header-align="center">
-          <template #default="{ row }">
-            <span>{{ row.original_filename }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="expanded" label="类型" width="90" align="center">
-          <template #default="{ row }">
-            <span class="task-type-badge" :class="row.task_type === 'url' ? 'type-url' : 'type-upload'">
-              {{ row.task_type === 'url' ? '网址' : '上传' }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="expanded" label="文件大小" width="120" align="center">
-          <template #default="{ row }">
-            <span class="mono-text">{{ formatFileSize(row.file_size) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="时长" width="100" align="center">
-          <template #default="{ row }">
-            <span class="mono-text">{{ row.duration ? formatDuration(row.duration) : '-' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="创建时间" width="180" align="center">
-          <template #default="{ row }">
-            <span class="mono-text">{{ formatTime(row.created_at) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="expanded" prop="task_id" label="任务ID" width="200" align="center" />
-        <el-table-column v-if="isAdmin()" label="用户" width="120" align="center">
-          <template #default="{ row }">
-            <el-tooltip
-              v-if="row.user_display_name"
-              :content="`用户号: ${row.user_no}`"
-              placement="top"
-              effect="dark"
-            >
-              <span class="user-name-cell">{{ row.user_display_name }}</span>
-            </el-tooltip>
-            <span v-else class="muted-text">-</span>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="expanded" label="错误信息" min-width="200" show-overflow-tooltip align="center">
-          <template #default="{ row }">
-            <span v-if="row.error_message" class="error-text">{{ row.error_message }}</span>
-            <span v-else class="muted-text">-</span>
-          </template>
-        </el-table-column>
-        <el-table-column
-          label="操作"
-          :width="operationColumnWidth"
-          fixed="right"
-          align="center"
-          header-align="center"
-          class-name="operation-column"
-          label-class-name="operation-column"
-        >
-          <template #default="{ row }">
-            <div class="action-btns">
-              <!-- 失败任务同样可以进详情：详情页会展示状态、错误信息、来源与重试入口，
-                   方便用户在列表里点进去看基本信息，而不是只能重试或反馈 -->
-              <el-button
-                v-if="row.status === 'completed' || row.status === 'failed'"
-                size="small"
-                @click="$router.push(`/task/${row.task_id}`)"
-                class="action-btn"
-              >
-                <el-icon><View /></el-icon>
-                查看
-              </el-button>
-              <el-button
-                v-if="row.status === 'uploading' || row.status === 'pending' || row.status === 'queued'"
-                size="small"
-                @click="handleCancelTask(row.task_id, row.status)"
-                class="action-btn action-btn-cancel"
-              >
-                <el-icon><Close /></el-icon>
-                取消
-              </el-button>
-              <el-button
-                v-if="row.status === 'failed' && row.user_no === authState.user?.user_no"
-                size="small"
-                @click="$router.push({ path: '/feedback', query: { new: '1', task_id: row.task_id } })"
-                class="action-btn"
-              >
-                <el-icon><ChatDotRound /></el-icon>
-                反馈
-              </el-button>
-              <el-button
-                v-if="row.status === 'failed'"
-                size="small"
-                @click="handleRetryTask(row.task_id)"
-                class="action-btn action-btn-retry"
-              >
-                <el-icon><RefreshRight /></el-icon>
-                重试
-              </el-button>
-              <el-popconfirm
-                title="确定要删除此任务吗？"
-                @confirm="handleDelete(row.task_id)"
-              >
-                <template #reference>
-                  <el-button size="small" class="action-btn action-btn-delete">
-                    <el-icon><Delete /></el-icon>
-                    删除
-                  </el-button>
-                </template>
-              </el-popconfirm>
-            </div>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <div class="pagination" v-if="total > pageSize">
-        <el-pagination
-          layout="prev, pager, next"
-          :total="total"
-          :page-size="pageSize"
-          v-model:current-page="currentPage"
-          @current-change="loadTasks"
-        />
-      </div>
-    </el-card>
+        <span class="job-state" :data-status="row.status" :title="row.error_message || ''">
+          {{ row.status === 'uploading' && isUploadConfirmingState(row.task_id) ? '确认中' : statusLabel(row.status) }}
+          <template v-if="row.status === 'uploading' && isUploadingLocallyState(row.task_id)">{{ progressOf(row.task_id) }}%</template>
+        </span>
+        <div class="job-actions">
+          <button v-if="['completed','failed'].includes(row.status)" @click="router.push('/task/' + row.task_id)">查看 <el-icon><Right /></el-icon></button>
+          <button v-if="['uploading','pending','queued'].includes(row.status)" @click="handleCancelTask(row.task_id, row.status)">取消</button>
+          <button v-if="row.status === 'failed'" @click="handleRetryTask(row.task_id)">重试</button>
+          <button v-if="row.status === 'failed' && row.user_no === authState.user?.user_no"
+            @click="router.push({ path: '/feedback', query: { new: '1', task_id: row.task_id } })">反馈</button>
+          <el-popconfirm title="确定要删除此任务吗？" @confirm="handleDelete(row.task_id)">
+            <template #reference>
+              <button class="delete-job" title="删除" aria-label="删除任务"><el-icon><Delete /></el-icon></button>
+            </template>
+          </el-popconfirm>
+        </div>
+        <dl v-if="expanded" class="job-detail">
+          <div><dt>任务ID</dt><dd>{{ row.task_id }}</dd></div>
+          <div><dt>来源</dt><dd>{{ row.task_type === 'url' ? '网址' : '上传' }} · {{ row.original_filename }}</dd></div>
+          <div><dt>文件大小</dt><dd>{{ formatFileSize(row.file_size) }}</dd></div>
+          <div v-if="row.error_message"><dt>错误信息</dt><dd>{{ row.error_message }}</dd></div>
+        </dl>
+      </article>
+      <el-pagination v-if="total > pageSize" layout="prev, pager, next" :pager-count="5" :total="total" :page-size="pageSize"
+        v-model:current-page="currentPage" @current-change="loadTasks" />
+    </section>
+    <SharedShelf />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { WarningFilled, Link, UploadFilled, InfoFilled, Refresh, RefreshRight, View, Close, ChatDotRound, Delete } from '@element-plus/icons-vue'
+import { Link, Upload, SetUp, Operation, Headset, VideoPlay, Refresh, Close, Right, Delete } from '@element-plus/icons-vue'
 import api from '../utils/api.js'
 import { isAdmin, authState, requireLogin } from '../utils/auth'
 import SharedShelf from '../components/SharedShelf.vue'
@@ -341,32 +128,6 @@ const selectedFiles = ref([])
 const uploading = ref(false)
 const { loading, tasks, total, currentPage, pageSize, retryingTitles, loadTasks, handleRetryTask, handleRetrySmartTitle } = useTaskList()
 
-const getOperationButtonCount = (task) => {
-  let count = 1 // 删除
-
-  if (task.status === 'completed' || task.status === 'uploading' || task.status === 'pending' || task.status === 'queued') {
-    count += 1 // 查看或取消
-  }
-  if (task.status === 'failed') {
-    count += 1 // 查看
-    count += 1 // 重试
-    if (task.user_no === authState.user?.user_no) count += 1 // 反馈
-  }
-
-  return count
-}
-
-const operationColumnWidth = computed(() => {
-  const maxButtonCount = tasks.value.reduce(
-    (maxCount, task) => Math.max(maxCount, getOperationButtonCount(task)),
-    1,
-  )
-
-  const buttonWidth = 60
-  const buttonGap = 4
-  const cellPadding = 16
-  return maxButtonCount * buttonWidth + (maxButtonCount - 1) * buttonGap + cellPadding
-})
 const expanded = ref(false)
 const inputMode = ref('url')
 const videoUrl = ref('')
@@ -395,7 +156,7 @@ const {
 
 const modeOptions = [
   { value: 'url', label: '网址提取', icon: Link },
-  { value: 'upload', label: '上传文件', icon: UploadFilled },
+  { value: 'upload', label: '上传文件', icon: Upload },
 ]
 
 // 文件选择
@@ -409,42 +170,6 @@ function handleFileRemove(file, fileList) {
 
 function handleExceed() {
   ElMessage.warning('最多同时上传3个文件')
-}
-
-// 获取上传进度
-function getUploadProgress(taskId) {
-  return progressOf(taskId)
-}
-
-function isUploadConfirming(taskId) {
-  return isUploadConfirmingState(taskId)
-}
-
-// 进度/上传中交替显示
-const progressToggle = ref({})
-let progressToggleTimer = null
-
-function shouldShowProgress(taskId) {
-  if (!uploadingTasks[taskId] || getUploadProgress(taskId) <= 0) return false
-  if (!progressToggleTimer) {
-    progressToggleTimer = setInterval(() => {
-      const activeIds = Object.keys(uploadingTasks)
-      if (activeIds.length === 0) {
-        clearInterval(progressToggleTimer)
-        progressToggleTimer = null
-        return
-      }
-      for (const tid of activeIds) {
-        progressToggle.value[tid] = !progressToggle.value[tid]
-      }
-    }, 3000)
-  }
-  return progressToggle.value[taskId] || false
-}
-
-// 判断任务是否正在本地上传（有活跃的XHR）
-function isUploadingLocally(taskId) {
-  return isUploadingLocallyState(taskId)
 }
 
 // 两步异步上传：init + XHR 文件上传（支持 OSS 直传和传统上传两种模式，支持多文件）
@@ -565,7 +290,7 @@ function formatDuration(seconds) {
 
 function formatTime(isoStr) {
   if (!isoStr) return '-'
-  return new Date(isoStr).toLocaleString('zh-CN')
+  return new Date(isoStr).toLocaleString('zh-CN', { year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' })
 }
 
 function statusLabel(status) {
@@ -580,19 +305,6 @@ function statusLabel(status) {
   return map[status] || status
 }
 
-function statusClass(status) {
-  const map = {
-    uploading: 'status-uploading',
-    pending: 'status-pending',
-    queued: 'status-pending',
-    processing: 'status-processing',
-    completed: 'status-completed',
-    failed: 'status-failed',
-  }
-  return map[status] || 'status-pending'
-}
-
-// 页面刷新前提醒
 function beforeUnloadHandler(e) {
   if (Object.keys(uploadingTasks).length > 0) {
     e.preventDefault()
@@ -669,464 +381,8 @@ function ensureAsrModelSelected() {
 }
 
 onUnmounted(() => {
-  clearInterval(progressToggleTimer)
   // 清理所有心跳定时器
   stopAllHeartbeats()
   window.removeEventListener('beforeunload', beforeUnloadHandler)
 })
 </script>
-
-<style scoped>
-.home-view {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.card-header { display:flex; align-items:center; gap:12px; }
-.asr-model-select { margin-left:auto; width:216px; }
-/* 上传中提示条 */
-.upload-warn-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  margin-bottom: 12px;
-  background: var(--y2w-warning-bg);
-  border: 1px solid var(--y2w-warning-border);
-  border-radius: var(--y2w-r-sm);
-  color: var(--y2w-warning);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-/* -- Upload Tip -- */
-.upload-area { position: relative; }
-.upload-tip {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  color: var(--y2w-text-muted);
-  opacity: 0;
-  transition: all var(--y2w-duration) var(--y2w-ease);
-  border-radius: var(--y2w-r-sm);
-}
-.upload-area:hover .upload-tip {
-  opacity: 1;
-}
-.upload-tip:hover {
-  color: var(--y2w-green);
-  background: var(--y2w-green-muted);
-}
-
-/* -- OSS Acceleration Toggle -- */
-.oss-accel-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0 0;
-}
-.oss-accel-hint {
-  font-size: 12px;
-  color: var(--y2w-text-muted);
-  opacity: 0.5;
-}
-
-/* -- Task List Card -- */
-.task-list-card {
-  overflow: hidden;
-}
-
-/* 防止 el-table fixed 列水平滚动时抖动 */
-.dark-table :deep(.el-table__fixed-right) {
-  transition: none !important;
-}
-.dark-table :deep(.el-table__fixed-right-patch) {
-  transition: none !important;
-}
-
-
-.refresh-btn {
-  margin-left: auto !important;
-  font-size: 13px !important;
-  background: var(--y2w-bg-5) !important;
-  border: 1px solid var(--y2w-border-strong) !important;
-  border-radius: var(--y2w-r-sm) !important;
-  color: var(--y2w-text) !important;
-  box-shadow:
-    inset 0 1px 0 var(--y2w-inset-hi),
-    inset 0 -1px 0 var(--y2w-bg-3),
-    inset 1px 0 0 var(--y2w-bg-3),
-    inset -1px 0 0 var(--y2w-bg-3),
-    0 1px 3px var(--y2w-inset-lo) !important;
-}
-.refresh-btn:hover {
-  color: var(--y2w-text-h) !important;
-  border-color: var(--y2w-border-strongest) !important;
-  box-shadow:
-    inset 0 1px 0 var(--y2w-bg-8),
-    inset 0 -1px 0 var(--y2w-bg-5),
-    inset 1px 0 0 var(--y2w-bg-5),
-    inset -1px 0 0 var(--y2w-bg-5),
-    0 2px 6px var(--y2w-shadow-color) !important;
-}
-
-/* -- Table Cell Styles -- */
-.mono-text {
-  font-family: var(--y2w-font-mono);
-  font-size: 12px;
-  color: var(--y2w-text);
-}
-
-.status-spin-upload::before {
-  background: conic-gradient(
-    from 0deg,
-    transparent 0%,
-    var(--y2w-green) calc(var(--progress, 0%) - 15%),
-    var(--y2w-green) var(--progress, 0%),
-    var(--y2w-grad-hi-4) var(--progress, 0%),
-    var(--y2w-grad-hi-4) 100%
-  );
-  animation: spinConic 1.2s linear infinite;
-}
-
-/* -- 旋转边框状态标签 -- 毛玻璃质感（与普通badge同尺寸） */
-.status-spin-wrapper {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--y2w-r-sm);
-}
-
-.status-spin-border {
-  position: absolute;
-  inset: 0;
-  border-radius: var(--y2w-r-sm);
-  overflow: hidden;
-}
-
-.status-spin-border::before {
-  content: '';
-  position: absolute;
-  inset: -50%;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0%,
-    transparent 70%,
-    var(--y2w-green) 85%,
-    var(--y2w-green) 95%,
-    transparent 100%
-  );
-  animation: spinConic 1.2s linear infinite;
-}
-
-.status-spin-border::after {
-  content: '';
-  position: absolute;
-  inset: 1px;
-  border-radius: calc(var(--y2w-r-sm) - 1px);
-  background: var(--y2w-panel-cool);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-.status-spin-slow .status-spin-border::before {
-  animation: spinConic 3s linear infinite;
-}
-
-.status-spin-border-muted::before {
-  background: conic-gradient(
-    from 0deg,
-    transparent 0%,
-    transparent 75%,
-    var(--y2w-green-grad-c) 90%,
-    var(--y2w-green-grad-c) 95%,
-    transparent 100%
-  );
-}
-
-@keyframes spinConic {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-/* 上传状态切换动画 */
-.status-fade-enter-active,
-.status-fade-leave-active {
-  transition: opacity 0.3s ease;
-}
-.status-fade-enter-from,
-.status-fade-leave-to {
-  opacity: 0;
-}
-
-.status-uploading {
-  color: var(--y2w-green);
-}
-
-.status-badge {
-  display: inline-block;
-  padding: 2px 6px;
-  font-size: 11px;
-  font-weight: 600;
-  border-radius: var(--y2w-r-sm);
-  color: var(--y2w-text-muted);
-  line-height: 1.2;
-  min-width: 52px;
-  text-align: center;
-}
-.status-badge.status-uploading,
-.status-badge.status-processing {
-  color: var(--y2w-green);
-  position: relative;
-  z-index: 1;
-}
-.status-badge.status-pending {
-  color: var(--y2w-green-text-3);
-  position: relative;
-  z-index: 1;
-}
-
-.status-completed {
-  color: var(--y2w-text);
-}
-.status-failed {
-  color: var(--y2w-text-muted);
-}
-
-.asr-tag {
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 3px;
-  font-weight: 500;
-}
-.asr-y2w {
-  color: var(--y2w-green);
-  background: var(--y2w-green-surface);
-  border: 1px solid var(--y2w-green-border);
-  box-shadow:
-    inset 0 1px 0 var(--y2w-green-glow-mid),
-    inset 0 -1px 0 var(--y2w-green-glow-faint),
-    0 1px 2px var(--y2w-shadow-soft);
-}
-.asr-doubao {
-  color: var(--y2w-warning);
-  background: var(--y2w-warning-bg-soft);
-  border: 1px solid var(--y2w-warning-border);
-  box-shadow:
-    inset 0 1px 0 var(--y2w-warning-glow-mid),
-    inset 0 -1px 0 var(--y2w-warning-glow-faint),
-    0 1px 2px var(--y2w-shadow-soft);
-}
-
-.error-text {
-  color: var(--y2w-text-muted);
-  font-size: 12px;
-}
-
-.muted-text {
-  color: var(--y2w-text-muted);
-  font-size: 12px;
-}
-
-.user-name-cell {
-  font-size: 13px;
-  color: var(--y2w-text);
-  cursor: default;
-}
-
-/* -- Task Type Badge -- */
-.smart-title {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--y2w-text);
-}
-
-.task-type-badge {
-  display: inline-block;
-  padding: 1px 6px;
-  font-size: 11px;
-  font-weight: 500;
-  border-radius: 4px;
-  line-height: 1.4;
-}
-.type-upload {
-  background: var(--y2w-info-bg);
-  color: var(--y2w-text-muted);
-}
-.type-url {
-  background: var(--y2w-info-bg);
-  color: var(--y2w-text-muted);
-}
-
-/* -- Action Buttons -- */
-.action-btns {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  width: 100%;
-  white-space: nowrap;
-}
-
-.action-btns :deep(.action-btn) {
-  flex: 0 0 auto;
-  margin-left: 0 !important;
-}
-
-.dark-table :deep(.operation-column .cell) {
-  padding-right: 8px;
-  padding-left: 8px;
-}
-
-/* -- Pagination -- */
-.pagination {
-  display: flex;
-  justify-content: center;
-  margin-top: 10px;
-  padding-top: 10px;
-}
-
-/* -- Mobile -- */
-@media (max-width: 640px) {
-  .card-header {
-    flex-wrap: wrap;
-  }
-  .asr-model-select {
-    flex-basis: 100%;
-    margin-left: 0;
-    width: 100%;
-    margin-top: 4px;
-  }
-}
-</style>
-
-<style>
-/* OSS 加速开关：复用文档集权限开关风格 */
-.oss-accel-toggle .el-switch { --el-switch-width: 52px; --el-switch-height: 26px; }
-.oss-accel-toggle .el-switch .el-switch__core {
-  background-color: var(--y2w-bg-5) !important;
-  border-color: var(--y2w-border-soft) !important;
-}
-.oss-accel-toggle .el-switch.is-checked .el-switch__core {
-  border-color: var(--y2w-green-border-strong) !important;
-  background-color: var(--y2w-green-surface-hover) !important;
-}
-.oss-accel-toggle .el-switch__label { color: var(--y2w-text-muted) !important; font-weight: 500; }
-.oss-accel-toggle .el-switch__label.is-active { color: var(--y2w-green) !important; }
-
-/* ASR 选框：Element Plus 2.14+ 用 el-select__wrapper 而非 el-input__wrapper */
-.asr-model-select .el-select__wrapper {
-  background: var(--y2w-bg-2) !important;
-  box-shadow: none !important;
-  border: 1px solid var(--y2w-glass-border) !important;
-  border-radius: var(--y2w-r-sm) !important;
-  min-height: 28px;
-}
-.asr-model-select .el-select__wrapper:hover {
-  box-shadow: none !important;
-  border-color: var(--y2w-border-strong) !important;
-}
-.asr-model-select.is-focused .el-select__wrapper,
-.asr-model-select .el-select__wrapper.is-focused {
-  box-shadow: none !important;
-  border-color: var(--y2w-border-strong) !important;
-}
-
-.el-select-dropdown {
-  background: var(--y2w-panel-bg) !important;
-  border: 1px solid var(--y2w-border-strong) !important;
-}
-.el-select-dropdown__item {
-  color: var(--y2w-text-w-80);
-  padding: 0 12px !important;
-}
-.el-select-dropdown__item:hover,
-.el-select-dropdown__item.hover,
-.el-select-dropdown__item.is-hovering {
-  background: var(--y2w-bg-6) !important;
-  border-radius: 6px !important;
-  box-shadow:
-    inset 0 1px 0 var(--y2w-bg-8),
-    inset 0 -1px 0 var(--y2w-bg-3),
-    0 0 0 1px var(--y2w-bg-8),
-    0 1px 4px var(--y2w-inset-lo) !important;
-}
-.el-select-dropdown__item.selected {
-  color: var(--y2w-green);
-}
-
-/* 表格全透明：覆盖 CSS 变量 + 直接设背景 */
-.dark-table {
-  --y2w-bg-card: transparent;
-  --y2w-bg-elevated: transparent;
-  --y2w-bg-hover: var(--y2w-bg-3);
-}
-.dark-table,
-.dark-table .el-table,
-.dark-table .el-table__inner-wrapper,
-.dark-table .el-table__header-wrapper,
-.dark-table .el-table__body-wrapper,
-.dark-table .el-table__footer-wrapper,
-.dark-table .el-table__body,
-.dark-table .el-table__header,
-.dark-table .el-table__empty-block {
-  background: transparent !important;
-}
-.dark-table .el-table tr {
-  background: transparent !important;
-}
-.dark-table th.el-table__cell {
-  background: transparent !important;
-}
-.dark-table .el-table__fixed-right th.el-table__cell,
-.dark-table .el-table__fixed th.el-table__cell,
-.dark-table th.el-table-fixed-column--right,
-.dark-table th.el-table-fixed-column--left {
-  background: var(--y2w-panel-bg-solid) !important;
-  box-shadow: inset 1px 0 0 var(--y2w-bg-5) !important;
-}
-.dark-table .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell,
-.dark-table .el-table--striped .el-table__body tr.el-table__row--striped {
-  background: transparent !important;
-}
-.dark-table .el-table__body tr:hover > td.el-table__cell {
-  background: var(--y2w-bg-3) !important;
-}
-.dark-table .el-table td.el-table-fixed-column--right,
-.dark-table .el-table td.el-table-fixed-column--left,
-.dark-table .el-table__fixed-right td.el-table__cell,
-.dark-table .el-table__fixed td.el-table__cell {
-  background: var(--y2w-panel-bg) !important;
-  box-shadow: inset 1px 0 0 var(--y2w-bg-5) !important;
-}
-.dark-table .el-table--striped .el-table__body tr.el-table__row--striped td.el-table-fixed-column--right,
-.dark-table .el-table--striped .el-table__body tr.el-table__row--striped td.el-table-fixed-column--left,
-.dark-table .el-table--striped .el-table__fixed-right tr.el-table__row--striped td.el-table__cell,
-.dark-table .el-table--striped .el-table__fixed tr.el-table__row--striped td.el-table__cell {
-  background: var(--y2w-panel-bg) !important;
-}
-.dark-table .el-table__body tr:hover td.el-table-fixed-column--right,
-.dark-table .el-table__body tr:hover td.el-table-fixed-column--left,
-.dark-table .el-table__fixed-right tr:hover > td.el-table__cell,
-.dark-table .el-table__fixed tr:hover > td.el-table__cell {
-  background: var(--y2w-panel-bg-opaque) !important;
-}
-.dark-table .el-table th.el-table-fixed-column--right,
-.dark-table .el-table th.el-table-fixed-column--left,
-.dark-table .el-table__fixed-right th.el-table__cell,
-.dark-table .el-table__fixed th.el-table__cell {
-  background: var(--y2w-panel-bg) !important;
-  box-shadow: inset 1px 0 0 var(--y2w-bg-5) !important;
-}
-.dark-table .el-table__fixed-right-patch {
-  background: transparent !important;
-}
-</style>
