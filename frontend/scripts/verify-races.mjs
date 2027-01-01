@@ -77,6 +77,18 @@ function gate() {
   return { wait, release }
 }
 
+test('账号菜单在新标签页打开 GitHub 项目，保留独立分享按钮', async t => {
+  const page = await openPage(t, '/', async () => undefined)
+  await page.locator('.user-trigger').click()
+  const link = page.getByRole('link', { name: 'GitHub', exact: true })
+  await link.waitFor()
+  assert.equal(await link.getAttribute('href'), 'https://github.com/yuc3656/y2w')
+  assert.equal(await link.getAttribute('target'), '_blank')
+  assert.match(await link.getAttribute('rel'), /noopener/)
+  await link.click({ trial: true })
+  await page.getByRole('button', { name: '点我分享' }).click({ trial: true })
+})
+
 test('已登录首页仅初始化一次，晚到的配置不能覆盖用户刚选的主题', async t => {
   const counts = {}
   const config = gate()

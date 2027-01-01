@@ -201,13 +201,12 @@
                   <el-dropdown-item command="logout">
                     <el-icon><SwitchButton /></el-icon>退出登录
                   </el-dropdown-item>
-                  <el-dropdown-item divided disabled>
-                    <div class="dropdown-links">
-                      <span class="dropdown-col"><a href="https://gitee.com/holawood/y2w" target="_blank">Gitee</a></span>
-                      <span class="link-sep">|</span>
-                      <span class="dropdown-col"><span class="share-copy" @click.stop="copyShare" title="点击复制分享文案">点我分享</span></span>
-                    </div>
-                  </el-dropdown-item>
+                  <li class="dropdown-links" role="none">
+                    <a href="https://github.com/yuc3656/y2w" target="_blank" rel="noopener noreferrer"
+                       title="在 GitHub 查看 Y2W 源码">GitHub</a>
+                    <span class="link-sep" aria-hidden="true">|</span>
+                    <button type="button" class="share-copy" @click.stop="copyShare" title="点击复制分享文案">点我分享</button>
+                  </li>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
@@ -854,9 +853,14 @@ onUnmounted(() => {
   width: 100%;
   font-size: 12px;
   color: var(--y2w-text-muted);
-}
-.dropdown-col {
+  margin-top: 4px;
+  padding: 6px 12px 0;
+  border-top: 1px solid var(--y2w-glass-border);
   text-align: center;
+}
+.dropdown-links a, .share-copy {
+  line-height: 36px;
+  white-space: nowrap;
 }
 .dropdown-links a {
   color: var(--y2w-green);
@@ -866,6 +870,11 @@ onUnmounted(() => {
   padding: 0 8px;
 }
 .share-copy {
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  padding: 0;
+  border: 0;
   cursor: pointer;
   transition: color var(--y2w-duration) var(--y2w-ease);
 }
