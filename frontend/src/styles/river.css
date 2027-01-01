@@ -337,10 +337,6 @@ a.smart-title:hover { color:var(--y2w-green) }
 }
 
 /* Shared controls */
-.account-seal {
-  display:grid; place-items:center; height:32px; width:32px; border-radius:50%;
-  background:var(--y2w-green); color:var(--y2w-on-green); font-weight:600; font-size:14px;
-}
 .app-header .header-actions :is(.theme-header-btn,.history-header-btn,.feedback-header-btn),
 .app-header .header-actions-toggle {
   border:none; background:none; box-shadow:none; color:var(--y2w-text-muted); font-size:14px;
@@ -351,7 +347,6 @@ a.smart-title:hover { color:var(--y2w-green) }
 .app-header .header-search .el-input__inner { font-size:13px }
 .app-header .header-actions button:hover,.app-header .header-actions-toggle:hover { color:var(--y2w-green); background:var(--y2w-green-glow); box-shadow:none }
 .app-header .header-right { gap:16px }
-.app-header .quota-battery { padding:8px 0 }
 .app-header .nav-link { align-items:center; justify-content:center; gap:8px; white-space:nowrap }
 .app-header .header-search .el-input__wrapper { border-radius:10px!important }
 @media(min-width:801px) {
@@ -361,7 +356,6 @@ a.smart-title:hover { color:var(--y2w-green) }
 @media(min-width:801px) and (max-width:1130px) {
   .app-header .header-actions button span { display:none }
   .app-header .header-nav { margin-left:18px }
-  .app-header .user-name { display:none }
 }
 @media(min-width:641px) and (max-width:900px) {
   .app-header .ink-brand { --mark:36px }
@@ -369,23 +363,18 @@ a.smart-title:hover { color:var(--y2w-green) }
   .app-header .nav-link { padding-inline:10px }
   .app-header .header-search { width:clamp(144px,19vw,170px) }
   .app-header .finder-shortcut { display:none }
-  .app-header .user-name { display:none }
 }
 @media(max-width:800px) {
   .app-header .header-right { gap:10px; margin-left:6px }
   .app-header .header-actions-toggle { margin-left:0 }
-  .app-header .account-seal { width:28px; height:28px }
-  .app-header .user-trigger { gap:2px }
 }
 @media(max-width:640px) {
   body .app-header { min-height:54px }
   .app-header .header-search { display:none }
   .app-header .login-trigger { white-space:nowrap; padding-inline:9px }
-  .app-header .user-trigger > .el-icon { display:none }
   .app-header .nav-link .nav-icon { width:18px; height:18px }
   .app-header .header-nav { margin-left:12px }
   .app-header .header-actions-toggle { padding:5px }
-  .app-header .user-name { display:none }
 }
 #app-layout :is(.login-page,.profile-page,.feedback-view,.history-toolbar,.page-search) :is(.el-input__wrapper,.el-textarea__inner,.el-select__wrapper,.el-range-editor) {
   border:1px solid var(--line)!important; background:var(--paper-surface)!important;
@@ -433,8 +422,6 @@ a.smart-title:hover { color:var(--y2w-green) }
 .header-search .el-input__wrapper.is-focus .finder-shortcut { visibility:hidden }
 .app-header .header-search .el-input__wrapper { border-radius:40px!important; transition:background .25s,box-shadow .25s }
 .app-header .header-search .el-input__wrapper.is-focus { background:var(--paper-surface)!important; box-shadow:0 0 0 3px var(--y2w-green-glow)!important }
-.app-header .user-trigger { border-radius:30px; transition:box-shadow .22s }
-.app-header .user-trigger[aria-expanded=true] { box-shadow:0 0 0 5px var(--y2w-green-glow) }
 .app-header .login-trigger { border-radius:40px }
 #app-layout .clean-back { margin-bottom:24px }
 #app-layout :is(.profile-page,.history-view) .clean-back,

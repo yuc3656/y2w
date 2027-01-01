@@ -101,7 +101,7 @@ test('已登录首页仅初始化一次，晚到的配置不能覆盖用户刚�
     }
   })
   await page.locator('.smart-title').first().waitFor()
-  await page.locator('.quota-battery').waitFor()
+  await page.locator('.quota-ring').waitFor()
   await reportAssets(t, page, '首页')
   await page.locator('.theme-header-btn').click()
   const saved = page.waitForResponse('**/user/config/theme')
@@ -325,14 +325,14 @@ test('退出后再登录，旧账号迟到的主题、额度、未读消息和 4
   await page.locator('.guest-btn').click()
   await page.locator('.home-view').waitFor()
   await page.locator('html[data-theme="read"]').waitFor()
-  await page.getByText('70%', { exact: true }).first().waitFor()
+  await page.locator('.ring-progress[stroke-dashoffset="30"]').waitFor()
   assert.equal(pending.size, 4)
   const responses = [...pending].map(key => page.waitForResponse(response => new URL(response.url()).pathname === key))
   delayed.release()
   await Promise.all(responses.map(async response => (await response).finished()))
   await page.clock.fastForward(100)
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'read')
-  assert.equal(await page.locator('.battery-text').innerText(), '70%')
+  assert.match(await page.locator('.user-trigger').getAttribute('aria-label'), /剩余额度 70%/)
   assert.equal(await page.locator('.feedback-header-badge').innerText(), '2')
   assert.equal(await page.locator('.login-confirm-box').count(), 0)
   // 当前会话真正过期时仍需退出并提示登录。
@@ -384,27 +384,64 @@ test('重新优化超时时停止轮询并允许再次操作', async t => {
   assert.equal(checks, count)
 })
 
-test('查看额度时刷新预占，电量按可用额度计算', async t => {
+test('头像圆环与进度条均按扣除预占后的可用额度更新', async t => {
   let reserved = 0
   const page = await openPage(t, '/task/NOTE', async url => {
     if (url.pathname !== '/api/user/quota') return
     return { json: { total_seconds: 100, used_seconds: 20, reserved_seconds: reserved, remaining_seconds: 80 - reserved } }
   })
-  const battery = page.locator('.quota-battery')
-  await battery.getByText('80%').waitFor()
+  const account = page.locator('.user-trigger')
+  await account.locator('.ring-progress[stroke-dashoffset="20"]').waitFor()
   reserved = 45
-  await battery.hover()
-  await page.locator('.quota-tooltip').getByText('45 秒').waitFor()
-  assert.equal(await battery.locator('.battery-text').innerText(), '35%')
+  await account.hover()
+  await page.locator('.quota-summary').getByText('45 秒').waitFor()
+  assert.equal(await account.locator('.ring-progress').getAttribute('stroke-dashoffset'), '65')
+  assert.equal(await page.getByRole('progressbar', { name: '剩余额度' }).getAttribute('aria-valuenow'), '35')
+  assert.equal(await page.locator('.balance strong').innerText(), '35%')
+  await page.mouse.move(1, 1)
+  await page.locator('.account-panel').waitFor({ state: 'hidden' })
+})
+
+test('额度头像区分用尽、不足 1% 和无限制，键盘和小屏都能打开账号操作', async t => {
+  let quota = { total_seconds: 3600, remaining_seconds: 0 }
+  const page = await openPage(t, '/task/NOTE', url => {
+    if (url.pathname === '/api/user/quota') return { json: quota }
+  })
+  const account = page.locator('.user-trigger')
+  const balance = page.locator('.balance strong')
+  await page.setViewportSize({ width: 320, height: 560 })
+  await account.locator('.ring-track').waitFor()
+  assert.equal(await account.locator('.ring-progress').count(), 0)
+  await account.press('Enter')
+  await page.locator('.quota-rules-link:focus').waitFor()
+  assert.equal(await balance.innerText(), '0%')
+  await page.keyboard.press('Escape')
+  assert.ok(await account.evaluate(el => el === document.activeElement))
+
+  quota = { total_seconds: 3600, remaining_seconds: 12 }
+  await account.click()
+  await page.getByText('<1%', { exact: true }).waitFor()
+  assert.equal(await account.locator('.ring-progress').count(), 1)
+  await page.mouse.click(5, 300)
+  await balance.waitFor({ state: 'hidden' })
+
+  quota = { unlimited: true, remaining_seconds: -1 }
+  await account.click()
+  await page.getByText('∞ 无限制').waitFor()
+  assert.equal(await account.locator('.ring-progress').getAttribute('stroke-dashoffset'), '0')
+  assert.equal(await page.locator('.quota-track').count(), 0)
+  await page.getByRole('button', { name: '个人主页' }).click()
+  await page.waitForURL('**/profile')
+  await balance.waitFor({ state: 'hidden' })
 })
 
 test('额度规则在顶栏外完整展示，关闭后可再次打开，横屏时表格可滚动', async t => {
   const page = await openPage(t, '/task/NOTE', () => {})
-  const battery = page.locator('.quota-battery')
+  const account = page.locator('.user-trigger')
   const link = page.getByRole('button', { name: '查看额度规则' })
   const dialog = page.getByRole('dialog', { name: '额度规则' })
 
-  await battery.hover()
+  await account.hover()
   await link.click()
   await dialog.getByText('用户额度对比').waitFor()
   // 只断言 visible 无法检出遮罩被顶栏裁切，必须实际点击弹窗底部。
@@ -412,7 +449,7 @@ test('额度规则在顶栏外完整展示，关闭后可再次打开，横屏�
   await dialog.waitFor({ state: 'hidden' })
 
   await page.setViewportSize({ width: 844, height: 390 })
-  await battery.click()
+  await account.click()
   await link.click()
   await dialog.getByText('ASR 引擎对比').waitFor()
   const body = dialog.locator('.el-dialog__body')
@@ -422,7 +459,7 @@ test('额度规则在顶栏外完整展示，关闭后可再次打开，横屏�
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
 
-  await battery.click()
+  await account.click()
   await link.click()
   await body.waitFor()
   assert.equal(await body.evaluate(el => el.scrollTop), 0)

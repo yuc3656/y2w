@@ -48,7 +48,7 @@
 
              .header-actions —— 主题 / 阅读历史 / 反馈。手机（竖屏与横屏）整组收进
              「更多」按钮拉出的下行（.header-actions.is-collapsed.is-open）。
-             .header-right  —— 额度电池 / 用户下拉 / 登录。**任何时候都留在页眉上**：
+             .header-right  —— 额度头像 / 登录。**任何时候都留在页眉上**：
              额度是随时要瞄一眼的状态，用户菜单是身份入口，两者都不该多点一次才看得见。 -->
         <div class="header-actions" ref="headerActionsEl" :class="{ 'is-collapsed': collapseActions, 'is-open': actionsOpen }">
           <!-- 主题切换：访客也需要，所以放在 authState.user 判断之外 -->
@@ -100,7 +100,7 @@
         </div>
 
         <!-- 手机聚合按钮：位置**在 .header-right 左边**，所以手机上读起来是
-             … 游客转正 | 更多 | 额度电池 | 个人中心 —— 个人中心永远是最右一个。
+             … 更多 | 个人中心 —— 个人中心永远是最右一个。
              桌面端它 display:none，不占位也不进 tab 序列，放在这儿对桌面没有影响。
 
              它自己不带任何功能，只是 .header-actions 那一组的开关 —— 按钮本体还是
@@ -123,47 +123,13 @@
 
         <div class="header-right">
           <template v-if="authState.user">
-            <!-- 额度电池 -->
-            <el-popover
-              v-if="quotaInfo"
-              placement="bottom"
-              :visible="popoverVisible"
-              :width="180"
-            >
-              <template #reference>
-                <button
-                  ref="batteryButton"
-                  type="button"
-                  class="quota-battery"
-                  :class="{ 'quota-critical': quotaPercent < 10, 'quota-low': quotaPercent < 50, 'quota-unlimited': quotaInfo.unlimited }"
-                  aria-label="查看额度"
-                  :aria-expanded="popoverVisible"
-                  @pointerenter="onBatteryEnter"
-                  @pointerleave="onBatteryLeave"
-                  @click="toggleQuota"
-                  @keydown.esc="closeQuota"
-                >
-                  <span class="battery-body">
-                    <span class="battery-fill" :style="{ width: quotaPercent + '%' }"></span>
-                    <span class="battery-text">{{ quotaInfo.unlimited ? '∞' : quotaPercent + '%' }}</span>
-                  </span>
-                  <span class="battery-cap"></span>
-                </button>
-              </template>
-              <div class="quota-tooltip" @pointerenter="cancelQuotaTimer" @pointerleave="onBatteryLeave">
-                <template v-if="quotaInfo.unlimited">
-                  <div class="quota-row"><span>额度状态</span><span>无限制</span></div>
-                </template>
-                <template v-else>
-                  <div class="quota-row"><span>总额度</span><span>{{ formatDuration(quotaInfo.total_seconds) }}</span></div>
-                  <div class="quota-row"><span>已消耗</span><span>{{ formatDuration(quotaInfo.used_seconds || 0) }}</span></div>
-                  <div v-if="quotaInfo.reserved_seconds" class="quota-row"><span>任务预占</span><span>{{ quotaInfo.reserved_seconds }} 秒</span></div>
-                  <div class="quota-row quota-remaining"><span>剩余额度</span><span>{{ formatDuration(quotaInfo.remaining_seconds) }}</span></div>
-                </template>
-                <button ref="rulesButton" type="button" class="quota-rules-link" aria-haspopup="dialog"
-                  @click="openQuotaRules" @keydown.esc="closeQuotaAndFocus">查看额度规则</button>
-              </div>
-            </el-popover>
+            <AccountMenu
+              :key="authState.user.user_no"
+              :user="authState.user"
+              :quota="quotaInfo"
+              @refresh="loadQuota"
+              @command="handleCommand"
+            />
 
             <!-- 顶栏的 backdrop-filter 会限制固定定位的遮罩，弹窗需挂到 body。 -->
             <el-dialog v-model="showQuotaRules" title="额度规则" width="520" class="quota-rules-dialog"
@@ -199,35 +165,6 @@
               </template>
             </el-dialog>
 
-            <el-dropdown trigger="click" @command="handleCommand">
-              <span class="user-trigger" :aria-label="authState.user.display_name + '，打开账号菜单'">
-                <span class="account-seal">{{ (authState.user.display_name || userTypeLabel).slice(0, 1) }}</span>
-                <span class="user-name">{{ authState.user.display_name }}</span>
-                <el-icon><ArrowDown /></el-icon>
-              </span>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item disabled>
-                    <span class="dropdown-info">{{ authState.user.username }} · {{ userTypeLabel }}</span>
-                  </el-dropdown-item>
-                  <el-dropdown-item v-if="authState.user.user_type === 'guest' || showPhoneBadge" command="profile">
-                    {{ showPhoneBadge ? '认证手机号' : '游客转正' }}
-                  </el-dropdown-item>
-                  <el-dropdown-item divided command="profile">
-                    <el-icon><User /></el-icon>个人主页
-                  </el-dropdown-item>
-                  <el-dropdown-item command="logout">
-                    <el-icon><SwitchButton /></el-icon>退出登录
-                  </el-dropdown-item>
-                  <li class="dropdown-links" role="none">
-                    <a href="https://github.com/yuc3656/y2w" target="_blank" rel="noopener noreferrer"
-                       title="在 GitHub 查看 Y2W 源码">GitHub</a>
-                    <span class="link-sep" aria-hidden="true">|</span>
-                    <button type="button" class="share-copy" @click.stop="copyShare" title="点击复制分享文案">点我分享</button>
-                  </li>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
           </template>
           <button v-else class="login-trigger" @click="goLogin">登录 / 注册</button>
         </div>
@@ -249,14 +186,15 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, User, SwitchButton, Search, Collection, ChatDotRound, Brush, Select, MoreFilled } from '@element-plus/icons-vue'
+import { Search, Collection, ChatDotRound, Brush, Select, MoreFilled } from '@element-plus/icons-vue'
 import { authState, logout, requireLogin } from './utils/auth'
 import { THEMES, themeState, setTheme } from './utils/theme'
 import { loadCaptchaConfig } from './utils/captcha'
 import { useAccountSummary } from './composables/useAccountSummary'
+import AccountMenu from './components/AccountMenu.vue'
 import ReadingHistoryPopover from './components/ReadingHistoryPopover.vue'
 import AgentAssistant from './components/AgentAssistant.vue'
 
@@ -265,77 +203,6 @@ const route = useRoute()
 const globalSearch = ref('')
 const { feedbackUnread, quotaInfo, loadQuota } = useAccountSummary()
 const showQuotaRules = ref(false)
-const batteryButton = ref(null)
-const rulesButton = ref(null)
-const popoverVisible = ref(false)
-let popoverTimer = null
-let quotaPinned = false
-
-function cancelQuotaTimer() {
-  clearTimeout(popoverTimer)
-}
-
-function closeQuota() {
-  cancelQuotaTimer()
-  quotaPinned = false
-  popoverVisible.value = false
-}
-
-function showQuota() {
-  if (popoverVisible.value || showQuotaRules.value) return
-  popoverVisible.value = true
-  loadQuota()
-}
-
-function onBatteryEnter(event) {
-  if (event.pointerType === 'touch' || quotaPinned) return
-  cancelQuotaTimer()
-  popoverTimer = setTimeout(showQuota, 200)
-}
-
-function onBatteryLeave(event) {
-  if (event.pointerType === 'touch' || quotaPinned) return
-  cancelQuotaTimer()
-  popoverTimer = setTimeout(closeQuota, 250)
-}
-
-async function toggleQuota(event) {
-  if (quotaPinned) return closeQuota()
-  cancelQuotaTimer()
-  quotaPinned = true
-  showQuota()
-  if (event.detail === 0) {
-    await nextTick()
-    rulesButton.value?.focus()
-  }
-}
-
-function closeQuotaAndFocus() {
-  closeQuota()
-  batteryButton.value?.focus({ preventScroll: true })
-}
-
-function openQuotaRules() {
-  closeQuotaAndFocus()
-  showQuotaRules.value = true
-}
-
-const quotaPercent = computed(() => {
-  if (!quotaInfo.value) return 0
-  if (quotaInfo.value.unlimited) return 100
-  if (!quotaInfo.value.total_seconds || quotaInfo.value.total_seconds <= 0) return 0
-  const remaining = quotaInfo.value.remaining_seconds ?? quotaInfo.value.total_seconds - (quotaInfo.value.used_seconds || 0)
-  return Math.max(0, Math.min(100, Math.floor((remaining / quotaInfo.value.total_seconds) * 100)))
-})
-
-function formatDuration(seconds) {
-  if (seconds === undefined || seconds === null || seconds < 0) return '无限制'
-  if (seconds === 0) return '0分钟'
-  if (seconds >= 3600) {
-    return (seconds / 3600).toFixed(1) + '小时'
-  }
-  return Math.round(seconds / 60) + '分钟'
-}
 
 const searchBox = ref(null)
 function focusSearch(event) {
@@ -377,40 +244,6 @@ const assistant = ref(null)
 provide('siteAssistant', assistant)
 const showAgent = computed(() => !!authState.user && route.name !== 'Login')
 
-const userTypeLabel = computed(() => {
-  const map = { guest: '游客', user: '正式', admin: '管理员', top: 'TOP' }
-  return map[authState.user?.user_type] || ''
-})
-
-
-const showPhoneBadge = computed(() => {
-  const u = authState.user
-  return u && u.user_type !== 'guest' && u.user_type !== 'top' && !u.phone_verified
-})
-
-
-function copyShare() {
-  const text = '分享一个超好用的音视频转文本工具！上传文件或粘贴B站链接就能自动转写成文字，支持SRT字幕、Markdown等多格式导出。点击试用：https://www.ai-y2w.com/landing.html'
-
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(text).then(() => {
-      ElMessage.success('分享文案已复制，去粘贴给好友吧')
-    }).catch(() => {
-      ElMessage.warning('复制失败，请手动复制')
-    })
-  } else {
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.style.position = 'fixed'
-    ta.style.left = '-9999px'
-    document.body.appendChild(ta)
-    ta.select()
-    document.execCommand('copy')
-    document.body.removeChild(ta)
-    ElMessage.success('分享文案已复制，去粘贴给好友吧')
-  }
-}
-
 /* ---------- 竖屏聚合按钮 ----------
    只控制 .header-actions 那一组展开与否。之所以能在「桌面/竖屏」之间只写一份模板：
    按钮的**排布**由 CSS 媒体查询决定（竖屏脱离页眉、绝对定位到下方），
@@ -425,7 +258,6 @@ const headerActionsEl = ref(null)
 // 点了行内的按钮跳走之后要收起来，否则回来还开着
 watch(() => route.path, () => {
   actionsOpen.value = false
-  closeQuota()
   showQuotaRules.value = false
 })
 
@@ -433,7 +265,6 @@ watch(() => route.path, () => {
    要判**两处**：开关按钮本身，以及这一行自己 —— 否则点按钮会先开再被这里关掉
    （同一次点击冒泡到 document），点行内按钮也会立刻收起、来不及触发跳转。 */
 function onDocumentClick(e) {
-  if (!e.target.closest?.('.quota-battery, .quota-tooltip')) closeQuota()
   if (!actionsOpen.value) return
   if (actionsToggleEl.value?.contains(e.target)) return
   if (headerActionsEl.value?.contains(e.target)) return
@@ -449,7 +280,9 @@ function chooseTheme(id) {
 }
 
 async function handleCommand(cmd) {
-  if (cmd === 'profile') {
+  if (cmd === 'rules') {
+    showQuotaRules.value = true
+  } else if (cmd === 'profile') {
     router.push('/profile')
   } else if (cmd === 'logout') {
     try {
@@ -488,7 +321,6 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  cancelQuotaTimer()
   document.removeEventListener('click', onDocumentClick)
   document.removeEventListener('keydown', focusSearch)
   window.removeEventListener('auth:unauthorized', onUnauthorized)
@@ -609,7 +441,7 @@ onUnmounted(() => {
   gap: 8px;
 }
 
-/* 右栏第二段：任何视口都留在页眉上的那组（额度电池 / 用户下拉 / 登录） */
+/* 右栏第二段：任何视口都留在页眉上的那组（额度头像 / 登录） */
 .header-right {
   display: flex;
   align-items: center;
@@ -757,39 +589,6 @@ onUnmounted(() => {
   color: var(--y2w-green);
 }
 
-.user-trigger {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  color: var(--y2w-text);
-  transition: color var(--y2w-duration) var(--y2w-ease);
-}
-.user-trigger:hover {
-  color: var(--y2w-text-h);
-}
-
-/* 桌面端不出现 —— 那是手机（≤800 或横屏矮视口）专用的紧凑形态，见下面的媒体查询 */
-.user-avatar {
-  display: none;
-}
-
-.user-name {
-  font-size: 14px;
-  font-weight: 500;
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.user-type-tag {
-  font-size: 11px !important;
-  padding: 0 6px !important;
-  height: 20px !important;
-  line-height: 18px !important;
-}
-
 .login-trigger {
   background: var(--y2w-bg-3);
   border: 1px solid var(--y2w-border-soft);
@@ -805,150 +604,6 @@ onUnmounted(() => {
   border-color: var(--y2w-green-border);
   color: var(--y2w-green);
   box-shadow: inset 0 1px 0 var(--y2w-bg-6);
-}
-
-/* 游客转正按钮 */
-.quota-battery {
-  border: 0; background: transparent;
-  display: flex;
-  align-items: center;
-  gap: 0;
-  cursor: pointer;
-  transition: opacity var(--y2w-duration) var(--y2w-ease);
-}
-.quota-battery:hover {
-  opacity: 0.85;
-}
-
-.battery-body {
-  position: relative;
-  width: 36px;
-  height: 14px;
-  border: 1.5px solid var(--y2w-border-max);
-  border-radius: 3px;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.battery-fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  height: 100%;
-  background: var(--y2w-green);
-  opacity: 0.6;
-  transition: width 0.3s ease;
-}
-
-.battery-text {
-  position: relative;
-  z-index: 1;
-  font-size: 9px;
-  font-weight: 600;
-  color: var(--y2w-text-w-90);
-  text-shadow: 0 0 2px var(--y2w-shadow-opaque);
-  line-height: 1;
-  text-align: center;
-  width: 100%;
-  transform: translateY(0.5px);
-}
-
-.battery-cap {
-  width: 2px;
-  height: 6px;
-  background: var(--y2w-bg-11);
-  border-radius: 0 2px 2px 0;
-  margin-left: 1px;
-}
-
-.quota-battery.quota-low .battery-fill {
-  background: var(--y2w-warning-2);
-}
-
-.quota-battery.quota-critical .battery-fill {
-  background: var(--y2w-danger-2);
-}
-
-.quota-battery.quota-unlimited .battery-fill {
-  background: var(--y2w-green);
-  opacity: 0.4;
-}
-
-.quota-tooltip {
-  padding: 4px 0;
-}
-.quota-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 3px 0;
-  font-size: 12px;
-}
-.quota-remaining {
-  border-top: 1px solid var(--y2w-border-strong);
-  margin-top: 4px;
-  padding-top: 6px;
-  color: var(--y2w-green);
-  font-weight: 500;
-}
-.quota-rules-link {
-  display: block;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  margin-top: 8px;
-  padding: 9px 0 4px;
-  border-top: 1px solid var(--y2w-border-soft);
-  font-size: 12px;
-  color: var(--y2w-green);
-  cursor: pointer;
-  text-align: center;
-}
-.quota-rules-link:hover {
-  color: var(--y2w-green-light);
-}
-
-.dropdown-info {
-  color: var(--y2w-text-muted);
-  font-size: 12px;
-}
-
-.dropdown-links {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  width: 100%;
-  font-size: 12px;
-  color: var(--y2w-text-muted);
-  margin-top: 4px;
-  padding: 6px 12px 0;
-  border-top: 1px solid var(--y2w-glass-border);
-  text-align: center;
-}
-.dropdown-links a, .share-copy {
-  line-height: 36px;
-  white-space: nowrap;
-}
-.dropdown-links a {
-  color: var(--y2w-green);
-}
-.link-sep {
-  color: var(--y2w-border);
-  padding: 0 8px;
-}
-.share-copy {
-  background: none;
-  color: inherit;
-  font-size: inherit;
-  padding: 0;
-  border: 0;
-  cursor: pointer;
-  transition: color var(--y2w-duration) var(--y2w-ease);
-}
-.share-copy:hover {
-  color: var(--y2w-green);
 }
 
 @keyframes spinSmooth {
@@ -988,75 +643,14 @@ onUnmounted(() => {
   .header-search { width: 120px; }
   .hide-on-mobile { display: none !important; }
   .app-header { padding: 0 10px; }
-  .user-name { max-width: 60px; }
-  .user-type-tag { display: none; }
   .app-main { padding: 12px 10px 24px; }
   .feedback-header-btn { width: 28px; padding: 0; justify-content: center; }
   .feedback-label { display: none; }
 }
 
-/* ---- 页眉装不下时：主题 / 阅读历史 / 反馈 收进一个聚合按钮 ----
-   做法是**只改排布，不重做按钮**：.header-actions 那一组脱离页眉的横向 flex，
-   变成绝对定位到页眉正下方的一行。所以按钮本体一个没变，也没有第二份需要同步维护的
-   模板 —— 开合只由 actionsOpen 控制。
-
-   **额度电池与用户下拉不在这一组里**（它们在 .header-right，见上面的分栏注释）：
-   这两个是任何时候都必须一眼看到的，收进二级菜单等于每次都要多点一下。
-
-   页眉是 position:sticky，本身就是定位元素，所以这里的 top:100% 直接落到页眉下沿。
-   左栏（logo + 导航）与中栏（游客转正 / 认证手机号）不受影响，照常留在页眉上。
-
-   ---- 什么时候收：**窄** 或 **横屏的手机**，两个条件取或 ----
-
-   1. max-width: 800px —— 竖屏手机（360~430）和窄窗口。这一条管竖屏。
-   2. (orientation:landscape) and (max-height:500px) and (max-width:1024px)
-      —— 横屏手机。**它们的宽度是 640~932，全都大于 800**，只按宽度一颗也够不着。
-      但横屏手机有个比宽度更稳的特征：**矮**，高度只有 360~430。按高度认不用去
-      枚举机型宽度，也不会有「下一个机型又超了」。后面那个 1024 是挡住「又宽又矮」
-      的桌面窗口（1600×450 那种）—— 它宽度管够，不该被收。
-
-   （原来只写了 (max-width:640px) and (orientation:portrait)，横屏整个漏在外面。
-   两个条件取或之后也没有洞：窄竖屏窗口照样被第 1 条够到。）
-
-   ---- 横屏为什么也得收：它看着「没溢出」，那是被压瘪换来的 ----
-
-   横屏那一段本来走的是整套桌面页眉。它的右边界**一直在视口内**，所以只量
-   「有没有溢出」会得出「装得下」的结论 —— 而真相是 flex 把按钮压小了。
-   被压瘪的按钮右边界当然缩回视口内，那个指标根本看不见挤压。
-
-   改成逐颗按钮量「实际宽 / 自然宽」（自然宽 = 把节点 clone 到一条不设宽的离屏
-   flex 里量），844×390 下：
-
-     主题 50/62   历史 52/66   反馈 51/63   用户名 133/145      ← 四颗全在挨压
-
-   按钮里那个「图标 + 中文名」就是被挤成一团的样子。所以判断依据是
-   「每颗按钮有没有到自己的自然宽」，不是右边界。
-
-   ---- 为什么这一档还必须动用户名 ----
-
-   光把那一组收走是**不够**的，这点容易想错：三颗按钮自然宽 208px，但 667px 下
-   flex 早就把它们压瘪了，所以「聚合省下 216px」实际只兑现一小部分。
-   真正占宽的是 .user-name 的 120px 上限 —— 换成头像（.user-name 藏起来、
-   .user-avatar 露出来）才让得动；角色标签也跟着收（≤640 本来就收，这里对齐）。
-
-   收完的实测（页眉右边界 / 视口，逐颗按钮都到自然宽）：
-     · 390×844 竖屏  376/390      · 844×390  818/844
-     · 640×360       624/640      · 896×414  870/896
-     · 667×375       641/667      · 932×430  906/932
-     · 736×414       710/736
-   展开那一行（三颗按钮恢复「图标 + 中文名」）：行盒 225px，最靠右 918/932，
-   不换行、三颗全是自然宽。
-   1024×600 与 1280×800 走原来那套桌面页眉，逐项与改动前一致。 */
+/* 窄屏及横屏手机只折叠主题、阅读历史与反馈，额度头像始终留在顶栏。 */
 @media (max-width: 800px),
        (orientation: landscape) and (max-height: 500px) and (max-width: 1024px) {
-  .user-avatar { display: inline-flex; font-size: 16px; }
-  .user-name { display: none; }
-  /* 名字让位给头像之后，这一格里只剩「角色标签」一处文字，而它正是 641~800 段
-     唯一还会被压的东西：实测 667×375 下 .user-trigger 61/73，被压掉 12px。
-     标签在 ≤640 本来就藏（见下面那条 max-width:640），这里把它对齐到同一档 ——
-     角色在头像下拉里一直看得到，页眉上不值得为它把这一格撑到会变形的宽度。 */
-  .user-type-tag { display: none; }
-  .user-trigger { gap: 4px; }
   /* 聚合行在窄屏是一整行，宽度管够，所以行内按钮恢复成 PC 那种「图标 + 中文名」。
      ≤640px 那两条规则本来把它们压成 28px 的纯图标方块（挤在页眉上时是必要的）：
        App.vue               .feedback-header-btn { width:28px; padding:0; ... }
@@ -1102,14 +696,6 @@ onUnmounted(() => {
   }
 }
 
-/* ---- 手机竖屏的额外瘦身 ----
-   上面那条已经把三颗按钮收走、用户名换成了头像，但竖屏只有 374px 可用
-   （390 减去两侧 8px 内边距），光靠那一条仍差得远：差额主要压在搜索框（120px）、
-   额度电池（39px）和导航文字上。所以这几处还要各自让一步 ——
-   都是"缩"不是"藏"，图标和点击区都还在。
-
-   横屏不走这一档 —— 它宽度够（640~932），聚合 + 头像之后就装下了，
-   没必要把电池压成细条。 */
 @media (max-width: 640px) and (orientation: portrait) {
   /* 四处各收一点，给下面的图标化腾地方 */
   .app-header { padding: 0 8px; }
@@ -1119,12 +705,6 @@ onUnmounted(() => {
   .header-search { display: none; }
   /* 搜索框没了，.header-search-area 在竖屏就是个空盒子，它那 6px 右边距成了死空间 */
   .header-search-area { margin-right: 0; }
-
-  /* 额度电池 39px → 21px：只留电池条，百分比文字去掉。
-     它本来就只在这一处显示，而细条本身仍然一眼能看出剩多少。 */
-  .battery-body { width: 18px; height: 12px; }
-  .battery-text { display: none; }
-  .battery-cap { height: 5px; }
 }
 </style>
 
