@@ -763,7 +763,7 @@ defineExpose({ open, streaming, openPanel: () => toggle(true) })
   background:linear-gradient(90deg,color-mix(in srgb,var(--y2w-ink) 68%,transparent),transparent 78%),url('/river-moon.webp') 65% 48%/cover;
   color:var(--y2w-paper); min-height:113px; border-radius:14px; display:flex; align-items:center; padding-left:17px
 }
-.agent-empty-title { color:inherit; margin:0; font:650 20px/1.6 var(--y2w-serif); letter-spacing:.05em }
+.agent-empty-title { color:inherit; margin:0; font:600 20px/1.6 var(--y2w-font); letter-spacing:.02em }
 .agent-empty-list { list-style:none; margin:13px 0 0; padding:0 }
 .agent-empty-list button {
   display:flex; width:100%; justify-content:space-between; align-items:center; padding:13px 8px;

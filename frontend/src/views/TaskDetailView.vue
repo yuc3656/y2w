@@ -116,7 +116,9 @@
                 阅读模式
               </button>
             </div>
-            <pre>{{ task.optimized_text || '暂无优化文本' }}</pre>
+            <article class="transcript-prose">
+              <p v-for="(paragraph, index) in optimizedParagraphs" :key="index">{{ paragraph }}</p>
+            </article>
             <small v-if="optimizedCharCount" class="text-meta">{{ optimizedCharCount.toLocaleString() }} 字</small>
           </div>
           <!-- 原始转写 -->
@@ -131,7 +133,9 @@
                 阅读模式
               </button>
             </div>
-            <pre>{{ task.formatted_transcript || task.transcript || '暂无转写内容' }}</pre>
+            <article class="transcript-prose">
+              <p v-for="(paragraph, index) in rawParagraphs" :key="index">{{ paragraph }}</p>
+            </article>
             <small v-if="rawCharCount" class="text-meta">{{ rawCharCount.toLocaleString() }} 字</small>
           </div>
           <div v-show="viewMode === 'utterances'" class="utterances-content">
@@ -291,6 +295,14 @@ const readingDoc = ref({ kind: '', title: '', content: '' })
    它比 transcript 更适合阅读；没有时才退回原始转写。 */
 const optimizedSource = computed(() => String(task.value?.optimized_text || ''))
 const rawSource = computed(() => String(task.value?.formatted_transcript || task.value?.transcript || ''))
+
+// 空行决定段落，逐句换行原样保留。复制、导出仍然使用源文本。
+function paragraphs(source, empty) {
+  return (source || empty).replace(/\r\n?/g, '\n').split(/\n(?:[ \t]*\n)+/)
+}
+const optimizedParagraphs = computed(() => paragraphs(optimizedSource.value, '暂无优化文本'))
+const rawParagraphs = computed(() => paragraphs(rawSource.value, '暂无转写内容'))
+
 /* 正在读纯文本：侧栏据此整块隐藏目录入口（这两种内容没有标题可锚） */
 const readingPureText = computed(() => noteReadingOpen.value
   && (readingKind.value === 'optimized' || readingKind.value === 'raw'))
@@ -755,7 +767,7 @@ onUnmounted(() => {
   mask-image:linear-gradient(90deg,transparent,black),linear-gradient(transparent,black 47%,transparent);
   mask-composite:intersect; filter:var(--art-filter);
 }
-.document-title h1 { color:var(--y2w-text-h); font-family:var(--y2w-serif); letter-spacing:.025em; font-size:clamp(23px,2.2vw,35px); line-height:1.55; font-weight:650; overflow-wrap:anywhere }
+.document-title h1 { color:var(--y2w-text-h); font-family:var(--y2w-font); letter-spacing:.015em; font-size:clamp(22px,2.1vw,32px); line-height:1.5; font-weight:650; overflow-wrap:anywhere }
 .document-meta { display:flex; align-items:center; flex-wrap:wrap; gap:4px 20px; color:var(--y2w-text-muted); font-size:13px; margin:10px 0 22px }
 .document-meta span:first-child,.document-data a { color:var(--y2w-green) }
 .info-toggle-btn { margin-left:auto; font-size:13px }
@@ -770,11 +782,20 @@ onUnmounted(() => {
 .text-act-btn { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; color:var(--y2w-green); background:transparent; border:0; cursor:pointer; border-radius:7px }
 .text-act-btn:hover { background:var(--y2w-green-glow) }
 .text-act-btn:disabled { opacity:.55; cursor:wait }
-.text-content pre { white-space:pre-wrap; overflow-wrap:anywhere; font:400 clamp(16px,1.18vw,19px)/2 var(--y2w-font); color:var(--y2w-text-h); padding:24px 0; max-width:48em; margin:auto }
+.transcript-prose {
+  margin:0 auto;
+  max-width:var(--y2w-prose-width);
+  padding:24px 0;
+  color:var(--y2w-text);
+  font-size:var(--y2w-prose-size);
+  line-height:var(--y2w-prose-leading);
+}
+.transcript-prose p { white-space:pre-wrap; text-wrap:pretty }
+.transcript-prose p + p { margin-top:var(--y2w-prose-gap) }
 .text-meta { display:block; color:var(--y2w-text-muted); text-align:right }
 .speech-line { display:flex; gap:30px; padding:15px 0; line-height:1.8; border-bottom:1px solid var(--line) }
 .speech-line time { font-size:13px; white-space:nowrap; color:var(--brass); font-variant-numeric:tabular-nums }
-.speech-line p { overflow-wrap:anywhere }
+.speech-line p { font-size:var(--y2w-prose-size); line-height:var(--y2w-prose-leading) }
 .empty-text { text-align:center; color:var(--y2w-text-muted); padding:24px 0 }
 .export-card { display:flex; flex-wrap:wrap; align-items:center; gap:20px; margin-top:26px }
 .export-card h2 { font-size:16px; color:var(--y2w-text-h) }

@@ -180,6 +180,12 @@
 
   /* -- 排版 ------------------------------------------------------------------ */
   --y2w-font:           var(--interface-font, sans-serif);
+  --y2w-prose-size:     clamp(16px, 1.25vw, 18px);
+  --y2w-prose-weight:   410;
+  --y2w-prose-leading:  1.9;
+  --y2w-prose-spacing:  .035em;
+  --y2w-prose-width:    42em;
+  --y2w-prose-gap:      1em;
   --y2w-font-mono:      'DM Mono', ui-monospace, Consolas, monospace;
   --y2w-font-size:      14px;
   --y2w-line-height:    1.6;

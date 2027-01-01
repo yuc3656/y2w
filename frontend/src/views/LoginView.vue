@@ -298,9 +298,10 @@ async function handleResetPassword() {
 .login-page { min-height:100dvh; display:grid; grid-template-columns:1.2fr 1fr; align-items:center; gap:6vw; padding:22px }
 .login-art { align-self:stretch; min-height:600px; position:relative; isolation:isolate; overflow:hidden; padding:clamp(28px,5vw,76px); border-radius:20px; display:flex; flex-direction:column; gap:10vh }
 .login-art::before { content:''; position:absolute; inset:0; z-index:-1; background:url('/river-dawn.webp') 76% center / cover; filter:var(--art-filter); mask-image:linear-gradient(var(--y2w-river-fade),var(--y2w-river-fade) 25%,black 53%) }
-.login-art h1,.login-card h2 { color:var(--y2w-text-h); font:650 clamp(32px,3vw,54px)/1.5 var(--y2w-serif); letter-spacing:.04em }
+.login-art h1,.login-card h2 { color:var(--y2w-text-h) }
+.login-art h1 { font:650 clamp(32px,3vw,54px)/1.5 var(--y2w-serif); letter-spacing:.04em }
 .login-card { width:min(100%,420px); padding:28px 0; min-width:0 }
-.login-card h2 { margin-top:30px; font-size:32px }
+.login-card h2 { margin-top:30px; font:650 30px/1.5 var(--y2w-font); letter-spacing:.02em }
 .login-card p { font-size:14px; color:var(--y2w-text-muted); margin:6px 0 22px }
 .auth-tabs { border-bottom:1px solid var(--line); margin-bottom:20px }
 .login-mode-tabs { display:flex; gap:18px }

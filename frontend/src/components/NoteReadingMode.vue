@@ -632,7 +632,7 @@ defineExpose({ getCatalogContext })
   /* 字号只在这里设一次：正文、标题（em 相对值）、行宽（em）全都跟着走。
      行宽用 em 而不是 px，字号调大时一行的字数基本保持不变。 */
   font-size: var(--nr-fs);
-  line-height: 1.85;
+  line-height: var(--y2w-prose-leading);
   margin-inline: auto;
   padding: 34px 26px 96px;
 }
@@ -737,13 +737,6 @@ defineExpose({ getCatalogContext })
   --md-theme-radius-m: var(--y2w-r-md);
 }
 
-/* 行高。库把正文写死 1.6、引用 2em，而且写在 `div.default-theme p` 这类选择器上
-   （特异性 (0,2,1)）—— 继承值赢不了直接规则，必须点名覆盖。
-   长文阅读 1.85 比 1.6 明显省力，这是阅读模式最直接的体感差别。 */
-.note-reading :deep(.md-editor-preview :is(p, li, blockquote, td)) {
-  line-height: 1.85;
-}
-
 /* 行内代码的底框高度也得跟着字号走：库给它写死 line-height:22px，
    字号调到 24px 时行内代码会被压成扁平一条。 */
 .note-reading :deep(.md-editor-preview code) {
@@ -837,7 +830,7 @@ defineExpose({ getCatalogContext })
 }
 @media(min-width:901px) {
   .nr-bar { padding:9px 22px }
-  .nr-name { font-family:var(--y2w-serif); letter-spacing:.03em; font-size:16px }
+  .nr-name { font-family:var(--y2w-font); letter-spacing:.02em; font-size:16px }
   .note-reading.is-width-wide .nr-doc { padding-inline:75px }
 }
 @media(max-width:900px) {

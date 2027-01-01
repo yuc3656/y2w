@@ -52,7 +52,7 @@ async function openPage(t, routePath, respond) {
       const result = await respond(url, req)
       return route.fulfill(result ?? { json: fixtures[url.pathname] ?? {} })
     }
-    const file = url.pathname.startsWith('/assets/') || ['/favicon.svg', '/signature.css', '/manrope-latin.woff2', '/river-voice.webp', '/river-moon.webp', '/river-dawn.webp', '/river-serif.woff2'].includes(url.pathname)
+    const file = url.pathname.startsWith('/assets/') || ['/favicon.svg', '/signature.css', '/manrope-latin.woff2', '/noto-sc-ui.woff2', '/noto-sc-text.woff2', '/river-voice.webp', '/river-moon.webp', '/river-dawn.webp', '/river-serif.woff2'].includes(url.pathname)
       ? url.pathname : 'index.html'
     if (/\.(js|css)$/.test(file)) pageAssets.get(page).add(file)
     return route.fulfill({ path: path.join(dist, file) })
@@ -195,6 +195,35 @@ const optimized = {
   content_availability: { optimized: true, raw: true },
 }
 
+test('转写正文按空行分段，保留句内换行，阅读模式沿用中文字体并可单独放大', async t => {
+  const sample = '通风与能耗\r\n外循环\r\n  \r\n驻车测试'
+  const page = await openPage(t, '/task/PROSE', url => {
+    if (url.pathname === '/api/tasks/PROSE') return { json: { ...optimized, task_id: 'PROSE', optimized_text: sample } }
+  })
+  const article = page.locator('.text-content:visible .transcript-prose')
+  await article.waitFor()
+  assert.deepEqual(await article.locator('p').allTextContents(), ['通风与能耗\n外循环', '驻车测试'])
+  const fonts = await page.evaluate(async () => {
+    await document.fonts.ready
+    return [...document.fonts].filter(face => face.family.includes('Noto SC') && face.status === 'loaded').length
+  })
+  assert.equal(fonts, 2)
+  const measure = target => target.evaluate(el => {
+    const s = getComputedStyle(el)
+    return [s.fontFamily, s.fontSize, s.lineHeight, s.letterSpacing]
+  })
+  const initial = await measure(article)
+  assert.match(initial[0], /Noto SC UI/)
+  await page.locator('.text-content:visible [title*=阅读模式]').click()
+  const reading = page.locator('.nr-doc .md-editor-preview p').first()
+  await reading.waitFor()
+  assert.deepEqual(await measure(reading), initial)
+  await page.locator('.nr-btn-font').last().click()
+  assert.equal((await measure(reading))[1], '20px')
+  await page.keyboard.press('Escape')
+  assert.deepEqual(await measure(article), initial)
+})
+
 test('重新生成只轮询状态，慢响应不叠加，临时错误后取一次新正文', async t => {
   let full = 0, summaries = 0
   const lag = gate()
@@ -231,7 +260,7 @@ test('重新生成只轮询状态，慢响应不叠加，临时错误后取一�
   assert.equal((await temporaryError).status(), 503)
   await page.waitForTimeout(80)
   await page.clock.fastForward(3100)
-  await page.locator('.text-content:visible pre').getByText('新结果').waitFor()
+  await page.locator('.text-content:visible .transcript-prose').getByText('新结果').waitFor()
   await page.clock.fastForward(6000)
   assert.deepEqual([full, summaries], [2, 3])
   assert.ok(await page.locator('.retry-opt-btn').isEnabled())
@@ -248,7 +277,7 @@ test('刷新后接续优化，版本未变化时保留原文并恢复按钮', as
   await page.locator('.retry-opt-btn:disabled').waitFor()
   await page.clock.fastForward(3100)
   await page.locator('.retry-opt-btn:enabled').waitFor()
-  assert.equal(await page.locator('.text-content:visible pre').innerText(), '旧结果')
+  assert.equal(await page.locator('.text-content:visible .transcript-prose').innerText(), '旧结果')
   assert.equal(full, 1)
 })
 

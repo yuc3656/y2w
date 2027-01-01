@@ -1105,9 +1105,9 @@ defineExpose({ confirmDiscard, getReadingNote })
 .note-preview-shell :deep(.md-editor-preview) {
   padding: 16px 0 !important;
   min-height: 220px;
-}
-
-.note-preview-shell :deep(.md-editor-preview) {
+  font-size: var(--y2w-prose-size);
+  max-width: var(--y2w-prose-width);
+  margin-inline: auto;
   color: var(--y2w-text) !important;
 }
 

@@ -18,9 +18,27 @@ html {
   --foil: color-mix(in srgb,var(--y2w-twilight) 80%,var(--y2w-paper));
 }
 html:is([data-theme="graphite"],[data-theme="night"]) {
+  --y2w-prose-weight: 380;
   --art-filter: brightness(.62) saturate(.75);
   --brass: var(--y2w-twilight);
 }
+/* md-editor-v3 supplies its own system stack, also inside the teleported reader. */
+body .md-editor, body .md-editor .md-editor-preview, body .md-editor-catalog {
+  font-family:var(--y2w-font);
+}
+.transcript-prose, .speech-line p, .md-editor .md-editor-preview {
+  font-weight:var(--y2w-prose-weight);
+  letter-spacing:var(--y2w-prose-spacing);
+  line-break:strict;
+  overflow-wrap:anywhere;
+}
+.md-editor .md-editor-preview :is(p, li, blockquote, td) {
+  line-height:var(--y2w-prose-leading);
+}
+.md-editor .md-editor-preview > p { margin-block:var(--y2w-prose-gap) }
+.md-editor .md-editor-preview > p:first-child { margin-top:0 }
+.md-editor .md-editor-preview > p:last-child { margin-bottom:0 }
+.md-editor .md-editor-preview :is(pre, code) { letter-spacing:normal }
 body::before { background:none }
 #app-layout { overflow-x:clip }
 .app-header .mobile-find { display:none }

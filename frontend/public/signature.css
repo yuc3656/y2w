@@ -5,8 +5,24 @@
   font-weight: 200 800;
   font-display: swap;
 }
+/* Noto Sans SC variable, @fontsource-variable/noto-sans-sc 6.0.2, OFL.
+   Two disjoint WOFF2 subsets. The first covers UI strings and punctuation.
+   Only a character missing from that subset needs the larger text file. */
+@font-face {
+  font-family: 'Noto SC UI';
+  src: url('./noto-sc-ui.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto SC Text';
+  src: url('./noto-sc-text.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+3000-9FFF, U+F900-FFFF;
+}
 :root {
-  --interface-font: 'Manrope Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --interface-font: 'Manrope Variable', 'Noto SC UI', 'Noto SC Text', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
 }
 
 /* Keep the symbol and lettering in proportion wherever the signature is used. */
