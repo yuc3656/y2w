@@ -180,8 +180,8 @@ captcha:
   scene_id: "${Y2W_CAPTCHA_SCENE_ID}"
 
 top_account:
-  username: "${Y2W_TOP_USERNAME}"
-  password: "${Y2W_TOP_PASSWORD}"
+  username: "${Y2W_TOP_USERNAME:}"
+  password: "${Y2W_TOP_PASSWORD:}"
 
 logging:
   log_dir: "${Y2W_LOG_DIR}"
