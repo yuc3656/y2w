@@ -65,7 +65,7 @@ body .app-header {
   color:var(--brass); transition:color .2s, background .25s;
 }
 .hub-link > svg { transition:transform .6s cubic-bezier(.2,.7,.25,1) }
-.hub-hint {
+.hub-hint, .header-tool-label {
   position:absolute; left:50%; top:calc(100% + 8px); display:flex; align-items:center;
   gap:6px; width:max-content; padding:8px 12px; font-size:12px; white-space:nowrap;
   background:var(--y2w-bg-card); border:1px solid var(--line); border-radius:10px;
@@ -77,9 +77,12 @@ body .app-header {
 .hub-hint svg { color:var(--brass) }
 .hub-link:is(:hover,:focus-visible) { color:var(--y2w-green); background:var(--y2w-green-surface) }
 .hub-link:is(:hover,:focus-visible) > svg { transform:rotate(45deg) }
-.hub-link:focus-visible .hub-hint { visibility:visible; opacity:1; transform:translate(-50%,0) }
+.header-tool-label { padding:5px 10px; border-radius:8px; line-height:1.5 }
+.hub-link:focus-visible .hub-hint,
+.header-tool:where(:focus-visible:not(.is-active)) .header-tool-label { visibility:visible; opacity:1; transform:translate(-50%,0) }
 @media (hover:hover) {
-  .hub-link:hover .hub-hint { visibility:visible; opacity:1; transform:translate(-50%,0); transition-delay:.12s }
+  .hub-link:hover .hub-hint,
+  .header-tool:where(:hover:not(.is-active)) .header-tool-label { visibility:visible; opacity:1; transform:translate(-50%,0); transition-delay:.12s }
 }
 @media (max-width:640px) {
   .hub-link { width:32px; height:38px; margin-left:0 }
@@ -103,7 +106,6 @@ body .app-header {
   .app-header .header-search { width:clamp(182px,19vw,280px) }
   .app-header .header-search .el-input__wrapper { padding:5px 15px!important }
   .app-header .login-trigger { padding:9px 20px; font-size:14px }
-  .app-header .theme-header-btn { height:36px; border:none; background:transparent; box-shadow:none }
 }
 body .app-main:not(.app-main--full) { max-width:1400px; padding:26px 24px 60px }
 .app-main:has(.home-view,.doc-library-view) { padding-top:0!important; max-width:1248px!important }
@@ -342,15 +344,12 @@ a.smart-title:hover { color:var(--y2w-green) }
 }
 
 /* Shared controls */
-.app-header .header-actions :is(.theme-header-btn,.history-header-btn,.feedback-header-btn),
 .app-header .header-actions-toggle {
   border:none; background:none; box-shadow:none; color:var(--y2w-text-muted); font-size:14px;
   padding:8px; height:36px; gap:6px; border-radius:9px;
 }
-.app-header .header-actions button .el-icon { font-size:18px }
-.app-header .header-actions :is(.theme-label,.feedback-label,.history-header-btn span) { font-size:13px }
 .app-header .header-search .el-input__inner { font-size:13px }
-.app-header .header-actions button:hover,.app-header .header-actions-toggle:hover { color:var(--y2w-green); background:var(--y2w-green-glow); box-shadow:none }
+.app-header .header-actions-toggle:hover { color:var(--y2w-green); background:var(--y2w-green-glow); box-shadow:none }
 .app-header .header-right { gap:16px }
 .app-header .nav-link { align-items:center; justify-content:center; gap:8px; white-space:nowrap }
 .app-header .header-search .el-input__wrapper { border-radius:10px!important }
@@ -359,7 +358,6 @@ a.smart-title:hover { color:var(--y2w-green) }
   .app-header .header-right { padding-left:18px; margin-left:12px; border-left:1px solid var(--line) }
 }
 @media(min-width:801px) and (max-width:1130px) {
-  .app-header .header-actions button span { display:none }
   .app-header .header-nav { margin-left:18px }
 }
 @media(min-width:641px) and (max-width:900px) {

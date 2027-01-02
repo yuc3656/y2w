@@ -82,18 +82,24 @@
               </button>
             </div>
             <template #reference>
-              <button class="theme-header-btn" title="切换外观" aria-label="切换外观">
-                <el-icon><Brush /></el-icon>
-                <span class="theme-label">主题</span>
+              <button type="button" class="header-tool theme-header-btn" :class="{ 'is-active': themePopover }" aria-label="切换主题">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4.3" />
+                  <path d="M12 1.8v2.1M12 20.1v2.1M1.8 12h2.1m16.2 0h2.1M4.8 4.8l1.5 1.5m11.4 11.4 1.5 1.5m0-14.4-1.5 1.5M6.3 17.7l-1.5 1.5" />
+                </svg>
+                <span class="header-tool-label" aria-hidden="true">主题</span>
               </button>
             </template>
           </el-popover>
 
           <template v-if="authState.user">
             <ReadingHistoryPopover />
-            <button class="feedback-header-btn" title="反馈中心" aria-label="反馈中心" @click="$router.push('/feedback')">
-              <el-icon><ChatDotRound /></el-icon>
-              <span class="feedback-label">反馈</span>
+            <button type="button" class="header-tool feedback-header-btn" aria-label="反馈中心" @click="$router.push('/feedback')">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M21.2 11.6c0 5-4.2 8.9-9.3 8.9a10 10 0 0 1-4.3-1l-5 1.6 1.5-4.7a8.6 8.6 0 0 1-1.4-4.8c0-4.9 4.1-8.8 9.2-8.8s9.3 3.9 9.3 8.8Z" />
+                <path d="M8 12h.1m3.9 0h.1m3.9 0h.1" stroke-width="2.2" />
+              </svg>
+              <span class="header-tool-label" aria-hidden="true">反馈</span>
               <span v-if="feedbackUnread" class="feedback-header-badge">{{ feedbackUnread > 99 ? '99+' : feedbackUnread }}</span>
             </button>
           </template>
@@ -189,7 +195,7 @@
 import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Search, Collection, ChatDotRound, Brush, Select, MoreFilled } from '@element-plus/icons-vue'
+import { Search, Collection, Select, MoreFilled } from '@element-plus/icons-vue'
 import { authState, logout, requireLogin } from './utils/auth'
 import { THEMES, themeState, setTheme } from './utils/theme'
 import { loadCaptchaConfig } from './utils/captcha'
@@ -438,7 +444,7 @@ onUnmounted(() => {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 /* 右栏第二段：任何视口都留在页眉上的那组（额度头像 / 登录） */
@@ -449,30 +455,40 @@ onUnmounted(() => {
   margin-left: 8px;
 }
 
-.feedback-header-btn {
+.header-tool {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 9px;
-  color: var(--y2w-text);
-  background: var(--y2w-bg-3);
-  border: 1px solid var(--y2w-border-soft);
-  border-radius: var(--y2w-r-sm);
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--y2w-text-muted);
   cursor: pointer;
-  transition: all var(--y2w-duration) var(--y2w-ease);
+  transition: color .18s, background-color .18s;
 }
-.feedback-header-btn:hover {
-  color: var(--y2w-text-h);
-  border-color: var(--y2w-green-border);
-  background: var(--y2w-green-surface-soft);
+.header-tool > svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-.feedback-label { font-size: 12px; }
+.header-tool:is(:hover, :focus-visible, .is-active) {
+  color: var(--y2w-green);
+  background: var(--y2w-green-glow);
+}
 .feedback-header-badge {
   position: absolute;
-  top: -7px;
-  right: -7px;
+  top: -3px;
+  right: -4px;
+  pointer-events: none;
   min-width: 17px;
   height: 17px;
   padding: 0 4px;
@@ -487,34 +503,7 @@ onUnmounted(() => {
   font-weight: 700;
 }
 
-/* ---- 主题切换 ---- */
-/* 与 .feedback-header-btn 同款：图标 + 中文名。原来是 28×28 的纯图标方块，
-   改成带文字是因为竖屏聚合行是一整行、放得下；既然两个形态要共用一份模板，
-   桌面端也一起带上文字，省得同一颗按钮两副面孔。 */
-.theme-header-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 9px;
-  color: var(--y2w-text);
-  background: var(--y2w-bg-3);
-  border: 1px solid var(--y2w-border-soft);
-  border-radius: var(--y2w-r-sm);
-  cursor: pointer;
-  transition: all var(--y2w-duration) var(--y2w-ease);
-}
-.theme-header-btn:hover {
-  color: var(--y2w-text-h);
-  border-color: var(--y2w-green-border);
-  background: var(--y2w-green-surface-soft);
-}
-.theme-label { font-size: 12px; }
-
-/* ---- 竖屏聚合按钮 ----
-   皮与 .theme-header-btn 同款（但它是个纯图标方块：它是开关，不是功能按钮，
-   没有名字可标）。**默认 display:none** —— 只有竖屏媒体查询里才显示，
-   所以桌面端它既不占位也进不了 tab 序列。 */
+/* 窄屏的「更多」开关，桌面端不占位。 */
 .header-actions-toggle {
   display: none;
   align-items: center;
@@ -644,32 +633,31 @@ onUnmounted(() => {
   .hide-on-mobile { display: none !important; }
   .app-header { padding: 0 10px; }
   .app-main { padding: 12px 10px 24px; }
-  .feedback-header-btn { width: 28px; padding: 0; justify-content: center; }
-  .feedback-label { display: none; }
 }
 
 /* 窄屏及横屏手机只折叠主题、阅读历史与反馈，额度头像始终留在顶栏。 */
 @media (max-width: 800px),
        (orientation: landscape) and (max-height: 500px) and (max-width: 1024px) {
-  /* 聚合行在窄屏是一整行，宽度管够，所以行内按钮恢复成 PC 那种「图标 + 中文名」。
-     ≤640px 那两条规则本来把它们压成 28px 的纯图标方块（挤在页眉上时是必要的）：
-       App.vue               .feedback-header-btn { width:28px; padding:0; ... }
-       ReadingHistoryPopover .history-header-btn  { width:28px; padding:0; ... }
-     在行内要逐条还回去。只放回文字、不还尺寸的话，文字会被塞进 28px 的盒子里
-     溢出 —— 看起来就是"挤压变形"。 */
-  .header-actions.is-collapsed.is-open .theme-header-btn,
-  .header-actions.is-collapsed.is-open .history-header-btn,
-  .header-actions.is-collapsed.is-open .feedback-header-btn {
+  /* 触屏的「更多」菜单直接显示文字，不依赖悬停。 */
+  .header-actions.is-collapsed .header-tool {
     width: auto;
+    gap: 6px;
     padding: 0 9px;
+    border-radius: 9px;
   }
-  /* 历史那两条规则在 ReadingHistoryPopover.vue 里、选择器带 data-v 哈希，
-     所以这里要写到三段才压得过它（App 的 <style> 不是 scoped，自身没有哈希）。 */
-  .header-actions.is-collapsed.is-open .history-header-btn span,
-  .header-actions.is-collapsed.is-open .feedback-label { display: inline; }
-  /* 反过来，未登录时 .header-actions 没有「更多」可收、是平铺在页眉上的，
-     那一态下页眉塞不下带文字的主题按钮，只留图标。 */
-  .header-actions:not(.is-collapsed) .theme-label { display: none; }
+  .header-actions.is-collapsed .header-tool-label {
+    position: static;
+    padding: 0;
+    border: none;
+    font-size: 13px;
+    color: inherit;
+    background: none;
+    box-shadow: none;
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition: none;
+  }
 
   /* 只有登录后才收（collapseActions）；未登录时这一组只有一个主题按钮，
      不挂 .is-collapsed，于是照常平铺在页眉上 */

@@ -69,8 +69,9 @@ try {
   // 1) 首页内容是否渲染（白屏回归的第一判据）
   const homeText = await page.locator('.home-view').innerText().catch(() => '')
   check('首页 .home-view 已渲染且非空', homeText.length > 20, `${homeText.length} 字符`)
-  check('首页出现「音视频转文本」标题', homeText.includes('音视频转文本'))
-  check('首页出现网址输入框', (await page.locator('input[placeholder*="粘贴视频链接"]').count()) > 0)
+  check('首页显示音视频转文字主标题', homeText.includes('音视频转文字') &&
+    await page.locator('.home-view h1', { hasText: '让声音落笔成文' }).isVisible())
+  check('首页出现网址输入框', await page.getByRole('textbox', { name: '视频链接或分享文案' }).isVisible())
 
   const bodyHeight = await page.evaluate(() => document.body.scrollHeight)
   check('首页有实际高度（不是白屏）', bodyHeight > 400, `body 高 ${bodyHeight}px`)

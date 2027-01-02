@@ -4,15 +4,23 @@
     placement="bottom-end"
     :trigger="['hover', 'click']"
     :width="360"
-    :show-after="140"
+    :show-after="hovering ? 1000 : 0"
     :hide-after="120"
     popper-class="reading-history-popper"
     @show="refreshRecent"
   >
     <template #reference>
-      <button type="button" class="history-header-btn" title="阅读历史" aria-label="阅读历史">
-        <el-icon><Clock /></el-icon>
-        <span>历史</span>
+      <button
+        type="button" class="header-tool history-header-btn" aria-label="阅读历史"
+        :class="{ 'is-active': popoverVisible }"
+        @pointerenter="hovering = $event.pointerType === 'mouse'"
+        @pointerleave="hovering = false"
+        @pointerdown="hovering = false"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3.2 10a9 9 0 1 1 2 8M3 4.9V10h5.1M12 7.2V12l3.2 2" />
+        </svg>
+        <span class="header-tool-label" aria-hidden="true">历史</span>
       </button>
     </template>
 
@@ -44,7 +52,7 @@
 <script setup>
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowRight, Clock, Document } from '@element-plus/icons-vue'
+import { ArrowRight, Document } from '@element-plus/icons-vue'
 import api from '../utils/api.js'
 
 const router = useRouter()
@@ -52,6 +60,8 @@ const items = ref([])
 const total = ref(0)
 const loading = ref(false)
 const popoverVisible = ref(false)
+// 鼠标悬停先显示按钮名称，再展开最近阅读。点击和触屏直接打开。
+const hovering = ref(false)
 const loadedOnce = ref(false)
 
 async function loadRecent({ silent = false } = {}) {
@@ -119,9 +129,6 @@ function relativeTime(value) {
 </script>
 
 <style scoped>
-.history-header-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; border: 1px solid var(--y2w-border-soft); border-radius: var(--y2w-r-sm); color: var(--y2w-text); background: var(--y2w-bg-3); cursor: pointer; transition: all var(--y2w-duration) var(--y2w-ease); }
-.history-header-btn:hover { color: var(--y2w-text-h); border-color: var(--y2w-green-border); background: var(--y2w-green-surface-soft); }
-.history-header-btn span { font-size: 12px; }
 .history-preview { color: var(--y2w-text); }
 .history-preview-header { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 10px; border-bottom: 1px solid var(--y2w-border-soft); }
 .history-preview-header strong { color: var(--y2w-text-h); font-size: 14px; }
@@ -136,7 +143,6 @@ function relativeTime(value) {
 .history-preview-state { padding: 34px 0; color: var(--y2w-text-muted); font-size: 12px; text-align: center; }
 .history-preview-more { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; padding: 9px 0 2px; border: 0; border-top: 1px solid var(--y2w-border-soft); color: var(--y2w-text-muted); background: transparent; cursor: pointer; font-size: 11px; }
 .history-preview-more:hover { color: var(--y2w-green-light); }
-@media (max-width: 640px) { .history-header-btn { width: 28px; padding: 0; justify-content: center; } .history-header-btn span { display: none; } }
 </style>
 
 <style>
