@@ -1,0 +1,25 @@
+title = "Staged credentials"
+[extend]
+useDefault = true
+
+[[rules]]
+id = "application-credential-literal"
+description = "Literal bootstrap password or service key"
+regex = '''(?i)(?:\bpassword\s*:\s*str\s*=|\bhash_password\s*\(|\b(?:password|api_key|access_key_secret)\s*[:=])\s*["']([^\s"'$<>{}]{4,})["']'''
+secretGroup = 1
+[[rules.allowlists]]
+regexes = ['''(?i)^(?:sk-\.\.\.$|your_|fake|mock|test|dummy|example|sample|placeholder|changeme)''']
+
+[[rules]]
+id = "service-environment-value"
+description = "Service credential in a config or fallback"
+regex = '''(?im)(?:^\s*(?:export\s+)?|\x24\{)(?:Y2W_(?:TOP_PASSWORD|DB_PASSWORD|SEARCH_API_KEY|OSS_ACCESS_KEY_SECRET)|HUB_(?:CDN_KEY|BILLING_SECRET|OSS_SECRET))\s*[:=][ \t]*["']?([^\s"'#\x60$<>{}(),;]{4,})(?:['"]?[ \t]*(?:#|$)|\})'''
+secretGroup = 1
+[[rules.allowlists]]
+regexes = ['''(?i)^(?:your_|example_|placeholder)''']
+
+[[rules]]
+id = "private-config-in-docs"
+description = "Password or service key in a configuration table"
+regex = '''(?im)^\s*\|\s*(?:密码|数据库口令|管理口令|root password|master key|accesskeysecret)\s*\|\s*[\x60"']?([a-zA-Z0-9_!@%+./#*-]{5,})[\x60"']?\s*\|'''
+secretGroup = 1

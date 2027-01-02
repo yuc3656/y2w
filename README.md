@@ -244,7 +244,7 @@ if (!(Test-Path -LiteralPath .\backend\.env)) {
 - 语义检索：`Y2W_EMBEDDING_ENABLED`、`Y2W_EMBEDDING_MODEL`、`Y2W_EMBEDDING_API_KEY`、`Y2W_EMBEDDING_DIMENSIONS`
 - 站内助手：`Y2W_AGENT_ENABLED`、`Y2W_AGENT_PROVIDER`、`Y2W_AGENT_MODEL`、`Y2W_AGENT_API_KEY`（可选，独立计费）
 
-敏感信息只应保存在 `backend/.env` 或系统环境变量中，不要提交真实密钥。
+敏感信息只应保存在 `backend/.env` 或系统环境变量中，不要提交真实密钥。首次初始化 TOP 账号前请设置 `Y2W_TOP_USERNAME` 和 `Y2W_TOP_PASSWORD`。启用鉴权搜索时请显式设置 `Y2W_SEARCH_API_KEY`。参见[凭据管理与提交检查](SECURITY.md)。
 
 ### 3. 安装依赖
 

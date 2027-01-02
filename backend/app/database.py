@@ -61,25 +61,33 @@ def _init_top_account():
             logger.info(f"TOP 账号已存在: user_no={top_user.user_no}")
             return
 
+        username = settings.top_account.username.strip()
+        password = settings.top_account.password
+        if (
+            not username or len(username) > 64 or username == "your_top_username"
+            or username.startswith("${") or password.startswith("${")
+            or password == "your_top_password" or len(password.strip()) < 12
+            or len(password.encode("utf-8")) > 72
+        ):
+            raise RuntimeError("首次创建管理员前请设置有效的 Y2W_TOP_USERNAME 和 Y2W_TOP_PASSWORD")
+
         # 获取下一个 user_no
         max_no = db.query(SysUser.user_no).order_by(SysUser.user_no.desc()).first()
         user_no = (max_no[0] + 1) if max_no and max_no[0] else 10001
 
-        from app.config import settings as _settings
-        top_cfg = _settings.top_account
         top_user = SysUser(
             user_no=user_no,
-            username=top_cfg.username,
+            username=username,
             display_name="TOP",
-            password_hash=hash_password(top_cfg.password),
+            password_hash=hash_password(password),
             user_type=UserType.TOP,
             status=UserStatus.ACTIVE,
         )
         db.add(top_user)
         db.commit()
-        logger.info(f"TOP 账号已创建: user_no={user_no}, username={top_cfg.username}")
+        logger.info(f"TOP 账号已创建: user_no={user_no}")
     except Exception as e:
-        logger.error(f"初始化 TOP 账号失败: {e}")
+        logger.error("初始化 TOP 账号失败 (%s)", type(e).__name__)
         db.rollback()
         raise
     finally:
