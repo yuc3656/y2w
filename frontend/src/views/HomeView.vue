@@ -70,6 +70,7 @@
         <button class="quiet-action refresh-btn" @click="loadTasks()" :disabled="loading"><el-icon :class="{ rotating: loading }"><Refresh /></el-icon>刷新</button>
       </header>
       <p v-if="Object.keys(uploadingTasks).length" class="job-message" role="status">正在上传，请保持页面打开。</p>
+      <p v-else-if="tasks.some(canResume)" class="job-message" role="status">云端上传已中断？请在任务超时前点「续传」，重新选择原文件。</p>
       <div v-if="!tasks.length" class="empty-jobs">
         <el-icon><Headset /></el-icon>{{ loading ? '正在获取转写任务…' : '提交第一段音视频后，就能在这里查看进度和阅读文稿。' }}
       </div>
@@ -82,6 +83,7 @@
           <div class="job-byline">
             <span v-if="isAdmin() && row.user_display_name" :title="'用户号 ' + row.user_no">{{ row.user_display_name }}</span>
             <time>{{ formatTime(row.created_at) }}</time>
+            <span v-if="uploadingTasks[row.task_id]?.detail">{{ uploadingTasks[row.task_id].detail }}</span>
             <span v-if="row.duration">{{ formatDuration(row.duration) }}</span>
             <span>{{ row.asr_model === 'sensevoice' ? 'Y2W' : '豆包' }}</span>
             <button v-if="!row.smart_title && row.status === 'completed'" class="quiet-action action-btn-retry"
@@ -95,6 +97,7 @@
           <template v-if="row.status === 'uploading' && isUploadingLocallyState(row.task_id)">{{ progressOf(row.task_id) }}%</template>
         </span>
         <div class="job-actions">
+          <button v-if="canResume(row)" @click="chooseResume(row)">续传</button>
           <button v-if="['completed','failed'].includes(row.status)" @click="router.push('/task/' + row.task_id)">查看 <el-icon><Right /></el-icon></button>
           <button v-if="['uploading','pending','queued'].includes(row.status)" @click="handleCancelTask(row.task_id, row.status)">取消</button>
           <button v-if="row.status === 'failed'" @click="handleRetryTask(row.task_id)">重试</button>
@@ -168,6 +171,8 @@ const ossAccelerated = ref(false)
 const {
   uploadingTasks,
   uploadFiles,
+  resumeUpload,
+  detachUpload,
   cancelUpload,
   progressOf,
   isConfirming: isUploadConfirmingState,
@@ -222,6 +227,26 @@ async function handleUpload() {
 }
 
 // 心跳、OSS 直传、分片上传、错误解析全部在 composables/useTaskUpload.js 里
+
+function canResume(row) {
+  return row.oss_resumable && row.status === 'uploading' &&
+    row.user_no === authState.user?.user_no && !uploadingTasks[row.task_id]
+}
+
+function chooseResume(row) {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.onchange = () => {
+    if (input.files?.length && canResume(row)) resumeUpload(row, input.files[0])
+  }
+  input.click()
+}
+
+function stopParts() {
+  for (const [id, state] of Object.entries(uploadingTasks)) {
+    if (state.controller) detachUpload(id)
+  }
+}
 
 // 取消进行中的任务（上传中/等待中）
 async function handleCancelTask(taskId, status) {
@@ -285,7 +310,7 @@ async function handleDelete(taskId) {
   try {
     await api.delete(`/tasks/${taskId}`)
     ElMessage.success('任务已删除')
-    delete uploadingTasks[taskId]
+    detachUpload(taskId)
     loadTasks()
   } catch (e) {
     ElMessage.error('删除失败')
@@ -331,12 +356,13 @@ function statusLabel(status) {
 function beforeUnloadHandler(e) {
   if (Object.keys(uploadingTasks).length > 0) {
     e.preventDefault()
-    e.returnValue = '有文件正在上传中，刷新页面会取消上传，确定要刷新吗？'
+    e.returnValue = '有文件正在上传中，确定要离开吗？'
     return e.returnValue
   }
 }
 
 watch(() => authState.user?.user_no, () => {
+  stopParts()
   ossAccelerated.value = false
   selectedAsrModel.value = authState.user?.default_asr_model || null
   loadUserConfig()
@@ -404,6 +430,7 @@ function ensureAsrModelSelected() {
 }
 
 onUnmounted(() => {
+  stopParts()
   // 清理所有心跳定时器
   stopAllHeartbeats()
   window.removeEventListener('beforeunload', beforeUnloadHandler)

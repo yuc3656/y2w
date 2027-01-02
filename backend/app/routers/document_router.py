@@ -89,8 +89,8 @@ def get_cover_oss_upload_url(
 ):
     logger.info("获取封面预签名上传URL")
     _check_not_guest(user)
-    if not settings.oss.is_configured:
-        raise HTTPException(status_code=500, detail="OSS 未配置")
+    if not settings.oss.is_configured or not oss_service.budget_allows(20 * 1024**2):
+        return {"local_fallback": True}
     import uuid
     ext = Path(filename).suffix or ".jpg"
     object_key = f"covers/{date.today().year}/{date.today().month:02d}/{date.today().day:02d}/{uuid.uuid4().hex}{ext}"

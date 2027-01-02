@@ -608,6 +608,105 @@ test('转写输入可切换并保留，任务列表可展开', async t => {
   await page.locator('.upload-area').getByText('keep.wav').waitFor()
 })
 
+test('OSS 预算不足沿用同一个任务完整上传到本地', async t => {
+  const events = []
+  const item = { ...task('OSS', 'uploading'), file_size: 6, oss_resumable: true }
+  const page = await openPage(t, '/', async (url, req) => {
+    switch (url.pathname) {
+      case '/api/auth/me': return { json: { ...fixtures['/api/auth/me'], default_asr_model: 'doubao_v2' } }
+      case '/api/asr/models': return { json: [{ id: 'doubao_v2', name: '豆包' }] }
+      case '/api/user/config': return { json: { oss_accelerated: 'true' } }
+      case '/api/tasks/list': return { json: { total: events.length ? 1 : 0, items: events.length ? [item] : [] } }
+      case '/api/tasks/upload/init':
+        events.push('init')
+        return { json: { task_id: 'OSS', oss_multipart: true, part_size: 3 } }
+      case '/api/tasks/upload/OSS/oss/urls':
+        events.push('deny')
+        return { json: { local_fallback: true } }
+      case '/api/tasks/upload/OSS/oss/local':
+        events.push('local')
+        return { json: { chunk_size: 3, chunk_max_retries: 1 } }
+      case '/api/tasks/upload/OSS/chunk':
+        events.push(req.postDataBuffer().toString())
+        return { json: { received_size: Number(url.searchParams.get('chunk_offset')) + 3 } }
+      case '/api/tasks/upload/OSS/complete':
+        events.push('done')
+        item.status = 'pending'
+        return { json: { status: item.status } }
+    }
+  })
+  await page.locator('.mode-btn').nth(1).click()
+  await page.locator('.oss-accel-toggle .el-switch.is-checked').waitFor()
+  await page.locator('input[type=file]').setInputFiles({ name: 'OSS.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('abcxyz') })
+  await page.locator('.start-btn').click()
+  await page.getByText('文件上传完成，开始转写').waitFor()
+  assert.deepEqual(events, ['init', 'deny', 'local', 'abc', 'xyz', 'done'])
+})
+
+test('OSS 分片并发，断网刷新后核对原文件，只续传缺失分片', async t => {
+  const payload = { name: 'OSS.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('abcxyz') }
+  let initiated = 0, completed = 0
+  const sent = []
+  const item = { ...task('OSS', 'uploading'), file_size: 6, oss_resumable: true }
+  const page = await openPage(t, '/', async (url, req) => {
+    switch (url.pathname) {
+      case '/api/auth/me': return { json: { ...fixtures['/api/auth/me'], default_asr_model: 'doubao_v2' } }
+      case '/api/asr/models': return { json: [{ id: 'doubao_v2', name: '豆包' }] }
+      case '/api/user/config': return { json: { oss_accelerated: 'true' } }
+      case '/api/tasks/list': return { json: { total: initiated, items: initiated ? [item] : [] } }
+      case '/api/tasks/upload/init':
+        initiated++
+        assert.equal(url.searchParams.get('multipart'), 'true')
+        return { json: { task_id: 'OSS', oss_multipart: true, part_size: 3, chunk_max_retries: 1 } }
+      case '/api/tasks/upload/OSS/oss/urls':
+        return { json: { urls: ['https://oss.invalid/1', 'https://oss.invalid/2'] } }
+      case '/api/tasks/upload/OSS/oss/resume':
+        return { json: { part_size: 3, chunk_max_retries: 1, parts: { 1: '900150983cd24fb0d6963f7d28e17f72' } } }
+      case '/api/tasks/upload/OSS/oss/complete':
+        completed++
+        item.status = 'pending'
+        return { json: { status: item.status } }
+    }
+  })
+  const secondStarted = gate()
+  await page.route('https://oss.invalid/*', async route => {
+    const req = route.request()
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'PUT',
+      'access-control-allow-headers': 'Content-Type' }
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    const data = req.postDataBuffer().toString()
+    sent.push(data)
+    if (data === 'abc') await secondStarted.wait
+    else secondStarted.release()
+    const fail = data === 'xyz' && sent.filter(x => x === 'xyz').length <= 2
+    await route.fulfill({ status: fail ? 503 : 200, headers, body: '' })
+  })
+  await page.locator('.mode-btn').nth(1).click()
+  await page.locator('.oss-accel-toggle .el-switch.is-checked').waitFor()
+  await page.locator('input[type=file]').setInputFiles(payload)
+  await page.locator('.start-btn').click()
+  const resume = page.getByRole('button', { name: '续传', exact: true })
+  await page.getByText('分片上传失败，请检查网络后继续上传').waitFor()
+  await resume.waitFor()
+  assert.deepEqual([...sent].sort(), ['abc','xyz','xyz'])
+  assert.equal(completed, 0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  const choose = async file => {
+    const chooser = page.waitForEvent('filechooser')
+    await resume.click()
+    await (await chooser).setFiles(file)
+  }
+  await choose({ ...payload, buffer: Buffer.from('badxyz') })
+  await page.getByText('文件内容与已上传分片不一致，请重新选择原文件').waitFor()
+  assert.equal(sent.length, 3)
+  await choose(payload)
+  await page.locator('.job-state[data-status=pending]').waitFor()
+  assert.deepEqual(sent.slice(3), ['xyz'])
+  assert.equal(initiated, 1)
+  assert.equal(completed, 1)
+})
+
 test('文档库默认私有，作者主动公开后直接保存', async t => {
   const requests = []
   const page = await openPage(t, '/library', (url, req) => {

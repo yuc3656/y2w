@@ -15,6 +15,7 @@ from app.database import SessionLocal
 from app.models.task import TranscribeTask, TaskStatus
 from app.services.task_execution import Attempt
 from app.services.task_service import cleanup_oss_file
+from app.services.oss_service import abort_parts
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +88,8 @@ def _expire(task: TranscribeTask, now: datetime, startup: bool) -> bool:
     # 候选快照已经脱离会话。只有赢得超时更新的轮次才能清理文件。
     logger.warning("[%s] 第 %s 轮 %s 超时", task.task_id, task.attempt_no, status.value)
     _cleanup_stale_partial_upload(task)
+    if status == TaskStatus.UPLOADING and task.oss_upload_id:
+        abort_parts(task.oss_key, task.oss_upload_id)
     if task.oss_key:
         cleanup_oss_file(task.task_id, task.oss_key)
     return True

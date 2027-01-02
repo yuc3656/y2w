@@ -71,6 +71,129 @@ class ExecutionTests(unittest.IsolatedAsyncioTestCase):
             db.add(UserQuota(user_no=1, monthly_limit_seconds=100, period_year=now.year,
                              period_month=now.month, limit_manually_set=True))
 
+    async def start_parts(self):
+        from app.services import oss_service
+        from oss2.models import PartInfo
+
+        self.enterContext(patch.object(task_router, "_enforce_task_limits"))
+        self.budget = self.enterContext(patch.object(oss_service, "budget_allows", return_value=True))
+        self.enterContext(patch.object(settings.oss, "enabled", True))
+        self.enterContext(patch.object(settings.oss, "access_key_id", "fixture"))
+        self.enterContext(patch.object(settings.oss, "access_key_secret", "fixture"))
+        self.enterContext(patch.object(settings.storage, "upload_chunk_size_mb", 1))
+        self.bucket = self.enterContext(patch.object(oss_service, "_get_bucket")).return_value
+        self.bucket.init_multipart_upload.return_value.upload_id = "parts"
+        self.parts = [PartInfo(2, 'B'*32, size=1), PartInfo(1, 'A'*32, size=1048576)]
+        self.bucket.list_parts.side_effect = lambda *args, **kwargs: SimpleNamespace(
+            parts=list(self.parts),
+            is_truncated=False, next_marker="",
+        )
+        self.bucket.head_object.return_value.content_length = 1048577
+        self.bucket.sign_url.return_value = "https://oss.invalid/part"
+        with self.sessions() as db:
+            init = await task_router.upload_init(filename="sample.wav", file_size=1048577,
+                asr_model="doubao_v2", use_oss=True, multipart=True, user=self.user, db=db)
+        self.assertTrue(init["oss_multipart"])
+        return init["task_id"]
+
+    async def test_resume_parts_only_for_owner_and_complete_once(self):
+        task_id = await self.start_parts()
+        with self.sessions() as db:
+            other = SimpleNamespace(user_no=2, user_type=UserType.USER)
+            with self.assertRaises(HTTPException):
+                task_router.sign_oss_parts(task_id, 1, other, db)
+            self.bucket.sign_url.assert_not_called()
+            with self.assertRaises(HTTPException):
+                task_router.sign_oss_parts(task_id, 3, self.user, db)
+            self.assertEqual(len(task_router.sign_oss_parts(task_id, 1, self.user, db)["urls"]), 2)
+            self.assertEqual(self.bucket.sign_url.call_args.kwargs["params"], {"partNumber": "2", "uploadId": "parts"})
+            self.assertNotIn("oss_upload_id", self.task(task_id).to_dict())
+            resume = await task_router.resume_oss(task_id, self.user, db)
+            self.assertEqual(resume["parts"], {1:"a"*32, 2:"b"*32})
+            jobs = BackgroundTasks()
+            for _ in range(2):
+                await task_router.complete_oss(task_id, jobs, self.user, db)
+            self.assertEqual(len(jobs.tasks), 1)
+            self.bucket.complete_multipart_upload.assert_called_once()
+            self.assertEqual(self.task(task_id).status, TaskStatus.PENDING)
+
+    async def test_budget_switch_keeps_task_and_blocks_new_signatures(self):
+        task_id = await self.start_parts()
+        self.budget.return_value = False
+        with self.sessions() as db:
+            self.assertTrue(task_router.sign_oss_parts(task_id, 1, self.user, db)["local_fallback"])
+            self.assertTrue((await task_router.resume_oss(task_id, self.user, db))["local_fallback"])
+            self.assertTrue((await task_router.complete_oss(task_id, BackgroundTasks(), self.user, db))["local_fallback"])
+            self.bucket.sign_url.assert_not_called()
+            self.bucket.complete_multipart_upload.assert_not_called()
+            with self.assertRaises(HTTPException):
+                task_router.switch_to_local(task_id, SimpleNamespace(user_no=2), db)
+            with patch.object(task_router, "cleanup_oss_file"):
+                local = task_router.switch_to_local(task_id, self.user, db)
+            self.assertEqual(local["chunk_size"], 1048576)
+            self.bucket.abort_multipart_upload.assert_called_once()
+            task = self.task(task_id)
+            self.assertFalse(task.use_oss)
+            self.assertIsNone(task.oss_key)
+            self.assertEqual(task.status, TaskStatus.UPLOADING)
+            init = await task_router.upload_init(filename="another.wav", file_size=1048577,
+                asr_model="doubao_v2", use_oss=True, multipart=True, user=self.user, db=db)
+            self.assertTrue(init["local_fallback"])
+            self.assertFalse(self.task(init["task_id"]).use_oss)
+            self.bucket.init_multipart_upload.assert_called_once()
+
+    def test_coordinator_unavailable_defaults_to_local(self):
+        from app.services import oss_service
+
+        with patch.object(oss_service, "_get_server_port", return_value=8001), patch.object(
+            oss_service, "HTTPConnection"
+        ) as connection:
+            response = connection.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b'{"allowed":"true"}'
+            self.assertFalse(oss_service.budget_allows(10))
+            connection.assert_called_with("127.0.0.1", 5001, timeout=5)
+            response.read.return_value = b'{"allowed":true}'
+            self.assertTrue(oss_service.budget_allows(10))
+            connection.return_value.getresponse.side_effect = TimeoutError
+            self.assertFalse(oss_service.budget_allows())
+
+    async def test_bad_parts_never_queue_and_cancel_aborts(self):
+        task_id = await self.start_parts()
+        jobs = BackgroundTasks()
+        with self.sessions() as db:
+            self.parts.pop()
+            with self.assertRaises(HTTPException):
+                await task_router.complete_oss(task_id, jobs, self.user, db)
+            self.bucket.complete_multipart_upload.assert_not_called()
+            self.assertFalse(jobs.tasks)
+            self.assertEqual(self.task(task_id).status, TaskStatus.UPLOADING)
+            await task_router.cancel_task(task_id, self.user, db)
+            self.bucket.abort_multipart_upload.assert_called_once_with(self.task(task_id).oss_key, "parts")
+            with self.assertRaises(HTTPException):
+                task_router.sign_oss_parts(task_id, 1, self.user, db)
+
+    async def test_timeout_aborts_oss_and_rejects_late_completion(self):
+        task_id = await self.start_parts()
+        with self.sessions.begin() as db:
+            db.query(TranscribeTask).filter_by(task_id=task_id).update({"updated_at":datetime.now()-timedelta(days=1)})
+        await stale_cleanup_task.cleanup_stale_tasks()
+        self.bucket.abort_multipart_upload.assert_called_once()
+        with self.sessions() as db, self.assertRaises(HTTPException):
+            await task_router.complete_oss(task_id, BackgroundTasks(), self.user, db)
+
+    async def test_oss_migration_replays(self):
+        from app.migrations import v004_oss_upload
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        with engine.begin() as conn:
+            conn.exec_driver_sql("CREATE TABLE transcribe_task (id INTEGER PRIMARY KEY)")
+            conn.exec_driver_sql("INSERT INTO transcribe_task VALUES(1)")
+            for _ in range(2):
+                v004_oss_upload.upgrade(conn)
+                v004_oss_upload.validate(conn)
+            self.assertEqual(conn.exec_driver_sql("SELECT * FROM transcribe_task").one(), (1, None, None))
+
     def make_task(self, status=TaskStatus.PROCESSING, model="doubao_v2", task_id="test"):
         with self.sessions.begin() as db:
             db.add(TranscribeTask(task_id=task_id, user_no=1, original_filename="sample.wav",

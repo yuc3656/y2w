@@ -43,6 +43,8 @@ class TranscribeTask(Base):
     original_filename: Mapped[str] = mapped_column(String(256), nullable=False, comment="原始文件名")
     file_path: Mapped[str] = mapped_column(String(512), nullable=False, comment="原始文件存储路径")
     oss_key: Mapped[str | None] = mapped_column(String(512), comment="OSS对象存储key（OSS直传模式）")
+    oss_upload_id: Mapped[str | None] = mapped_column(String(256))
+    oss_part_size: Mapped[int | None] = mapped_column(Integer)
     audio_path: Mapped[str | None] = mapped_column(String(512), comment="提取的音频文件路径")
     result_path: Mapped[str | None] = mapped_column(String(512), comment="转写结果文件路径")
     file_size: Mapped[int | None] = mapped_column(BigInteger, comment="文件大小(字节)")
@@ -83,6 +85,7 @@ class TranscribeTask(Base):
             "status": self.status.value if self.status else None,
             "asr_model": self.asr_model,
             "use_oss": self.use_oss,
+            "oss_resumable": bool(self.oss_upload_id and self.status == TaskStatus.UPLOADING),
             "error_message": self.error_message,
             "alerted": self.alerted,
             "created_at": self.created_at.isoformat() if self.created_at else None,

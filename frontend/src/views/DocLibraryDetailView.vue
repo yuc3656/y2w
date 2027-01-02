@@ -326,6 +326,7 @@ async function handleItemEdit() {
     if (editCoverFile.value) {
       const ossKey = await uploadCoverToOSS(editCoverFile.value)
       if (ossKey) formData.append('oss_cover_key', ossKey)
+      else formData.append('cover', editCoverFile.value)
     }
 
     await api.put(`/documents/items/${editTarget.value.id}`, formData)
@@ -342,8 +343,9 @@ async function handleItemEdit() {
 
 async function uploadCoverToOSS(file) {
   try {
-    const { oss_upload_url, oss_key } = await api.post('/documents/cover/oss-upload-url',
+    const { oss_upload_url, oss_key, local_fallback } = await api.post('/documents/cover/oss-upload-url',
       new URLSearchParams({ filename: file.name }), { timeout: 10000 })
+    if (local_fallback) return null
     await new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest()
       xhr.open('PUT', oss_upload_url)
@@ -449,6 +451,7 @@ async function handleAdd() {
     if (itemCoverFile.value) {
       const ossKey = await uploadCoverToOSS(itemCoverFile.value)
       if (ossKey) formData.append('oss_cover_key', ossKey)
+      else formData.append('cover', itemCoverFile.value)
     }
 
     await api.post(`/documents/libraries/${libId}/items`, formData)

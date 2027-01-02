@@ -4,10 +4,10 @@ from contextlib import contextmanager
 
 from sqlalchemy import inspect, text
 
-from . import v001_legacy, v002_execution, v003_search
+from . import v001_legacy, v002_execution, v003_search, v004_oss_upload
 
 logger = logging.getLogger(__name__)
-STEPS = (v001_legacy, v002_execution, v003_search)
+STEPS = (v001_legacy, v002_execution, v003_search, v004_oss_upload)
 
 
 def applied_versions(conn):

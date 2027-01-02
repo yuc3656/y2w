@@ -113,9 +113,10 @@ def _enforce_task_limits(db: Session, user: SysUser, asr_model: str = "doubao_v2
 @router.post("/upload/init", summary="初始化上传任务（第一步）")
 async def upload_init(
     filename: str = Query(..., description="原始文件名"),
-    file_size: int = Query(..., description="文件大小(字节)"),
+    file_size: int = Query(..., gt=0, description="文件大小(字节)"),
     asr_model: str = Query("doubao_v2", description="ASR 模型: doubao_v2 / mimo_asr"),
     use_oss: bool = Query(False, description="是否使用 OSS 直传加速"),
+    multipart: bool = False,
     user: SysUser = Depends(get_current_user_dep),
     db: Session = Depends(get_db),
 ):
@@ -145,7 +146,7 @@ async def upload_init(
     _enforce_task_limits(db, user, asr_model=asr_model)
 
     # 判断是否使用 OSS 直传模式（需要用户开启 + 后端已配置 OSS）
-    if use_oss and settings.oss.is_configured:
+    if use_oss and settings.oss.is_configured and await asyncio.to_thread(oss_service.budget_allows, file_size):
         logger.info(f"OSS direct upload init: filename={filename}, size={file_size}, bucket={settings.oss.bucket_name}")
         # 先创建任务（不传 oss_key），让它生成 task_id
         task = init_upload_task(
@@ -159,6 +160,29 @@ async def upload_init(
         )
         # 生成 OSS key 和预签名上传 URL
         oss_key = oss_service.generate_object_key(task.task_id, filename)
+        part_size = settings.storage.upload_chunk_size_mb * 1024 * 1024
+        if multipart and file_size > part_size:
+            # Keep old clients and small files on single PUT. Persist geometry for retries.
+            part_size = max(part_size, (file_size + 9999) // 10000)
+            attempt = Attempt(task.task_id, task.attempt_no)
+            db.close()
+            try:
+                upload_id = await _oss_call(oss_service.begin_parts, oss_key)
+            except HTTPException:
+                attempt.fail(db, TaskStatus.UPLOADING, "OSS 分片初始化失败")
+                db.commit()
+                raise
+            try:
+                if not attempt.update(db, TaskStatus.UPLOADING, oss_key=oss_key,
+                                      oss_upload_id=upload_id, oss_part_size=part_size):
+                    raise HTTPException(409, "上传已结束")
+                db.commit()
+            except Exception:
+                db.rollback()
+                await asyncio.to_thread(oss_service.abort_parts, oss_key, upload_id)
+                raise
+            return {"task_id": task.task_id, "status": "uploading", "oss_multipart": True,
+                    "part_size": part_size, "chunk_max_retries": settings.storage.upload_chunk_max_retries}
         oss_upload_url = oss_service.generate_signed_put_url(oss_key, expires=3600)
         # 回填 oss_key 到任务记录
         task.oss_key = oss_key
@@ -189,6 +213,7 @@ async def upload_init(
         "task_id": task.task_id,
         "status": task.status.value,
         "message": "上传任务已初始化，请开始上传文件",
+        "local_fallback": use_oss,
         "chunk_size": settings.storage.upload_chunk_size_mb * 1024 * 1024,
         "chunk_max_retries": settings.storage.upload_chunk_max_retries,
     }
@@ -232,6 +257,8 @@ async def upload_file_chunk(
         raise HTTPException(status_code=400, detail=f"任务状态不正确，当前状态: {task.status.value}")
     _check_task_ownership(task, user)
 
+    if task.use_oss:
+        raise HTTPException(409, "请使用 OSS 上传接口")
     configured_chunk_size = settings.storage.upload_chunk_size_mb * 1024 * 1024
     total_size = int(task.file_size or 0)
     expected_offset = chunk_index * configured_chunk_size
@@ -290,6 +317,8 @@ def complete_chunked_upload(
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
     _check_task_ownership(task, user)
 
+    if task.use_oss:
+        raise HTTPException(409, "请使用 OSS 上传接口")
     _, partial_path, final_path = _task_upload_paths(task)
     if task.status != TaskStatus.UPLOADING:
         if task.status in {
@@ -338,6 +367,8 @@ async def upload_file_content(
     if task.status != TaskStatus.UPLOADING:
         raise HTTPException(status_code=400, detail=f"任务状态不正确，当前状态: {task.status.value}，期望: uploading")
     _check_task_ownership(task, user)
+    if task.use_oss:
+        raise HTTPException(409, "请使用 OSS 上传接口")
     logger.info(f"上传文件: task_id={task_id}, filename={task.original_filename}")
 
     task_upload_dir, _, file_path = _task_upload_paths(task)
@@ -397,6 +428,97 @@ async def upload_file_content(
         await run_in_threadpool(partial.unlink, missing_ok=True)
 
 
+async def _oss_call(fn, *args, **kwargs):
+    try:
+        return await asyncio.to_thread(fn, *args, **kwargs)
+    except oss_service.oss2.exceptions.OssError as exc:
+        logger.warning("OSS %s 失败 (%s)", fn.__name__, type(exc).__name__)
+        raise HTTPException(502, "OSS 请求失败，请检查网络和分片权限后重试") from None
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+def _multipart_task(db, task_id, user, *, finishing=False):
+    task = db.query(TranscribeTask).filter_by(task_id=task_id).first()
+    if not task or task.user_no != user.user_no:
+        raise HTTPException(404, "上传任务不存在")
+    if not (task.use_oss and task.oss_key and task.oss_upload_id and task.oss_part_size):
+        raise HTTPException(409, "该任务不支持分片续传")
+    if task.status != TaskStatus.UPLOADING and not (finishing and task.status in {
+        TaskStatus.PENDING, TaskStatus.QUEUED, TaskStatus.PROCESSING, TaskStatus.COMPLETED
+    }):
+        raise HTTPException(409, "上传已结束，请刷新任务列表")
+    db.expunge(task)
+    db.close()
+    return task
+
+
+@router.post("/upload/{task_id}/oss/urls")
+def sign_oss_parts(task_id: str, first: int = Query(..., ge=1),
+                   user: SysUser = Depends(get_current_user_dep), db: Session = Depends(get_db)):
+    task = _multipart_task(db, task_id, user)
+    count = (task.file_size + task.oss_part_size - 1) // task.oss_part_size
+    if first > count:
+        raise HTTPException(400, "分片编号超出范围")
+    if not oss_service.budget_allows():
+        return {"local_fallback": True}
+    return {"urls": oss_service.sign_parts(task.oss_key, task.oss_upload_id, first, min(count, first+15))}
+
+
+@router.post("/upload/{task_id}/oss/resume")
+async def resume_oss(task_id: str, user: SysUser = Depends(get_current_user_dep), db: Session = Depends(get_db)):
+    task = _multipart_task(db, task_id, user)
+    if not await asyncio.to_thread(oss_service.budget_allows):
+        return {"local_fallback": True}
+    parts = await _oss_call(oss_service.inspect_parts, task.oss_key, task.oss_upload_id,
+                            task.oss_part_size, task.file_size)
+    return {"part_size": task.oss_part_size, "parts": parts, "assembled": parts is None,
+            "chunk_max_retries": settings.storage.upload_chunk_max_retries}
+
+
+@router.post("/upload/{task_id}/oss/complete")
+async def complete_oss(task_id: str, background_tasks: BackgroundTasks,
+                       user: SysUser = Depends(get_current_user_dep), db: Session = Depends(get_db)):
+    task = _multipart_task(db, task_id, user, finishing=True)
+    if task.status != TaskStatus.UPLOADING:
+        return {"task_id": task_id, "status": task.status.value}
+    if not await asyncio.to_thread(oss_service.budget_allows):
+        return {"local_fallback": True}
+    await _oss_call(oss_service.inspect_parts, task.oss_key, task.oss_upload_id,
+                    task.oss_part_size, task.file_size, complete=True)
+    try:
+        number = finalize_upload(db, task, task.file_path, task.file_size)
+    except HTTPException:
+        current = db.query(TranscribeTask).filter_by(task_id=task_id).first()
+        if not current or current.status == TaskStatus.FAILED:
+            db.close()
+            await asyncio.to_thread(cleanup_oss_file, task_id, task.oss_key)
+            raise
+        return {"task_id": task_id, "status": current.status.value}
+    background_tasks.add_task(run_transcribe_task, task_id, number)
+    return {"task_id": task_id, "status": "pending"}
+
+
+@router.post("/upload/{task_id}/oss/local")
+def switch_to_local(task_id: str, user: SysUser = Depends(get_current_user_dep), db: Session = Depends(get_db)):
+    """Reuse the same task and quota when an in-progress cloud transfer is stopped."""
+    task = db.query(TranscribeTask).filter_by(task_id=task_id, user_no=user.user_no).with_for_update().first()
+    if not task or task.status != TaskStatus.UPLOADING:
+        raise HTTPException(409, "任务已结束，请刷新列表")
+    key, upload_id = task.oss_key, task.oss_upload_id
+    if task.use_oss:
+        task.use_oss = False
+        task.oss_upload_id = task.oss_part_size = task.oss_key = None
+        task.upload_received_bytes = 0
+        task.updated_at = datetime.now()
+        db.commit()
+        if key:
+            oss_service.abort_parts(key, upload_id)
+            cleanup_oss_file(task_id, key)
+    return {"chunk_size": settings.storage.upload_chunk_size_mb * 1024**2,
+            "chunk_max_retries": settings.storage.upload_chunk_max_retries}
+
+
 @router.post("/upload/{task_id}/finalize-oss", summary="OSS 直传完成后最终确认")
 async def finalize_oss(
     background_tasks: BackgroundTasks,
@@ -418,11 +540,15 @@ async def finalize_oss(
     if task.status != TaskStatus.UPLOADING:
         raise HTTPException(status_code=400, detail=f"任务状态不正确，当前状态: {task.status.value}，期望: uploading")
     _check_task_ownership(task, user)
+    if task.oss_upload_id:
+        raise HTTPException(409, "请先合并分片")
     if task.oss_key != oss_key:
         logger.warning(f"OSS key mismatch for task {task_id}: expected={task.oss_key}, got={oss_key}")
         raise HTTPException(status_code=400, detail="oss_key 不匹配")
 
     db.close()
+    if not await asyncio.to_thread(oss_service.budget_allows):
+        return {"local_fallback": True}
     try:
         oss_size = await asyncio.to_thread(oss_service.get_object_size, task.oss_key)
     except Exception as e:
@@ -489,6 +615,8 @@ async def cancel_task(
     db.expunge(task)
     db.commit()
     if status == TaskStatus.UPLOADING:
+        if task.oss_upload_id:
+            await asyncio.to_thread(oss_service.abort_parts, oss_key, task.oss_upload_id)
         await run_in_threadpool(_cleanup_partial_upload, task)
     if oss_key:
         await asyncio.to_thread(cleanup_oss_file, task_id, oss_key)
@@ -1125,6 +1253,8 @@ def _delete_task(task_id: str, user: SysUser, db: Session):
 
     # 数据库提交成功后才删除文件，保留已结算的计费流水。
     if task.status == TaskStatus.UPLOADING:
+        if task.oss_upload_id:
+            oss_service.abort_parts(task.oss_key, task.oss_upload_id)
         _cleanup_partial_upload(task)
     if task.oss_key and "_uploading" in task.file_path:
         cleanup_oss_file(task_id, task.oss_key)

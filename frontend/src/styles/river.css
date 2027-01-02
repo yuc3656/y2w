@@ -223,6 +223,11 @@ html[data-theme=graphite] .home-view .river-hero::before {
 .composer footer { color:var(--y2w-text-muted); font-size:13px; margin-top:14px }
 .composer footer a { margin-left:auto; color:var(--y2w-green); text-decoration:none }
 .composer .oss-accel-toggle { justify-content:flex-start }
+.oss-accel-toggle .el-switch {
+  --el-switch-on-color:var(--y2w-green);
+  --el-switch-off-color:color-mix(in srgb,var(--y2w-text-muted) 85%,var(--y2w-bg-card));
+}
+.oss-accel-toggle .el-switch__action { background-color:var(--y2w-on-green) }
 .composer .el-upload-dragger {
   padding:20px 10px!important; color:var(--y2w-text); font:500 15px/1.75 var(--y2w-font); border:1px dashed var(--line)!important;
   border-radius:10px!important; background:var(--y2w-bg-2)!important; box-shadow:none!important;
